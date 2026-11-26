@@ -3,9 +3,8 @@ using System.Net;
 using Binance.Net;
 using Binance.Net.Clients;
 using Binance.Net.Objects.Options;
-using FundingMonitor.ExchangeIntegration.Domain;
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.ExchangeIntegration.Infrastructure.Gateways;
+using FundingMonitor.ExchangeIntegration.Gateways;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -59,6 +58,21 @@ public sealed class BinanceExchangeGatewayTests
         server.Respond("/fapi/v1/ping", "{}");
 
         await GatewayAssertions.HealthAvailableAsync(CreateGateway(server), server, "/fapi/v1/ping");
+    }
+
+    [Fact]
+    public async Task CheckHealthAsync_Http503_ReturnsUnavailableAndLogsFailure()
+    {
+        await using var server = CreateServer();
+        server.Respond("/fapi/v1/ping", "{}", HttpStatusCode.ServiceUnavailable);
+        var logger = new TestLogger<BinanceExchangeGateway>();
+
+        var isAvailable = await CreateGateway(server, logger)
+            .CheckHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(isAvailable);
+        Assert.True(server.ReceivedPath("/fapi/v1/ping"));
+        Assert.Single(logger.Levels, level => level == LogLevel.Warning);
     }
 
     [Fact]

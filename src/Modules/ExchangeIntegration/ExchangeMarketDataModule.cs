@@ -1,9 +1,10 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.ExchangeIntegration.Gateways;
 using FundingMonitor.SharedKernel;
 
-namespace FundingMonitor.ExchangeIntegration.Application;
+namespace FundingMonitor.ExchangeIntegration;
 
-public sealed class ExchangeMarketDataModule : IExchangeMarketDataModule
+internal sealed class ExchangeMarketDataModule : IExchangeMarketDataModule
 {
     private readonly IReadOnlyDictionary<ExchangeId, IExchangeGateway> _gateways;
 
@@ -25,14 +26,6 @@ public sealed class ExchangeMarketDataModule : IExchangeMarketDataModule
         _gateways.TryGetValue(request.Exchange, out var gateway)
             ? gateway.GetHistoricalRatesAsync(request, cancellationToken)
             : Task.FromResult(NotSupported<IReadOnlyList<HistoricalRatePoint>>(request.Exchange));
-
-    public async Task<IReadOnlyList<ExchangeHealthSnapshot>> CheckHealthAsync(
-        CancellationToken cancellationToken)
-    {
-        var checks = _gateways.Values.Select(gateway => gateway.CheckHealthAsync(cancellationToken));
-        var snapshots = await Task.WhenAll(checks);
-        return snapshots.OrderBy(snapshot => snapshot.Exchange.Value, StringComparer.Ordinal).ToArray();
-    }
 
     private static Result<T> NotSupported<T>(ExchangeId exchange) =>
         Result<T>.Failure(

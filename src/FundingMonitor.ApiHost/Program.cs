@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 using FundingMonitor.ApiHost.Shared.Middleware;
 using FundingMonitor.Arbitrage;
 using FundingMonitor.CurrentRates;
-using FundingMonitor.ExchangeIntegration.Presentation;
+using FundingMonitor.ExchangeIntegration;
 using FundingMonitor.HistoricalRates;
 using FundingMonitor.Hosting;
 using Scalar.AspNetCore;

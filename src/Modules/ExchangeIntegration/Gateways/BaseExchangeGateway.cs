@@ -1,15 +1,13 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
-using FundingMonitor.ExchangeIntegration.Application;
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.ExchangeIntegration.Domain;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Logging;
 
-namespace FundingMonitor.ExchangeIntegration.Infrastructure.Gateways;
+namespace FundingMonitor.ExchangeIntegration.Gateways;
 
-public abstract class BaseExchangeGateway : IExchangeGateway
+internal abstract partial class BaseExchangeGateway : IExchangeGateway
 {
     private static readonly Meter Meter = new("FundingMonitor.ExchangeIntegration");
     private static readonly Histogram<double> RequestDuration = Meter.CreateHistogram<double>(
@@ -43,7 +41,7 @@ public abstract class BaseExchangeGateway : IExchangeGateway
         HistoricalRatesRequest request,
         CancellationToken cancellationToken);
 
-    public abstract Task<ExchangeHealthSnapshot> CheckHealthAsync(CancellationToken cancellationToken);
+    public abstract Task<bool> CheckHealthAsync(CancellationToken cancellationToken);
 
     protected async Task<Result<T>> ExecuteAsync<T>(
         string operation,
@@ -96,7 +94,7 @@ public abstract class BaseExchangeGateway : IExchangeGateway
         if (Contains(result.OriginalData ?? "", "block access from your country", "restricted location"))
             message = "CloudFront or exchange blocked access from your country";
         throw new ExchangeGatewayFailureException(message,
-            result.Error?.ErrorCode?.ToString() ?? ReadBybitCode(result.OriginalData), result.Error?.Exception)
+            result.Error?.ErrorCode ?? ReadBybitCode(result.OriginalData), result.Error?.Exception)
         {
             StatusCode = result.ResponseStatusCode,
             SourceErrorType = result.Error?.ErrorType.ToString()
@@ -116,38 +114,6 @@ public abstract class BaseExchangeGateway : IExchangeGateway
         }
         catch (System.Text.Json.JsonException) { }
         return null;
-    }
-
-    protected CurrentRateSnapshot CreateCurrentRate(
-        string exchangeSymbol,
-        decimal markPrice,
-        decimal indexPrice,
-        decimal? fundingRate,
-        DateTime? nextFundingTime,
-        int? fundingIntervalHours,
-        decimal? bidPrice = null,
-        decimal? askPrice = null)
-    {
-        var validQuote = bidPrice is > 0m && askPrice is > 0m && bidPrice <= askPrice;
-        return new(
-            Exchange,
-            SymbolNormalizer.Normalize(exchangeSymbol, Exchange),
-            markPrice,
-            indexPrice,
-            fundingRate,
-            fundingIntervalHours,
-            nextFundingTime is null ? null : AsUtc(nextFundingTime.Value),
-            TimeProvider.GetUtcNow(),
-            validQuote ? bidPrice : null,
-            validQuote ? askPrice : null);
-    }
-
-    protected async Task<Dictionary<string, (decimal? Bid, decimal? Ask)>> GetQuotesAsync(
-        Func<Task<Dictionary<string, (decimal? Bid, decimal? Ask)>>> collect,
-        CancellationToken token)
-    {
-        var result = await ExecuteAsync("GetQuotes", _ => collect(), token);
-        return result.Value ?? new(StringComparer.OrdinalIgnoreCase);
     }
 
     protected HistoricalRatePoint CreateHistoricalRate(

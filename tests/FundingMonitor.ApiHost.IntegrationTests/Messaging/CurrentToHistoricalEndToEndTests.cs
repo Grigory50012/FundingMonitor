@@ -337,7 +337,6 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
             return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success([
                 new(request.Exchange, request.Symbol, 0.0003m, new DateTimeOffset(2026, 9, 8, 8, 0, 0, TimeSpan.Zero), DateTimeOffset.UtcNow)]));
         }
-        public Task<IReadOnlyList<ExchangeHealthSnapshot>> CheckHealthAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class ConfirmWindow(bool afterConfirm)

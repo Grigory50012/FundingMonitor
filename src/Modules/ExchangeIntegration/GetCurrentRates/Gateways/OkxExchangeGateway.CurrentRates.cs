@@ -1,36 +1,18 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.ExchangeIntegration.Domain;
 using FundingMonitor.SharedKernel;
-using Microsoft.Extensions.Logging;
-using OKX.Net.Clients;
 using OKX.Net.Enums;
-using OKX.Net.Objects.Public;
 
-namespace FundingMonitor.ExchangeIntegration.Infrastructure.Gateways;
+namespace FundingMonitor.ExchangeIntegration.Gateways;
 
-public sealed class OkxExchangeGateway : BaseExchangeGateway
+internal sealed partial class OkxExchangeGateway
 {
-    private readonly OKXRestClient _client;
-
-    public OkxExchangeGateway(
-        OKXRestClient client,
-        SymbolNormalizer symbolNormalizer,
-        TimeProvider timeProvider,
-        ILogger<OkxExchangeGateway> logger)
-        : base(symbolNormalizer, timeProvider, logger)
-    {
-        _client = client;
-    }
-
-    public override ExchangeId Exchange => ExchangeId.Parse("OKX");
-
     public override Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
         CancellationToken cancellationToken) =>
         ExecuteAsync<IReadOnlyList<CurrentRateSnapshot>>(
             "GetCurrentRates",
             async token =>
             {
-                var instrumentsTask = GetAllInstrumentsAsync(token);
+                var swapSymbolsTask = GetSwapSymbolsAsync(token);
                 var markPricesTask = GetMarkPricesMapAsync(token);
                 var indexPricesTask = GetIndexPricesMapAsync(token);
                 var fundingRatesTask = _client.UnifiedApi.ExchangeData.GetFundingRatesAsync("ANY", token);
@@ -43,10 +25,9 @@ public sealed class OkxExchangeGateway : BaseExchangeGateway
                         item => (item.BestBidPrice, item.BestAskPrice),
                         StringComparer.OrdinalIgnoreCase);
                 }, token);
-                await Task.WhenAll(instrumentsTask, markPricesTask, indexPricesTask, fundingRatesTask, quotesTask);
+                await Task.WhenAll(swapSymbolsTask, markPricesTask, indexPricesTask, fundingRatesTask, quotesTask);
 
-                var symbols = (await instrumentsTask).Select(item => item.Symbol)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var swapSymbols = await swapSymbolsTask;
                 var markPrices = await markPricesTask;
                 var indexPrices = await indexPricesTask;
                 var fundingResult = await fundingRatesTask;
@@ -54,11 +35,11 @@ public sealed class OkxExchangeGateway : BaseExchangeGateway
                 var fundingRates = fundingResult.Data
                     ?? throw new InvalidOperationException("OKX returned no funding rates.");
                 var quotes = await quotesTask;
-                var rates = new List<CurrentRateSnapshot>(symbols.Count);
+                var rates = new List<CurrentRateSnapshot>(swapSymbols.Count);
 
                 foreach (var rate in fundingRates)
                 {
-                    if (!symbols.Contains(rate.Symbol))
+                    if (!swapSymbols.Contains(rate.Symbol))
                         continue;
                     var quote = quotes.GetValueOrDefault(rate.Symbol);
                     markPrices.TryGetValue(rate.Symbol, out var markPrice);
@@ -78,54 +59,7 @@ public sealed class OkxExchangeGateway : BaseExchangeGateway
             },
             cancellationToken);
 
-    public override Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
-        HistoricalRatesRequest request,
-        CancellationToken cancellationToken) =>
-        ExecuteAsync<IReadOnlyList<HistoricalRatePoint>>(
-            "GetHistoricalRates",
-            async token =>
-            {
-                Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}, limit {Limit}",
-                    Exchange.Value, request.Symbol.Value, request.From, request.To, Math.Min(request.Limit, 100));
-                var exchangeSymbol = SymbolNormalizer.ToExchangeSymbol(request.Symbol, Exchange);
-                var result = await _client.UnifiedApi.ExchangeData.GetFundingRateHistoryAsync(
-                    exchangeSymbol,
-                    request.From.UtcDateTime,
-                    request.To.UtcDateTime,
-                    Math.Min(request.Limit, 100),
-                    token);
-                EnsureSuccess(result);
-
-                var data = result.Data
-                           ?? throw new InvalidOperationException("OKX returned no funding history.");
-                return data
-                    .Select(rate => CreateHistoricalRate(
-                        rate.Symbol,
-                        rate.FundingRate,
-                        rate.FundingTime))
-                    .ToArray();
-            },
-            cancellationToken);
-
-    public override async Task<ExchangeHealthSnapshot> CheckHealthAsync(
-        CancellationToken cancellationToken)
-    {
-        var result = await ExecuteAsync(
-            "GetServerTime",
-            async token =>
-            {
-                var response = await _client.UnifiedApi.ExchangeData.GetServerTimeAsync(token);
-                EnsureSuccess(response);
-                return true;
-            },
-            cancellationToken);
-
-        return new ExchangeHealthSnapshot(
-            Exchange,
-            result.IsSuccess ? ExchangeHealthStatus.Available : ExchangeHealthStatus.Unavailable);
-    }
-
-    private async Task<List<OKXInstrument>> GetAllInstrumentsAsync(CancellationToken cancellationToken)
+    private async Task<HashSet<string>> GetSwapSymbolsAsync(CancellationToken cancellationToken)
     {
         var result = await _client.UnifiedApi.ExchangeData.GetSymbolsAsync(
             InstrumentType.Swap,
@@ -133,7 +67,10 @@ public sealed class OkxExchangeGateway : BaseExchangeGateway
         EnsureSuccess(result);
         var data = result.Data
                    ?? throw new InvalidOperationException("OKX returned no instruments.");
-        return data.Where(item => SymbolNormalizer.IsValid(item.Symbol, Exchange)).ToList();
+        return data
+            .Where(item => SymbolNormalizer.IsValid(item.Symbol, Exchange))
+            .Select(item => item.Symbol)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task<Dictionary<string, decimal>> GetMarkPricesMapAsync(

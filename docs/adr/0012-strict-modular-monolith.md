@@ -21,15 +21,7 @@ Backend остаётся одним deployable приложением, но ра
 - `HistoricalRates` — исторический сбор, RabbitMQ consumers, retry/DLQ и APR;
 - `Arbitrage` — расчёт и выдача арбитражных возможностей.
 
-`ExchangeIntegration` разделён на проекты по слоям:
-
-```text
-FundingMonitor.<Module>.Contracts
-FundingMonitor.<Module>.Domain
-FundingMonitor.<Module>.Application
-FundingMonitor.<Module>.Infrastructure
-FundingMonitor.<Module>.Presentation
-```
+С 2026-11-26 [`ExchangeIntegration`](../architecture/modules/exchange-integration.md) использует один проект реализации с тремя срезами и отдельный `ExchangeIntegration.Contracts`. `ApiHost` регистрирует модуль, а потребители ставок подключают контракт.
 
 С 2026-11-25 `Arbitrage` использует один проект с вертикальным срезом [GetOpportunities](../architecture/modules/arbitrage.md). У модуля один HTTP-сценарий и одна межмодульная зависимость, `CurrentRates.Contracts`. `ApiHost` подключает модуль напрямую.
 
@@ -84,7 +76,7 @@ Frontend остаётся единым React/Vite application. Feature-ката�
 
 Преимущества:
 
-- границы модулей и слоёв контролирует компилятор;
+- границы модулей защищают отдельные сборки контрактов и архитектурные тесты;
 - каждый модуль владеет своим API и persistence;
 - exchange SDK больше не связывают доменные модели current и historical flows;
 - Outbox закрывает потерю события между PostgreSQL commit и RabbitMQ publish;
@@ -92,16 +84,14 @@ Frontend остаётся единым React/Vite application. Feature-ката�
 
 Недостатки:
 
-- solution получает около 24 production projects;
-- увеличивается объём DI, mapping и migration boilerplate;
-- переход требует последовательного переноса четырёх модулей и удаления legacy projects;
+- отдельные проекты контрактов требуют контроля совместимости типов для потребителей;
 - правила границ требуют постоянной защиты architecture tests.
 
 ## Альтернативы
 
 ### Одна implementation assembly и Contracts на модуль
 
-Даёт строгую внешнюю границу при меньшем числе проектов, но слои внутри модуля защищаются только `internal` и тестами. Не выбрано в пользу максимальной compile-time isolation.
+Первоначально решение предусматривало отдельные проекты слоёв. При переносе на вертикальные срезы эту альтернативу приняли для `CurrentRates` и `ExchangeIntegration`. Их реализация собрана в одном проекте, а межмодульные контракты защищены границами сборок.
 
 ### Полные слои только для сложных модулей
 

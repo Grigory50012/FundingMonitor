@@ -60,6 +60,5 @@ public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : Integra
         public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(ExchangeId exchange, CancellationToken cancellationToken) =>
             Task.FromResult(Result<IReadOnlyList<CurrentRateSnapshot>>.Failure(new Error("Exchange.Timeout", "Controlled outage", ErrorType.Timeout)));
         public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(HistoricalRatesRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ExchangeHealthSnapshot>> CheckHealthAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

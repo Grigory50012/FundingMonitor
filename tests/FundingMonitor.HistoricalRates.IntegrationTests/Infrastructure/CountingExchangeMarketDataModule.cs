@@ -19,7 +19,4 @@ internal sealed class CountingExchangeMarketDataModule(
     public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
         ExchangeId exchange,
         CancellationToken cancellationToken) => throw new NotSupportedException();
-
-    public Task<IReadOnlyList<ExchangeHealthSnapshot>> CheckHealthAsync(
-        CancellationToken cancellationToken) => throw new NotSupportedException();
 }

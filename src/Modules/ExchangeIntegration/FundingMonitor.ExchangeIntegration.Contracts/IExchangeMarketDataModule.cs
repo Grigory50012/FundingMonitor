@@ -11,7 +11,4 @@ public interface IExchangeMarketDataModule
     Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
         HistoricalRatesRequest request,
         CancellationToken cancellationToken);
-
-    Task<IReadOnlyList<ExchangeHealthSnapshot>> CheckHealthAsync(
-        CancellationToken cancellationToken);
 }

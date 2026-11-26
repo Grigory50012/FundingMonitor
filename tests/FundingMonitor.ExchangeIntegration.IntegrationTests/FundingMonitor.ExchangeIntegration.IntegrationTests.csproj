@@ -13,6 +13,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Modules\ExchangeIntegration\FundingMonitor.ExchangeIntegration.Infrastructure\FundingMonitor.ExchangeIntegration.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\ExchangeIntegration\FundingMonitor.ExchangeIntegration.csproj" />
   </ItemGroup>
 </Project>

@@ -103,9 +103,6 @@ public sealed class CurrentFundingRateCollectorTests
         public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
             HistoricalRatesRequest request,
             CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<ExchangeHealthSnapshot>> CheckHealthAsync(
-            CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class RecordingPersistence : ICurrentRatesRepository

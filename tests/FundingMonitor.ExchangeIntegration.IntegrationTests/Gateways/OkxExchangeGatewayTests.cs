@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.Net;
-using FundingMonitor.ExchangeIntegration.Domain;
-using FundingMonitor.ExchangeIntegration.Infrastructure.Gateways;
+using FundingMonitor.ExchangeIntegration.Gateways;
 using Microsoft.Extensions.Options;
 using OKX.Net;
 using OKX.Net.Clients;

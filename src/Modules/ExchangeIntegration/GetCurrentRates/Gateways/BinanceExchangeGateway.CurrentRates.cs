@@ -1,29 +1,11 @@
-using Binance.Net.Clients;
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.ExchangeIntegration.Domain;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Logging;
 
-namespace FundingMonitor.ExchangeIntegration.Infrastructure.Gateways;
+namespace FundingMonitor.ExchangeIntegration.Gateways;
 
-public sealed class BinanceExchangeGateway : BaseExchangeGateway
+internal sealed partial class BinanceExchangeGateway
 {
-    private readonly BinanceRestClient _client;
-    private readonly ILogger<BinanceExchangeGateway> _logger;
-
-    public BinanceExchangeGateway(
-        BinanceRestClient client,
-        SymbolNormalizer symbolNormalizer,
-        TimeProvider timeProvider,
-        ILogger<BinanceExchangeGateway> logger)
-        : base(symbolNormalizer, timeProvider, logger)
-    {
-        _client = client;
-        _logger = logger;
-    }
-
-    public override ExchangeId Exchange => ExchangeId.Parse("Binance");
-
     public override Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
         CancellationToken cancellationToken) =>
         ExecuteAsync<IReadOnlyList<CurrentRateSnapshot>>(
@@ -76,53 +58,6 @@ public sealed class BinanceExchangeGateway : BaseExchangeGateway
             },
             cancellationToken);
 
-    public override Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
-        HistoricalRatesRequest request,
-        CancellationToken cancellationToken) =>
-        ExecuteAsync<IReadOnlyList<HistoricalRatePoint>>(
-            "GetHistoricalRates",
-            async token =>
-            {
-                Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}, limit {Limit}",
-                    Exchange.Value, request.Symbol.Value, request.From, request.To, request.Limit);
-                var exchangeSymbol = SymbolNormalizer.ToExchangeSymbol(request.Symbol, Exchange);
-                var result = await _client.UsdFuturesApi.ExchangeData.GetFundingRatesAsync(
-                    exchangeSymbol,
-                    request.From.UtcDateTime,
-                    request.To.UtcDateTime,
-                    request.Limit,
-                    token);
-                EnsureSuccess(result);
-
-                var data = result.Data
-                           ?? throw new InvalidOperationException("Binance returned no funding history.");
-                return data
-                    .Select(item => CreateHistoricalRate(
-                        item.Symbol,
-                        item.FundingRate,
-                        item.FundingTime))
-                    .ToArray();
-            },
-            cancellationToken);
-
-    public override async Task<ExchangeHealthSnapshot> CheckHealthAsync(
-        CancellationToken cancellationToken)
-    {
-        var result = await ExecuteAsync(
-            "Ping",
-            async token =>
-            {
-                var response = await _client.UsdFuturesApi.ExchangeData.PingAsync(token);
-                EnsureSuccess(response);
-                return true;
-            },
-            cancellationToken);
-
-        return new ExchangeHealthSnapshot(
-            Exchange,
-            result.IsSuccess ? ExchangeHealthStatus.Available : ExchangeHealthStatus.Unavailable);
-    }
-
     private async Task<Dictionary<string, int>> GetFundingIntervalsAsync(CancellationToken cancellationToken)
     {
         try
@@ -130,14 +65,14 @@ public sealed class BinanceExchangeGateway : BaseExchangeGateway
             var result = await _client.UsdFuturesApi.ExchangeData.GetFundingInfoAsync(cancellationToken);
             if (!result.Success)
             {
-                _logger.LogWarning("Funding intervals unavailable for {Exchange}; current snapshot may be incomplete: {ErrorCode}", Exchange.Value, result.Error?.ErrorCode);
+                Logger.LogWarning("Funding intervals unavailable for {Exchange}; current snapshot may be incomplete: {ErrorCode}", Exchange.Value, result.Error?.ErrorCode);
                 return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             }
 
             var data = result.Data;
             if (data is null)
             {
-                _logger.LogWarning("Funding intervals missing for {Exchange}; current snapshot may be incomplete", Exchange.Value);
+                Logger.LogWarning("Funding intervals missing for {Exchange}; current snapshot may be incomplete", Exchange.Value);
                 return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             }
 
@@ -150,7 +85,7 @@ public sealed class BinanceExchangeGateway : BaseExchangeGateway
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning(exception, "Funding intervals unavailable for {Exchange}; current snapshot may be incomplete", Exchange.Value);
+            Logger.LogWarning(exception, "Funding intervals unavailable for {Exchange}; current snapshot may be incomplete", Exchange.Value);
             return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
     }

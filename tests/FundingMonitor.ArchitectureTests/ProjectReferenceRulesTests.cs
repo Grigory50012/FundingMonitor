@@ -16,7 +16,7 @@ public sealed class ProjectReferenceRulesTests
             ["FundingMonitor.Messaging"] = ["FundingMonitor.SharedKernel"],
             ["FundingMonitor.ApiHost"] =
             [
-                "FundingMonitor.ExchangeIntegration.Presentation",
+                "FundingMonitor.ExchangeIntegration",
                 "FundingMonitor.CurrentRates",
                 "FundingMonitor.HistoricalRates",
                 "FundingMonitor.Arbitrage"
@@ -28,34 +28,12 @@ public sealed class ProjectReferenceRulesTests
             ]
         };
 
-        foreach (var module in new[]
-                 {
-                     "ExchangeIntegration"
-                 })
-        {
-            allowed[$"FundingMonitor.{module}.Contracts"] = ["FundingMonitor.SharedKernel"];
-            allowed[$"FundingMonitor.{module}.Domain"] = ["FundingMonitor.SharedKernel"];
-            allowed[$"FundingMonitor.{module}.Application"] =
-            [
-                $"FundingMonitor.{module}.Contracts",
-                $"FundingMonitor.{module}.Domain",
-                "FundingMonitor.SharedKernel"
-            ];
-            allowed[$"FundingMonitor.{module}.Infrastructure"] =
-            [
-                $"FundingMonitor.{module}.Contracts",
-                $"FundingMonitor.{module}.Domain",
-                $"FundingMonitor.{module}.Application",
-                "FundingMonitor.SharedKernel"
-            ];
-            allowed[$"FundingMonitor.{module}.Presentation"] =
-            [
-                $"FundingMonitor.{module}.Contracts",
-                $"FundingMonitor.{module}.Application",
-                $"FundingMonitor.{module}.Infrastructure"
-            ];
-        }
-
+        allowed["FundingMonitor.ExchangeIntegration.Contracts"] = ["FundingMonitor.SharedKernel"];
+        allowed["FundingMonitor.ExchangeIntegration"] =
+        [
+            "FundingMonitor.ExchangeIntegration.Contracts",
+            "FundingMonitor.SharedKernel"
+        ];
         allowed["FundingMonitor.CurrentRates.Contracts"] = ["FundingMonitor.SharedKernel"];
         allowed["FundingMonitor.HistoricalRates"] =
         [
@@ -83,7 +61,7 @@ public sealed class ProjectReferenceRulesTests
     }
 
     [Fact]
-    public void ExchangeSdkPackages_AreOwnedOnlyByExchangeIntegrationInfrastructure()
+    public void ExchangeSdkPackages_AreOwnedOnlyByExchangeIntegration()
     {
         var sdkPackages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -100,7 +78,7 @@ public sealed class ProjectReferenceRulesTests
             .Select(item => Path.GetFileNameWithoutExtension(item.Path))
             .ToArray();
 
-        Assert.Equal(["FundingMonitor.ExchangeIntegration.Infrastructure"], owners);
+        Assert.Equal(["FundingMonitor.ExchangeIntegration"], owners);
     }
 
     [Fact]

@@ -14,7 +14,7 @@
         <PackageReference Include="Scalar.AspNetCore" Version="2.16.11"/>
     </ItemGroup>
     <ItemGroup>
-        <ProjectReference Include="..\Modules\ExchangeIntegration\FundingMonitor.ExchangeIntegration.Presentation\FundingMonitor.ExchangeIntegration.Presentation.csproj"/>
+        <ProjectReference Include="..\Modules\ExchangeIntegration\FundingMonitor.ExchangeIntegration.csproj"/>
         <ProjectReference Include="..\Modules\CurrentRates\FundingMonitor.CurrentRates.csproj"/>
         <ProjectReference Include="..\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj"/>
         <ProjectReference Include="..\Modules\Arbitrage\FundingMonitor.Arbitrage.csproj"/>

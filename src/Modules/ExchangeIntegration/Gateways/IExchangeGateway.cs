@@ -1,7 +1,7 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 
-namespace FundingMonitor.ExchangeIntegration.Application;
+namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 public interface IExchangeGateway
 {
@@ -14,5 +14,5 @@ public interface IExchangeGateway
         HistoricalRatesRequest request,
         CancellationToken cancellationToken);
 
-    Task<ExchangeHealthSnapshot> CheckHealthAsync(CancellationToken cancellationToken);
+    Task<bool> CheckHealthAsync(CancellationToken cancellationToken);
 }

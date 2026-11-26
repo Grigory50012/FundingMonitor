@@ -3,8 +3,7 @@ using System.Net;
 using Bybit.Net;
 using Bybit.Net.Clients;
 using Bybit.Net.Objects.Options;
-using FundingMonitor.ExchangeIntegration.Domain;
-using FundingMonitor.ExchangeIntegration.Infrastructure.Gateways;
+using FundingMonitor.ExchangeIntegration.Gateways;
 using Microsoft.Extensions.Options;
 using Xunit;
 

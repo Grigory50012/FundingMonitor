@@ -1,10 +1,10 @@
 # Модули FundingMonitor
 
-Каждый бизнес-модуль имеет собственные `Contracts`, `Domain`, `Application`, `Infrastructure` и `Presentation`. Страница получает статус «Проверено» только после сверки с production-кодом и профильными тестами.
+Каждый бизнес-модуль содержит один проект реализации с вертикальными срезами. `ExchangeIntegration` и `CurrentRates` предоставляют отдельные проекты контрактов. Страница получает статус «Проверено» после сверки с production-кодом и профильными тестами.
 
 | Модуль | Ответственность | Данные | Статус документации |
 | --- | --- | --- | --- |
-| [ExchangeIntegration](exchange-integration.md) | Доступ к API бирж и нормализация | Без persistence | Проверено 2026-09-15 |
+| [ExchangeIntegration](exchange-integration.md) | Доступ к API бирж и нормализация | Без persistence | Проверено 2026-11-26 |
 | [CurrentRates](current-rates.md) | Текущие ставки и их актуальность | `current_rates`, Outbox | Проверено 2026-09-22 |
 | [HistoricalRates](historical-rates.md) | История, APR и RabbitMQ consumers | `historical_rates` | Проверено 2026-09-22 |
 | [Arbitrage](arbitrage.md) | Расчёт возможностей между биржами | Расчёт на запрос | Проверено 2026-11-25 |

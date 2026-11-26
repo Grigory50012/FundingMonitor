@@ -14,14 +14,8 @@ internal static class ArchitectureGuard
     private const string ArbitrageAssembly = "FundingMonitor.Arbitrage";
     private const string CurrentRatesAssembly = "FundingMonitor.CurrentRates";
     private const string HistoricalRatesAssembly = "FundingMonitor.HistoricalRates";
-    private static readonly HashSet<string> Modules = ["CurrentRates", "ExchangeIntegration"];
-    private static readonly Dictionary<string, string[]> AllowedLayers = new()
-    {
-        ["Contracts"] = [], ["Domain"] = [],
-        ["Application"] = ["Contracts", "Domain"],
-        ["Infrastructure"] = ["Contracts", "Domain", "Application"],
-        ["Presentation"] = ["Contracts", "Domain", "Application", "Infrastructure"]
-    };
+    private const string ExchangeIntegrationAssembly = "FundingMonitor.ExchangeIntegration";
+    private const string ExchangeIntegrationContracts = "FundingMonitor.ExchangeIntegration.Contracts";
     // These small composition/transport surfaces are deliberately closed. New types require review.
     private static readonly HashSet<string> TransportTypes =
     [
@@ -91,15 +85,23 @@ internal static class ArchitectureGuard
 
     private static string? ReferenceViolation(string owner, string target)
     {
-        var sourceParts = owner.Split('.');
-        var targetParts = target.Split('.');
-        if (owner.EndsWith(".Domain", StringComparison.Ordinal) || owner == "FundingMonitor.SharedKernel")
+        var isContracts = owner.EndsWith(".Contracts", StringComparison.Ordinal);
+        if (isContracts && target.StartsWith("FundingMonitor.", StringComparison.Ordinal) &&
+            target != "FundingMonitor.SharedKernel")
+            return "foreign module dependency outside the approved matrix";
+        if (isContracts || owner == "FundingMonitor.SharedKernel")
         {
             if (target != "FundingMonitor.SharedKernel" && target != "netstandard" && target != "mscorlib"
                 && !target.StartsWith("System.", StringComparison.Ordinal) && target != "System")
-                return "framework or external dependency in domain/kernel";
+                return "framework or external dependency in contracts/kernel";
         }
         if (!target.StartsWith("FundingMonitor.", StringComparison.Ordinal)) return null;
+        if (owner == ExchangeIntegrationAssembly)
+            return target is ExchangeIntegrationContracts or "FundingMonitor.SharedKernel"
+                ? null : "foreign module dependency outside the approved matrix";
+        if (target == ExchangeIntegrationAssembly)
+            return owner == "FundingMonitor.ApiHost"
+                ? null : "only the host may reference the ExchangeIntegration module";
         if (owner == ArbitrageAssembly)
             return target is "FundingMonitor.SharedKernel" or "FundingMonitor.CurrentRates.Contracts"
                 ? null : "foreign module dependency outside the approved matrix";
@@ -122,19 +124,7 @@ internal static class ArchitectureGuard
                 ? null : "foreign module dependency on HistoricalRates implementation";
         if (owner == "FundingMonitor.Messaging")
             return target == "FundingMonitor.SharedKernel" ? null : "transport surface depends on business module";
-        if (owner == "FundingMonitor.ApiHost")
-            return targetParts.Length == 3 && Modules.Contains(targetParts[1]) && targetParts[2] == "Presentation"
-                ? null : "host surface may only use module composition roots";
-        if (sourceParts.Length != 3 || !Modules.Contains(sourceParts[1])) return null;
-        if (targetParts.Length == 3 && Modules.Contains(targetParts[1]))
-        {
-            if (sourceParts[1] != targetParts[1])
-                return "foreign module dependency outside the approved matrix";
-            return AllowedLayers[sourceParts[2]].Contains(targetParts[2]) ? null : "reverse layer dependency";
-        }
-        if (target == "FundingMonitor.Messaging" && sourceParts[2] != "Infrastructure")
-            return "reverse layer transport dependency";
-        return null;
+        return owner == "FundingMonitor.ApiHost" ? "host surface may only use module composition roots" : null;
     }
 
     public static IReadOnlyList<string> CheckSql(string source, string ownedSchema)

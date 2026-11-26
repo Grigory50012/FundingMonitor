@@ -2,31 +2,37 @@
 
 `ExchangeIntegration` скрывает различия API Binance, Bybit и OKX. Модуль возвращает нормализованные текущие и исторические ставки и проверяет доступность бирж. Он не сохраняет данные, не рассчитывает APR и не управляет RabbitMQ.
 
-## Граница и слои
+## Проекты и срезы
 
 ```mermaid
 flowchart LR
     CR[CurrentRates / CollectCurrentRates] -->|IExchangeMarketDataModule| C[Contracts]
     HR[HistoricalRates / CollectHistoricalRates] -->|IExchangeMarketDataModule| C
-    HTTP[GET exchanges/health] --> P[Presentation]
-    P --> A[Application]
-    C --> A
-    A -->|IExchangeGateway| I[Infrastructure]
-    I --> D[Domain: SymbolNormalizer]
-    I --> EX[Binance / Bybit / OKX SDK]
+    HTTP[GET exchanges/health] --> H[GetExchangeHealth]
+    C --> R[ExchangeMarketDataModule]
+    R --> N[GetCurrentRates]
+    R --> F[GetHistoricalRates]
+    N --> G[Gateways]
+    F --> G
+    H --> G
+    G --> EX[Binance / Bybit / OKX SDK]
 ```
 
-| Слой | Главное содержимое |
+| Проект или папка | Главное содержимое |
 | --- | --- |
-| `Contracts` | `IExchangeMarketDataModule`, `CurrentRateSnapshot`, `HistoricalRatesRequest`, `HistoricalRatePoint`, `ExchangeHealthSnapshot` |
-| `Domain` | `SymbolNormalizer`: `BTCUSDT` и `BTC-USDT-SWAP` приводятся к `BTC-USDT`, обратное преобразование используется для истории |
-| `Application` | `ExchangeMarketDataModule` выбирает gateway по `ExchangeId`; `IExchangeGateway` задаёт внутренний порт |
-| `Infrastructure` | Три gateway, конфигурация SDK, классификация ошибок и метрики запросов |
-| `Presentation` | `ExchangesController` публикует только `GET /api/v1/exchanges/health` |
+| `Contracts` | `IExchangeMarketDataModule`, `CurrentRateSnapshot`, `HistoricalRatesRequest`, `HistoricalRatePoint` |
+| `GetCurrentRates` | Получение текущих ставок и нормализация котировок |
+| `GetHistoricalRates` | Получение истории финансирования |
+| `GetExchangeHealth` | Контроллер, проверки доступности и их результаты |
+| `Gateways` | Общие части шлюзов, диагностика и нормализация символов |
 
-Другие модули ссылаются лишь на `ExchangeIntegration.Contracts`. Gateway и exchange SDK не выходят за границу модуля. Неподдерживаемый `ExchangeId` возвращает `Exchange.NotSupported` (`Validation`), а не вызывает произвольный gateway.
+Три среза находятся в проекте `FundingMonitor.ExchangeIntegration`. `ApiHost` подключает этот проект через `AddExchangeIntegrationModule`. `CurrentRates` и `HistoricalRates` ссылаются на отдельный `FundingMonitor.ExchangeIntegration.Contracts`. Шлюзы и клиенты SDK регистрируются в проекте реализации. Для неподдерживаемой биржи маршрутизация возвращает `Exchange.NotSupported` с типом `Validation`.
+
+У каждой биржи один `partial`-класс в namespace `FundingMonitor.ExchangeIntegration.Gateways`. Части класса лежат в подпапках `Gateways` соответствующих срезов.
 
 ## Текущие ставки
+
+Шлюз выбирает `ExchangeMarketDataModule`. Запросы трёх бирж, проверка котировок и формирование снимка находятся в `GetCurrentRates`.
 
 ```mermaid
 sequenceDiagram
@@ -45,9 +51,15 @@ sequenceDiagram
     M-->>Caller: Result<CurrentRateSnapshot[]>
 ```
 
-Binance объединяет mark prices и funding intervals; пары без корректного интервала исключаются. Bybit берёт данные из linear tickers. OKX соединяет список swap-инструментов, mark/index prices и funding rates; недоступная ставка отдельного инструмента пропускается. Эти различия не меняют публичный `CurrentRateSnapshot`. Ставки собирает `CurrentRates`, поэтому persistence и определение актуальности находятся там, а не здесь.
+Binance параллельно получает mark prices, интервалы funding и bid/ask из book ticker. Пары без корректного интервала исключаются. Bybit получает ставки, интервалы и bid/ask одним запросом linear tickers. OKX параллельно получает список swap-инструментов, mark/index prices, funding rates и bid/ask из swap tickers.
+
+Шлюз OKX строит множество допустимых swap-символов и фильтрует по нему ставки без учёта регистра.
+
+При сбое необязательного запроса котировок Binance или OKX снимок возвращается с пустыми bid/ask. В `CurrentRateSnapshot` обе цены заполняются, только если они положительны и bid не превышает ask. За запись и актуальность снимков отвечает модуль `CurrentRates`.
 
 ## Исторические ставки
+
+Шлюз выбирает `ExchangeMarketDataModule`. Запросы к SDK Binance, Bybit и OKX собраны в `GetHistoricalRates`. У каждой биржи один шлюз, части класса распределены по сценариям.
 
 ```mermaid
 sequenceDiagram
@@ -74,34 +86,31 @@ sequenceDiagram
 sequenceDiagram
     participant User as HTTP client
     participant P as ExchangesController
-    participant M as ExchangeMarketDataModule
     participant B as Binance gateway
     participant Y as Bybit gateway
     participant O as OKX gateway
     participant SDK as Exchange APIs
     User->>P: GET /api/v1/exchanges/health
-    P->>M: CheckHealthAsync
     par Binance
-        M->>B: CheckHealthAsync
+        P->>B: CheckHealthAsync
         B->>SDK: Ping
         SDK-->>B: Ответ или ошибка
-        B-->>M: ExchangeHealthSnapshot
+        B-->>P: bool
     and Bybit
-        M->>Y: CheckHealthAsync
+        P->>Y: CheckHealthAsync
         Y->>SDK: Server time
         SDK-->>Y: Ответ или ошибка
-        Y-->>M: ExchangeHealthSnapshot
+        Y-->>P: bool
     and OKX
-        M->>O: CheckHealthAsync
+        P->>O: CheckHealthAsync
         O->>SDK: Server time
         SDK-->>O: Ответ или ошибка
-        O-->>M: ExchangeHealthSnapshot
+        O-->>P: bool
     end
-    M-->>P: Snapshots в стабильном порядке
     P-->>User: HTTP 200: { exchange: available }
 ```
 
-Binance использует ping, Bybit и OKX — server time. Контракт содержит биржу и её статус (`Available` или `Unavailable`); HTTP endpoint преобразует статус в `bool`. Ошибки проверок записываются в логи и метрики gateway. Это отдельная проверка бирж, не эквивалентная инфраструктурному `/health`.
+Binance использует ping, Bybit и OKX — server time. Каждый шлюз возвращает `bool`. Контроллер берёт имя из `gateway.Exchange` и сортирует результаты по имени биржи. Ошибки проверок записываются в логи и метрики шлюза. Инфраструктурный маршрут `/health` проверяет состояние приложения.
 
 ## Ошибки и гарантии
 
@@ -112,10 +121,14 @@ Health checks выполняются параллельно для всех за
 ## Основные файлы и проверки
 
 - [Публичный контракт](../../../src/Modules/ExchangeIntegration/FundingMonitor.ExchangeIntegration.Contracts/IExchangeMarketDataModule.cs)
-- [Маршрутизация запросов](../../../src/Modules/ExchangeIntegration/FundingMonitor.ExchangeIntegration.Application/ExchangeMarketDataModule.cs)
-- [Gateway и классификация ошибок](../../../src/Modules/ExchangeIntegration/FundingMonitor.ExchangeIntegration.Infrastructure/Gateways/BaseExchangeGateway.cs)
-- [Нормализация символов](../../../src/Modules/ExchangeIntegration/FundingMonitor.ExchangeIntegration.Domain/SymbolNormalizer.cs)
-- [HTTP health](../../../src/Modules/ExchangeIntegration/FundingMonitor.ExchangeIntegration.Presentation/Controllers/ExchangesController.cs)
+- [Регистрация модуля](../../../src/Modules/ExchangeIntegration/ExchangeIntegrationModule.cs)
+- [Маршрутизация текущих и исторических ставок](../../../src/Modules/ExchangeIntegration/ExchangeMarketDataModule.cs)
+- Запросы текущих ставок по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/BinanceExchangeGateway.CurrentRates.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/BybitExchangeGateway.CurrentRates.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/OkxExchangeGateway.CurrentRates.cs).
+- Запросы истории по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/BinanceExchangeGateway.HistoricalRates.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/BybitExchangeGateway.HistoricalRates.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/OkxExchangeGateway.HistoricalRates.cs).
+- [Шлюз и классификация ошибок](../../../src/Modules/ExchangeIntegration/Gateways/BaseExchangeGateway.cs)
+- [Нормализация символов](../../../src/Modules/ExchangeIntegration/Gateways/SymbolNormalizer.cs)
+- [HTTP health](../../../src/Modules/ExchangeIntegration/GetExchangeHealth/ExchangesController.cs)
+- [Тест сценария health](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/GetExchangeHealthTests.cs)
 - [Unit tests](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/ExchangeMarketDataModuleTests.cs) и [gateway integration tests](../../../tests/FundingMonitor.ExchangeIntegration.IntegrationTests/Gateways/GatewayAssertions.cs)
 
 Потоки с участием других модулей показаны в [сквозных сценариях](../scenarios.md).

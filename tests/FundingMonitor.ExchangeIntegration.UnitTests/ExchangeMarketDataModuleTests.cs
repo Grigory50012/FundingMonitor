@@ -1,5 +1,6 @@
-using FundingMonitor.ExchangeIntegration.Application;
+using FundingMonitor.ExchangeIntegration;
 using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.ExchangeIntegration.Gateways;
 using FundingMonitor.SharedKernel;
 using Xunit;
 
@@ -36,25 +37,50 @@ public sealed class ExchangeMarketDataModuleTests
     }
 
     [Fact]
-    public async Task CheckHealthAsync_MultipleGateways_ReturnsStableExchangeOrder()
+    public async Task GetHistoricalRatesAsync_ForwardsRequestOnlyToSelectedGateway()
     {
-        var sut = new ExchangeMarketDataModule(
-        [
-            new StubGateway([], "Bybit"),
-            new StubGateway([], "Binance")
-        ]);
+        var firstGateway = new StubGateway([]);
+        var selectedGateway = new StubGateway([]) { Exchange = ExchangeId.Parse("Bybit") };
+        var now = new DateTimeOffset(2026, 11, 26, 0, 0, 0, TimeSpan.Zero);
+        var request = new HistoricalRatesRequest(
+            selectedGateway.Exchange, Symbol.Create("BTC-USDT"), now.AddDays(-1), now, 50);
+        var rate = new HistoricalRatePoint(request.Exchange, request.Symbol, 0.001m, now.AddHours(-8), now);
+        selectedGateway.HistoricalRates = [rate];
+        IExchangeMarketDataModule module = new ExchangeMarketDataModule([firstGateway, selectedGateway]);
+        var cancellationToken = TestContext.Current.CancellationToken;
 
-        var result = await sut.CheckHealthAsync(TestContext.Current.CancellationToken);
+        var result = await module.GetHistoricalRatesAsync(request, cancellationToken);
 
-        Assert.Equal(["Binance", "Bybit"], result.Select(item => item.Exchange.Value));
+        Assert.True(result.IsSuccess);
+        Assert.Equal(rate, Assert.Single(result.Value!));
+        Assert.Same(request, selectedGateway.ReceivedHistoricalRequest);
+        Assert.Equal<CancellationToken?>(cancellationToken, selectedGateway.ReceivedHistoricalToken);
+        Assert.Null(firstGateway.ReceivedHistoricalRequest);
     }
 
-
-    private sealed class StubGateway(
-        IReadOnlyList<CurrentRateSnapshot> snapshots,
-        string exchange = "Binance") : IExchangeGateway
+    [Fact]
+    public async Task GetHistoricalRatesAsync_MissingGateway_ReturnsStableFailure()
     {
-        public ExchangeId Exchange => ExchangeId.Parse(exchange);
+        var gateway = new StubGateway([]);
+        IExchangeMarketDataModule module = new ExchangeMarketDataModule([gateway]);
+        var now = new DateTimeOffset(2026, 11, 26, 0, 0, 0, TimeSpan.Zero);
+        var request = new HistoricalRatesRequest(
+            ExchangeId.Parse("OKX"), Symbol.Create("BTC-USDT"), now.AddDays(-1), now, 50);
+
+        var result = await module.GetHistoricalRatesAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Exchange.NotSupported", result.Error!.Code);
+        Assert.Equal(ErrorType.Validation, result.Error.Type);
+        Assert.Null(gateway.ReceivedHistoricalRequest);
+    }
+
+    private sealed class StubGateway(IReadOnlyList<CurrentRateSnapshot> snapshots) : IExchangeGateway
+    {
+        public ExchangeId Exchange { get; init; } = ExchangeId.Parse("Binance");
+        public IReadOnlyList<HistoricalRatePoint> HistoricalRates { get; set; } = [];
+        public HistoricalRatesRequest? ReceivedHistoricalRequest { get; private set; }
+        public CancellationToken? ReceivedHistoricalToken { get; private set; }
 
         public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
             CancellationToken token) =>
@@ -62,11 +88,13 @@ public sealed class ExchangeMarketDataModuleTests
 
         public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
             HistoricalRatesRequest request,
-            CancellationToken token) =>
-            Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success([]));
+            CancellationToken cancellationToken)
+        {
+            ReceivedHistoricalRequest = request;
+            ReceivedHistoricalToken = cancellationToken;
+            return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success(HistoricalRates));
+        }
 
-        public Task<ExchangeHealthSnapshot> CheckHealthAsync(CancellationToken token) =>
-            Task.FromResult(new ExchangeHealthSnapshot(
-                Exchange, ExchangeHealthStatus.Available));
+        public Task<bool> CheckHealthAsync(CancellationToken token) => Task.FromResult(true);
     }
 }

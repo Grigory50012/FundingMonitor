@@ -1,5 +1,5 @@
-using FundingMonitor.ExchangeIntegration.Application;
 using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.ExchangeIntegration.Gateways;
 using FundingMonitor.SharedKernel;
 using Xunit;
 
@@ -69,9 +69,9 @@ internal static class GatewayAssertions
         StubHttpServer server,
         string expectedPath)
     {
-        var result = await gateway.CheckHealthAsync(TestContext.Current.CancellationToken);
+        var isAvailable = await gateway.CheckHealthAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(ExchangeHealthStatus.Available, result.Status);
+        Assert.True(isAvailable);
         Assert.True(server.ReceivedPath(expectedPath));
     }
 

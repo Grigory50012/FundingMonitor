@@ -4,9 +4,8 @@ using Binance.Net.Objects.Options;
 using Bybit.Net;
 using Bybit.Net.Clients;
 using Bybit.Net.Objects.Options;
-using FundingMonitor.ExchangeIntegration.Application;
-using FundingMonitor.ExchangeIntegration.Domain;
-using FundingMonitor.ExchangeIntegration.Infrastructure.Gateways;
+using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.ExchangeIntegration.Gateways;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -14,12 +13,11 @@ using OKX.Net;
 using OKX.Net.Clients;
 using OKX.Net.Objects.Options;
 
-namespace FundingMonitor.ExchangeIntegration.Infrastructure;
+namespace FundingMonitor.ExchangeIntegration;
 
-public static class DependencyInjection
+public static class ExchangeIntegrationModule
 {
-    public static IServiceCollection AddExchangeIntegrationInfrastructure(
-        this IServiceCollection services)
+    public static void AddExchangeIntegrationModule(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<SymbolNormalizer>();
@@ -69,7 +67,7 @@ public static class DependencyInjection
         services.AddScoped<IExchangeGateway, BinanceExchangeGateway>();
         services.AddScoped<IExchangeGateway, BybitExchangeGateway>();
         services.AddScoped<IExchangeGateway, OkxExchangeGateway>();
-
-        return services;
+        services.AddScoped<IExchangeMarketDataModule, ExchangeMarketDataModule>();
+        services.AddControllers().AddApplicationPart(typeof(ExchangesController).Assembly);
     }
 }

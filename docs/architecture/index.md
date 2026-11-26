@@ -1,13 +1,13 @@
 # Архитектура FundingMonitor
 
-FundingMonitor — модульный монолит. Один `FundingMonitor.ApiHost` собирает четыре изолированных бизнес-модуля. Межмодульные зависимости проходят через `Contracts`. `CurrentRates`, `HistoricalRates` и `Arbitrage` группируют реализацию по сценариям внутри своих проектов.
+FundingMonitor — модульный монолит. Один `FundingMonitor.ApiHost` собирает четыре изолированных бизнес-модуля. Межмодульные зависимости проходят через `Contracts`. Каждый модуль группирует реализацию по сценариям внутри своего проекта.
 
 ## Общая карта
 
 ```mermaid
 flowchart LR
     UI[React frontend] --> Host[ApiHost]
-    Host --> EP[ExchangeIntegration.Presentation]
+    Host --> EI[ExchangeIntegration]
     Host --> CR[CurrentRates]
     Host --> HR[HistoricalRates]
     Host --> AR[Arbitrage]
@@ -31,25 +31,9 @@ flowchart LR
 
 Подробная карта и статус проверки: [модули](modules/index.md). Межмодульные потоки: [сквозные сценарии](scenarios.md).
 
-## Слои ExchangeIntegration
+## Проекты реализации и контракты
 
-```mermaid
-flowchart BT
-    Presentation --> Application
-    Presentation --> Infrastructure
-    Infrastructure --> Application
-    Application --> Domain
-    Application --> Contracts
-    Domain --> SharedKernel
-    Contracts --> SharedKernel
-    Infrastructure --> SharedKernel
-```
-
-- `Contracts` — публичные DTO, интерфейсы и integration events.
-- `Domain` — бизнес-модель и правила без framework dependencies.
-- `Application` — сценарии использования и внутренние порты.
-- `Infrastructure` — persistence, внешние SDK, messaging и фоновые процессы.
-- `Presentation` — HTTP controllers, DTO mapping и регистрация модуля.
+`ExchangeIntegration` и `CurrentRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами, DTO и событиями для других модулей. `HistoricalRates` и `Arbitrage` содержат по одному проекту реализации.
 
 `FundingMonitor.SharedKernel` содержит стабильные общие примитивы без бизнес-логики. `FundingMonitor.Messaging` содержит только транспортные RabbitMQ abstractions и envelope. Architecture tests проверяют project references, compiled dependencies, публичные поверхности и изоляцию database schemas.
 

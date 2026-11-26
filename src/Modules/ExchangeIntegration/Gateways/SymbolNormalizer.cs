@@ -1,8 +1,8 @@
 using FundingMonitor.SharedKernel;
 
-namespace FundingMonitor.ExchangeIntegration.Domain;
+namespace FundingMonitor.ExchangeIntegration.Gateways;
 
-public sealed class SymbolNormalizer
+internal sealed class SymbolNormalizer
 {
     public Symbol Normalize(string exchangeSymbol, ExchangeId exchange)
     {

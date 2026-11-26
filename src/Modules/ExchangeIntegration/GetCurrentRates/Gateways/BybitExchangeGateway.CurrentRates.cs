@@ -1,0 +1,36 @@
+using Bybit.Net.Enums;
+using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.SharedKernel;
+
+namespace FundingMonitor.ExchangeIntegration.Gateways;
+
+internal sealed partial class BybitExchangeGateway
+{
+    public override Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+        CancellationToken cancellationToken) =>
+        ExecuteAsync<IReadOnlyList<CurrentRateSnapshot>>(
+            "GetCurrentRates",
+            async token =>
+            {
+                var result = await _client.V5Api.ExchangeData.GetLinearInverseTickersAsync(
+                    Category.Linear,
+                    ct: token);
+                EnsureSuccess(result);
+
+                var data = result.Data
+                           ?? throw new InvalidOperationException("Bybit returned no ticker data.");
+                return data.List
+                    .Where(item => SymbolNormalizer.IsValid(item.Symbol, Exchange))
+                    .Select(item => CreateCurrentRate(
+                        item.Symbol,
+                        item.MarkPrice,
+                        item.IndexPrice,
+                        item.FundingRate,
+                        item.NextFundingTime,
+                        item.FundingInterval,
+                        item.BestBidPrice,
+                        item.BestAskPrice))
+                    .ToArray();
+            },
+            cancellationToken);
+}

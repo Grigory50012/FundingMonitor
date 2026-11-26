@@ -54,6 +54,5 @@ public sealed class HistoricalRatesCollectorTests
             return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success([]));
         }
         public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(ExchangeId exchange, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ExchangeHealthSnapshot>> CheckHealthAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
