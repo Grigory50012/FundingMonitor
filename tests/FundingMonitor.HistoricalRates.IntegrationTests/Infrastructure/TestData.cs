@@ -1,15 +1,7 @@
-using FundingMonitor.HistoricalRates.Application;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.HistoricalRates.IntegrationTests.Infrastructure;
-
-internal static class TestEvents
-{
-    public static HistoricalCollectionRequest BtcChanged => new(
-        ExchangeId.Parse("Binance"),
-        Symbol.Create("BTC-USDT"));
-}
 
 internal static class TestHistory
 {

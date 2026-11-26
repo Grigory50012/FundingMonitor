@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
 using FundingMonitor.CurrentRates.Persistence;
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.HistoricalRates.Persistence;
 using Xunit;
 
 namespace FundingMonitor.ArchitectureTests;
@@ -11,13 +11,15 @@ public sealed class CompiledBoundaryTests
 {
     private const string CurrentRatesContextReference =
         "public class Probe { public FundingMonitor.CurrentRates.Persistence.CurrentRatesDbContext Value = null!; }";
+    private const string HistoricalRatesContextReference =
+        "public class Probe { public FundingMonitor.HistoricalRates.Persistence.HistoricalRatesDbContext Value = null!; }";
 
     [Theory]
     [InlineData("FundingMonitor.Arbitrage", CurrentRatesContextReference, "foreign module")]
     [InlineData("FundingMonitor.CurrentRates", "public class Leak { public FundingMonitor.Arbitrage.GetOpportunities.FundingArbitrageDto Value = null!; }", "only the host")]
-    [InlineData("FundingMonitor.CurrentRates", "public class Leak { public FundingMonitor.HistoricalRates.Infrastructure.Persistence.HistoricalRatesDbContext Value = null!; }", "foreign module")]
-    [InlineData("FundingMonitor.HistoricalRates.Application", "public class Leak { public FundingMonitor.HistoricalRates.Infrastructure.Persistence.HistoricalRatesDbContext Value = null!; }", "reverse layer")]
-    [InlineData("FundingMonitor.HistoricalRates.Domain", "public class Leak { public Microsoft.Extensions.Logging.ILogger Value = null!; }", "framework")]
+    [InlineData("FundingMonitor.CurrentRates", HistoricalRatesContextReference, "foreign module")]
+    [InlineData("FundingMonitor.ExchangeIntegration.Application", HistoricalRatesContextReference, "foreign module")]
+    [InlineData("FundingMonitor.ExchangeIntegration.Domain", "public class Leak { public Microsoft.Extensions.Logging.ILogger Value = null!; }", "framework")]
     [InlineData("FundingMonitor.SharedKernel", "public class Leak { public Microsoft.EntityFrameworkCore.DbContext Value = null!; }", "framework")]
     [InlineData("FundingMonitor.Messaging", "namespace FundingMonitor.Messaging; internal record FundingRateChanged(decimal Rate);", "transport surface")]
     [InlineData("FundingMonitor.ApiHost", "namespace FundingMonitor.ApiHost.Services; internal class FundingCalculator { public decimal Calculate(decimal rate) => rate * 3; }", "host surface")]
@@ -25,11 +27,10 @@ public sealed class CompiledBoundaryTests
     [InlineData("FundingMonitor.Messaging", "namespace FundingMonitor.Messaging; public class RabbitMqOptions { public record FundingRateChanged(decimal Rate); }", "transport surface")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { private class RatesRepository { } }", "host surface")]
     [InlineData("FundingMonitor.CurrentRates.Contracts", CurrentRatesContextReference, "foreign module")]
-    [InlineData("FundingMonitor.HistoricalRates.Application", "public class Leak { public FundingMonitor.Messaging.Abstractions.IMessagePublisher Value = null!; }", "reverse layer")]
-    [InlineData("FundingMonitor.HistoricalRates.Infrastructure", CurrentRatesContextReference, "foreign module")]
-    [InlineData("FundingMonitor.HistoricalRates.Presentation", "public class Leak { public FundingMonitor.CurrentRates.Contracts.ICurrentRatesModule Value = null!; }", "foreign module")]
+    [InlineData("FundingMonitor.ExchangeIntegration.Application", "public class Leak { public FundingMonitor.Messaging.Abstractions.IMessagePublisher Value = null!; }", "reverse layer")]
+    [InlineData("FundingMonitor.HistoricalRates", CurrentRatesContextReference, "foreign module")]
+    [InlineData("FundingMonitor.HistoricalRates", "public class Leak { public FundingMonitor.CurrentRates.Contracts.ICurrentRatesModule Value = null!; }", "only the CurrentRates funding event")]
     [InlineData("FundingMonitor.ExchangeIntegration.Application", "public class Leak { public FundingMonitor.CurrentRates.Contracts.ICurrentRatesModule Value = null!; }", "foreign module")]
-    [InlineData("FundingMonitor.HistoricalRates.Application", "public class Leak { public FundingMonitor.CurrentRates.Contracts.FundingRateChangedIntegrationEvent Value = null!; }", "foreign module")]
     public void Guard_RejectsCompiledViolationWithoutProjectReference(string assemblyName, string source, string expected)
     {
         var failures = ArchitectureGuard.CheckAssembly(Compile(assemblyName, source));
@@ -68,12 +69,13 @@ public sealed class CompiledBoundaryTests
 
     [Theory]
     [InlineData("FundingMonitor.CurrentRates", "public class Port { public FundingMonitor.ExchangeIntegration.Contracts.IExchangeMarketDataModule Value = null!; }")]
-    [InlineData("FundingMonitor.HistoricalRates.Application", "public class Port { public FundingMonitor.ExchangeIntegration.Contracts.IExchangeMarketDataModule Value = null!; }")]
-    [InlineData("FundingMonitor.HistoricalRates.Infrastructure", "public class Port { public FundingMonitor.CurrentRates.Contracts.FundingRateChangedIntegrationEvent Value = null!; }")]
+    [InlineData("FundingMonitor.HistoricalRates", "public class Port { public FundingMonitor.ExchangeIntegration.Contracts.IExchangeMarketDataModule Value = null!; }")]
+    [InlineData("FundingMonitor.HistoricalRates", "public class Port { public FundingMonitor.CurrentRates.Contracts.FundingRateChangedIntegrationEvent Value = null!; }")]
     [InlineData("FundingMonitor.Arbitrage", "public class Port { public FundingMonitor.CurrentRates.Contracts.ICurrentRatesModule Value = null!; }")]
     [InlineData("FundingMonitor.CurrentRates", "public class Port { public FundingMonitor.Messaging.Abstractions.IMessagePublisher Value = null!; }")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { public System.Type CurrentRates => typeof(FundingMonitor.CurrentRates.CurrentRatesModule); }")]
     [InlineData("FundingMonitor.DatabaseMigrator", CurrentRatesContextReference)]
+    [InlineData("FundingMonitor.DatabaseMigrator", HistoricalRatesContextReference)]
     [InlineData("FundingMonitor.Messaging", "namespace FundingMonitor.Messaging.Abstractions; public interface IMessagePublisher { }")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { public void Configure() { System.Action action = () => System.Console.WriteLine(1); action(); } }")]
     public void Guard_AcceptsAllowedCompiledBoundary(string assemblyName, string source) =>

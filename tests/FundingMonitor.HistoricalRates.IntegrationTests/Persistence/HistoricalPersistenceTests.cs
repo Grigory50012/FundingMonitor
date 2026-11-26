@@ -1,7 +1,7 @@
-using FundingMonitor.HistoricalRates.Application;
-using FundingMonitor.HistoricalRates.Application.Persistence;
-using FundingMonitor.HistoricalRates.Domain;
+using FundingMonitor.HistoricalRates.CollectHistoricalRates;
+using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
 using FundingMonitor.HistoricalRates.IntegrationTests.Infrastructure;
+using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -16,12 +16,13 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     public async Task RepeatedFundingPoint_UpsertsOneRow()
     {
         await fixture.ResetAsync();
-        var market = new CountingExchangeMarketDataModule([TestHistory.BtcPoint]);
+        var fundingPoint = TestHistory.BtcPoint;
+        var market = new CountingExchangeMarketDataModule([fundingPoint]);
         await using var scope = await fixture.CreateScopeAsync(market);
-        var handler = scope.ServiceProvider.GetRequiredService<IHistoricalEventHandler>();
-        await handler.HandleAsync(TestEvents.BtcChanged, TestContext.Current.CancellationToken);
-        await handler.HandleAsync(TestEvents.BtcChanged,
-            TestContext.Current.CancellationToken);
+        var collector = scope.ServiceProvider.GetRequiredService<HistoricalRatesCollector>();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await collector.CollectAsync(fundingPoint.Exchange, fundingPoint.Symbol, cancellationToken);
+        await collector.CollectAsync(fundingPoint.Exchange, fundingPoint.Symbol, cancellationToken);
 
         Assert.Equal(2, market.HistoricalRequestCount);
         await using var verification = await fixture.CreateDbContextAsync();
@@ -33,12 +34,15 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     public async Task ConcurrentDeliveries_UpsertOneRow()
     {
         await fixture.ResetAsync();
-        await using var first = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([TestHistory.BtcPoint]));
-        await using var second = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([TestHistory.BtcPoint]));
+        var fundingPoint = TestHistory.BtcPoint;
+        await using var first = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([fundingPoint]));
+        await using var second = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([fundingPoint]));
+        var firstCollector = first.ServiceProvider.GetRequiredService<HistoricalRatesCollector>();
+        var secondCollector = second.ServiceProvider.GetRequiredService<HistoricalRatesCollector>();
+        var cancellationToken = TestContext.Current.CancellationToken;
         await Task.WhenAll(
-            first.ServiceProvider.GetRequiredService<IHistoricalEventHandler>().HandleAsync(TestEvents.BtcChanged, TestContext.Current.CancellationToken),
-            second.ServiceProvider.GetRequiredService<IHistoricalEventHandler>().HandleAsync(
-                TestEvents.BtcChanged, TestContext.Current.CancellationToken));
+            firstCollector.CollectAsync(fundingPoint.Exchange, fundingPoint.Symbol, cancellationToken),
+            secondCollector.CollectAsync(fundingPoint.Exchange, fundingPoint.Symbol, cancellationToken));
 
         await using var verification = await fixture.CreateDbContextAsync();
         Assert.Single(await verification.HistoricalFundingRates.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken));
@@ -49,11 +53,11 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     {
         await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([TestHistory.BtcPoint]));
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IHistoricalRatesUnitOfWork>();
+        var repository = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
         var point = TestHistory.BtcPoint;
         var original = new HistoricalFundingRate(point.Exchange, point.Symbol, point.FundingRate, point.FundingTime, point.CollectedOnUtc);
-        await unitOfWork.StoreHistoryAsync([original], TestContext.Current.CancellationToken);
-        var exception = await Assert.ThrowsAsync<PostgresException>(() => unitOfWork.StoreHistoryAsync(
+        await repository.StoreHistoryAsync([original], TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<PostgresException>(() => repository.StoreHistoryAsync(
             [original with { FundingRate = 0.123m }, original with { FundingTime = point.FundingTime.AddHours(8), FundingRate = decimal.MaxValue }],
             TestContext.Current.CancellationToken));
 
@@ -68,7 +72,7 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     {
         await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
-        var store = scope.ServiceProvider.GetRequiredService<IHistoricalRatesUnitOfWork>();
+        var store = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
         var point = TestHistory.BtcPoint;
         var original = new HistoricalFundingRate(point.Exchange, point.Symbol, point.FundingRate, point.FundingTime, point.CollectedOnUtc);
         await store.StoreHistoryAsync([original], TestContext.Current.CancellationToken);

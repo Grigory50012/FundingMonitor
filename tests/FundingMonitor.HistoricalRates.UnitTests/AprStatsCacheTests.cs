@@ -1,8 +1,8 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.HistoricalRates.Application;
-using FundingMonitor.HistoricalRates.Application.Persistence;
-using FundingMonitor.HistoricalRates.Contracts;
-using FundingMonitor.HistoricalRates.Domain;
+using FundingMonitor.HistoricalRates.CollectHistoricalRates;
+using FundingMonitor.HistoricalRates.GetAprStats;
+using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -50,16 +50,16 @@ public sealed class AprStatsCacheTests
         var store = new Store();
         using var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 100 });
         var invalidation = new AprStatsCacheInvalidation(cache);
-        var service = new HistoricalRatesService(store, cache,
+        var service = new AprStatsService(store, cache,
             Options.Create(new AprStatsOptions { Periods = [1] }), TimeProvider.System, invalidation);
         IReadOnlyCollection<ExchangeId>? exchanges = filterExchange ? [exchange] : null;
         var token = TestContext.Current.CancellationToken;
         var before = await service.GetAprStatsAsync(symbol, exchanges, token);
         var other = await service.GetAprStatsAsync(otherSymbol, null, token);
-        var handler = new HistoricalEventHandler(new Market(), store,
+        var collector = new HistoricalRatesCollector(new Market(), store,
             Options.Create(new HistoricalDataCollectionOptions()), TimeProvider.System, invalidation);
 
-        await handler.HandleAsync(new HistoricalCollectionRequest(exchange, symbol), token);
+        await collector.CollectAsync(exchange, symbol, token);
 
         var after = await service.GetAprStatsAsync(symbol, exchanges, token);
         Assert.Equal(36.5m, Assert.Single(before).Apr);
@@ -74,20 +74,20 @@ public sealed class AprStatsCacheTests
         var store = new Store { FailWrite = true };
         using var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 100 });
         var invalidation = new AprStatsCacheInvalidation(cache);
-        var service = new HistoricalRatesService(store, cache,
+        var service = new AprStatsService(store, cache,
             Options.Create(new AprStatsOptions { Periods = [1] }), TimeProvider.System, invalidation);
         var token = TestContext.Current.CancellationToken;
         var before = await service.GetAprStatsAsync(symbol, null, token);
-        var handler = new HistoricalEventHandler(new Market(), store,
+        var collector = new HistoricalRatesCollector(new Market(), store,
             Options.Create(new HistoricalDataCollectionOptions()), TimeProvider.System, invalidation);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.HandleAsync(
-            new HistoricalCollectionRequest(ExchangeId.Parse("Binance"), symbol), token));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            collector.CollectAsync(ExchangeId.Parse("Binance"), symbol, token));
 
         Assert.Same(before, await service.GetAprStatsAsync(symbol, null, token));
     }
 
-    private sealed class Store : IHistoricalRatesRepository, IHistoricalRatesUnitOfWork
+    private sealed class Store : IHistoricalRatesRepository
     {
         private decimal rate = 0.001m;
         public bool FailWrite { get; init; }

@@ -51,7 +51,7 @@ Inbox отсутствует. Каждая доставка вызывает с�
 Исходники миграций и model snapshots находятся в:
 
 - [Миграции CurrentRates](../src/Modules/CurrentRates/Persistence/Migrations)
-- [HistoricalRates Infrastructure/Persistence/Migrations](../src/Modules/HistoricalRates/FundingMonitor.HistoricalRates.Infrastructure/Persistence/Migrations)
+- [Миграции HistoricalRates](../src/Modules/HistoricalRates/Persistence/Migrations)
 
 Применение из корня репозитория:
 

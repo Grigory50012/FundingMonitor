@@ -1,52 +1,119 @@
 using Microsoft.Extensions.Logging;
+using System.Net;
 using System.Text.Json;
 using FundingMonitor.CurrentRates.Contracts;
-using FundingMonitor.HistoricalRates.Application;
-using FundingMonitor.HistoricalRates.Infrastructure.Messaging;
+using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.HistoricalRates.CollectHistoricalRates;
+using FundingMonitor.HistoricalRates.GetAprStats;
+using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.Messaging;
 using FundingMonitor.Messaging.Abstractions;
 using FundingMonitor.SharedKernel;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace FundingMonitor.HistoricalRates.UnitTests;
 
-public sealed class HistoricalMessageProcessorTests
+public sealed class HistoricalMessageProcessorTests : IDisposable
 {
-    [Fact]
-    public async Task ProcessAsync_TransientFailure_PublishesConfirmedRetryBeforeAck()
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
+    private readonly MemoryCache cache = new(new MemoryCacheOptions());
+    private readonly FakeTimeProvider timeProvider = new();
+
+    public void Dispose() => cache.Dispose();
+
+    [Theory]
+    [MemberData(nameof(RetryableFailures))]
+    public async Task ProcessAsync_RetryableFailure_PublishesConfirmedRetryBeforeAck(Exception failure)
     {
         var publisher = new RecordingPublisher();
-        var delay = new RecordingDelay();
-        using var metrics = new HistoricalTransportMetrics();
-        var processor = CreateProcessor(
-            new ThrowingHandler(new TimeoutException("timeout")), publisher, delay, metrics);
+        var processor = CreateProcessor(failure, publisher);
 
-        var result = await processor.ProcessAsync(Event, 0, TestContext.Current.CancellationToken);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var processing = processor.ProcessAsync(Event, 0, cancellationToken);
+        timeProvider.Advance(RetryDelay - TimeSpan.FromMilliseconds(1));
+        Assert.False(processing.IsCompleted);
+        Assert.Empty(publisher.Messages);
+
+        timeProvider.Advance(TimeSpan.FromMilliseconds(1));
+        var result = await processing.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
 
         Assert.Equal(HistoricalMessageDisposition.Ack, result);
         var sent = Assert.Single(publisher.Messages);
         Assert.Equal("funding-rate.changed.binance", sent.RoutingKey);
         Assert.Equal(Event.EventId, sent.MessageId);
         Assert.Equal(1, sent.Headers["x-retry-count"]);
-        Assert.Equal(1, delay.Calls);
+    }
+
+    public static TheoryData<Exception> RetryableFailures => new()
+    {
+        new TimeoutException(),
+        new OperationCanceledException(),
+        new HttpRequestException(),
+        new HttpRequestException(null, null, HttpStatusCode.RequestTimeout),
+        new HttpRequestException(null, null, HttpStatusCode.TooManyRequests),
+        new HttpRequestException(null, null, HttpStatusCode.ServiceUnavailable),
+        new HistoricalRatesCollector.ExchangeRequestException(new Error("Exchange.RateLimited", "Busy", ErrorType.Unavailable)),
+        new HistoricalRatesCollector.ExchangeRequestException(new Error("Exchange.UpstreamUnavailable", "Unavailable", ErrorType.Unavailable)),
+        new HistoricalRatesCollector.ExchangeRequestException(new Error("Exchange.Timeout", "Timeout", ErrorType.Timeout))
+    };
+
+    [Fact]
+    public async Task ProcessAsync_CollectionCanceledOnShutdown_LeavesOriginalUnacked()
+    {
+        var publisher = new RecordingPublisher();
+        var processor = CreateProcessor(new OperationCanceledException(), publisher);
+        using var stopping = new CancellationTokenSource();
+        stopping.Cancel();
+
+        var result = await processor.ProcessAsync(Event, retryCount: 3, stopping.Token);
+
+        Assert.Equal(HistoricalMessageDisposition.LeaveUnacked, result);
+        Assert.Empty(publisher.Messages);
     }
 
     [Fact]
-    public async Task ProcessAsync_PermanentFailure_PublishesConfirmedDeadLetterBeforeAck()
+    public async Task ProcessAsync_StoppedDuringRetryDelay_LeavesOriginalUnacked()
     {
         var publisher = new RecordingPublisher();
-        using var metrics = new HistoricalTransportMetrics();
-        var processor = CreateProcessor(
-            new ThrowingHandler(new JsonException("bad payload")), publisher,
-            new RecordingDelay(), metrics);
+        var processor = CreateProcessor(new TimeoutException(), publisher);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var processing = processor.ProcessAsync(Event, 0, stopping.Token);
+        Assert.False(processing.IsCompleted);
 
-        var result = await processor.ProcessAsync(Event, 0, TestContext.Current.CancellationToken);
+        stopping.Cancel();
+
+        Assert.Equal(HistoricalMessageDisposition.LeaveUnacked,
+            await processing.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Empty(publisher.Messages);
+    }
+
+    [Theory]
+    [MemberData(nameof(PermanentFailures))]
+    public async Task ProcessAsync_PermanentFailure_PublishesConfirmedDeadLetterBeforeAck(Exception failure)
+    {
+        var publisher = new RecordingPublisher();
+        var processor = CreateProcessor(failure, publisher);
+
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var result = await processor.ProcessAsync(Event, 0, cancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
 
         Assert.Equal(HistoricalMessageDisposition.Ack, result);
         Assert.Equal(RabbitMqTopology.DeadRoutingKey, Assert.Single(publisher.Messages).RoutingKey);
     }
+
+    public static TheoryData<Exception> PermanentFailures => new()
+    {
+        new JsonException(),
+        new HttpRequestException(null, null, HttpStatusCode.BadRequest),
+        new HistoricalRatesCollector.ExchangeRequestException(new Error("Exchange.InvalidRequest", "Invalid request", ErrorType.Validation)),
+        new HistoricalRatesCollector.ExchangeRequestException(new Error("Exchange.Authentication", "Authentication failed", ErrorType.Unavailable)),
+        new HistoricalRatesCollector.ExchangeRequestException(new Error("Exchange.GeoRestricted", "Region restricted", ErrorType.Unavailable))
+    };
 
     [Fact]
     public async Task ProcessAsync_RetryNotConfirmed_LeavesOriginalUnacked()
@@ -55,24 +122,21 @@ public sealed class HistoricalMessageProcessorTests
         {
             Result = new MessagePublishResult(false, false, "nack")
         };
-        using var metrics = new HistoricalTransportMetrics();
-        var processor = CreateProcessor(
-            new ThrowingHandler(new TimeoutException()), publisher,
-            new RecordingDelay(), metrics);
+        var processor = CreateProcessor(new TimeoutException(), publisher);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var processing = processor.ProcessAsync(Event, 0, cancellationToken);
+        timeProvider.Advance(RetryDelay);
 
         Assert.Equal(
             HistoricalMessageDisposition.LeaveUnacked,
-            await processor.ProcessAsync(Event, 0, TestContext.Current.CancellationToken));
+            await processing.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken));
     }
 
     [Fact]
     public async Task ProcessMalformedAsync_ConfirmedDeadLetter_ReturnsAckAndPreservesOriginalBody()
     {
         var publisher = new RecordingPublisher();
-        using var metrics = new HistoricalTransportMetrics();
-        var processor = CreateProcessor(
-            new ThrowingHandler(new InvalidOperationException()), publisher,
-            new RecordingDelay(), metrics);
+        var processor = CreateProcessor(new InvalidOperationException(), publisher);
         var body = "{"u8.ToArray();
 
         var result = await processor.ProcessMalformedAsync(
@@ -97,10 +161,7 @@ public sealed class HistoricalMessageProcessorTests
         {
             Result = new MessagePublishResult(false, false, "nack")
         };
-        using var metrics = new HistoricalTransportMetrics();
-        var processor = CreateProcessor(
-            new ThrowingHandler(new InvalidOperationException()), publisher,
-            new RecordingDelay(), metrics);
+        var processor = CreateProcessor(new InvalidOperationException(), publisher);
 
         var result = await processor.ProcessMalformedAsync(
             ExchangeId.Parse("Binance"),
@@ -112,46 +173,43 @@ public sealed class HistoricalMessageProcessorTests
         Assert.Equal(HistoricalMessageDisposition.LeaveUnacked, result);
     }
 
-    private static HistoricalMessageProcessor CreateProcessor(
-        IHistoricalEventHandler handler,
+    private HistoricalMessageProcessor CreateProcessor(
+        Exception collectionFailure,
         IMessagePublisher publisher,
-        IHistoricalRetryDelay delay,
-        HistoricalTransportMetrics metrics) => new(
-        handler,
-        new HistoricalCollectionFailureClassifier(),
-        publisher,
-        delay,
-        Options.Create(new HistoricalDataCollectionOptions
+        ILogger<HistoricalMessageProcessor>? logger = null)
+    {
+        var options = Options.Create(new HistoricalDataCollectionOptions
         {
             MaxRetries = 3,
-            RetryDelaySeconds = 1
-        }),
-        metrics,
-        NullLogger<HistoricalMessageProcessor>.Instance);
+            RetryDelaySeconds = (int)RetryDelay.TotalSeconds
+        });
+        var collector = new HistoricalRatesCollector(
+            new FailingMarketData(collectionFailure), new UnusedRepository(),
+            options, timeProvider, new AprStatsCacheInvalidation(cache));
+        return new HistoricalMessageProcessor(
+            collector, publisher, timeProvider, options, logger ?? NullLogger<HistoricalMessageProcessor>.Instance);
+    }
 
     [Theory]
     [InlineData(0, LogLevel.Warning)]
     [InlineData(3, LogLevel.Error)]
     public async Task Processing_failure_logs_retry_or_confirmed_dead_letter(int retries, LogLevel expected)
     {
-        using var metrics = new HistoricalTransportMetrics();
         var logger = new CapturingLogger();
-        var processor = new HistoricalMessageProcessor(new ThrowingHandler(new TimeoutException()),
-            new HistoricalCollectionFailureClassifier(), new RecordingPublisher(), new RecordingDelay(),
-            Options.Create(new HistoricalDataCollectionOptions { MaxRetries = 3 }), metrics, logger);
-        await processor.ProcessAsync(Event, retries, TestContext.Current.CancellationToken);
+        var processor = CreateProcessor(new TimeoutException(), new RecordingPublisher(), logger);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var processing = processor.ProcessAsync(Event, retries, cancellationToken);
+        timeProvider.Advance(RetryDelay);
+        await processing.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
         Assert.Contains(expected, logger.Levels);
     }
 
     [Fact]
     public async Task Malformed_unconfirmed_publication_is_visible_without_payload()
     {
-        using var metrics = new HistoricalTransportMetrics();
         var logger = new CapturingLogger();
-        var processor = new HistoricalMessageProcessor(new ThrowingHandler(new TimeoutException()),
-            new HistoricalCollectionFailureClassifier(),
-            new RecordingPublisher { Result = new MessagePublishResult(false, false, "nack") },
-            new RecordingDelay(), Options.Create(new HistoricalDataCollectionOptions()), metrics, logger);
+        var processor = CreateProcessor(new TimeoutException(),
+            new RecordingPublisher { Result = new MessagePublishResult(false, false, "nack") }, logger);
         var disposition = await processor.ProcessMalformedAsync(Event.Exchange, "secret-body"u8.ToArray(),
             Event.EventId.ToString(), new JsonException("invalid"), TestContext.Current.CancellationToken);
         Assert.Equal(HistoricalMessageDisposition.LeaveUnacked, disposition);
@@ -174,21 +232,27 @@ public sealed class HistoricalMessageProcessorTests
         Symbol.Create("BTC-USDT"),
         DateTimeOffset.UtcNow.AddHours(8));
 
-    private sealed class ThrowingHandler(Exception exception) : IHistoricalEventHandler
+    private sealed class FailingMarketData(Exception exception) : IExchangeMarketDataModule
     {
-        public Task HandleAsync(
-            HistoricalCollectionRequest request,
-            CancellationToken cancellationToken) => Task.FromException(exception);
+        public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
+            HistoricalRatesRequest request, CancellationToken cancellationToken) =>
+            Task.FromException<Result<IReadOnlyList<HistoricalRatePoint>>>(exception);
+
+        public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+            ExchangeId exchange, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ExchangeHealthSnapshot>> CheckHealthAsync(
+            CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class RecordingDelay : IHistoricalRetryDelay
+    private sealed class UnusedRepository : IHistoricalRatesRepository
     {
-        public int Calls { get; private set; }
-        public Task WaitAsync(TimeSpan delay, CancellationToken cancellationToken)
-        {
-            Calls++;
-            return Task.CompletedTask;
-        }
+        public Task<IReadOnlyList<HistoricalFundingRate>> GetHistoryAsync(
+            HistoricalRatesQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task StoreHistoryAsync(
+            IReadOnlyCollection<HistoricalFundingRate> rates, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class RecordingPublisher : IMessagePublisher

@@ -29,7 +29,7 @@ public decimal APR => FundingIntervalHours > 0
 
 Пример: rate=0.0001, interval=8h → `0.0001 * (365 * 3) * 100 = 10.95% APR`
 
-### Исторический APR за период (`HistoricalRatesService`)
+### Исторический APR за период (`AprStatsService`)
 
 1. Берём историю до 30 дней для символа и выбранных бирж.
 2. Группируем выплаты по бирже.

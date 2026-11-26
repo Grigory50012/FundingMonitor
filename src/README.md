@@ -39,7 +39,7 @@ API использует встроенный `Microsoft.AspNetCore.OpenApi`; и
 - `Modules/HistoricalRates` — история, APR, схема `historical_rates`, идемпотентный upsert и RabbitMQ consumers.
 - `Modules/Arbitrage` — расчёт арбитража через `CurrentRates.Contracts`, без persistence.
 
-`ExchangeIntegration` и `HistoricalRates` разделены на проекты по слоям. [`CurrentRates`](../docs/architecture/modules/current-rates.md) содержит проект реализации с тремя срезами и отдельный проект контрактов. [`Arbitrage`](../docs/architecture/modules/arbitrage.md#getopportunities) содержит один проект со срезом `GetOpportunities`. Архитектурные тесты проверяют межмодульные зависимости.
+`ExchangeIntegration` разделён на проекты по слоям. [`CurrentRates`](../docs/architecture/modules/current-rates.md) содержит три среза в одном проекте реализации и отдельный проект контрактов. [`HistoricalRates`](../docs/architecture/modules/historical-rates.md) содержит четыре среза в одном проекте. [`Arbitrage`](../docs/architecture/modules/arbitrage.md#getopportunities) содержит один проект со срезом `GetOpportunities`. Архитектурные тесты проверяют межмодульные зависимости.
 
 Подробнее: [ADR 0012](../docs/adr/0012-strict-modular-monolith.md).
 

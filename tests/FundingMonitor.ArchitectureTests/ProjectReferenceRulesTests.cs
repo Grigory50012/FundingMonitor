@@ -18,19 +18,19 @@ public sealed class ProjectReferenceRulesTests
             [
                 "FundingMonitor.ExchangeIntegration.Presentation",
                 "FundingMonitor.CurrentRates",
-                "FundingMonitor.HistoricalRates.Presentation",
+                "FundingMonitor.HistoricalRates",
                 "FundingMonitor.Arbitrage"
             ],
             ["FundingMonitor.DatabaseMigrator"] =
             [
                 "FundingMonitor.CurrentRates",
-                "FundingMonitor.HistoricalRates.Infrastructure"
+                "FundingMonitor.HistoricalRates"
             ]
         };
 
         foreach (var module in new[]
                  {
-                     "ExchangeIntegration", "HistoricalRates"
+                     "ExchangeIntegration"
                  })
         {
             allowed[$"FundingMonitor.{module}.Contracts"] = ["FundingMonitor.SharedKernel"];
@@ -57,14 +57,9 @@ public sealed class ProjectReferenceRulesTests
         }
 
         allowed["FundingMonitor.CurrentRates.Contracts"] = ["FundingMonitor.SharedKernel"];
-        allowed["FundingMonitor.HistoricalRates.Application"] =
+        allowed["FundingMonitor.HistoricalRates"] =
         [
-            .. allowed["FundingMonitor.HistoricalRates.Application"],
-            "FundingMonitor.ExchangeIntegration.Contracts"
-        ];
-        allowed["FundingMonitor.HistoricalRates.Infrastructure"] =
-        [
-            .. allowed["FundingMonitor.HistoricalRates.Infrastructure"],
+            "FundingMonitor.SharedKernel", "FundingMonitor.ExchangeIntegration.Contracts",
             "FundingMonitor.CurrentRates.Contracts", "FundingMonitor.Messaging"
         ];
         allowed["FundingMonitor.CurrentRates"] =

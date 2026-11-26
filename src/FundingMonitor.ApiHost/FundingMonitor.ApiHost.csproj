@@ -16,7 +16,7 @@
     <ItemGroup>
         <ProjectReference Include="..\Modules\ExchangeIntegration\FundingMonitor.ExchangeIntegration.Presentation\FundingMonitor.ExchangeIntegration.Presentation.csproj"/>
         <ProjectReference Include="..\Modules\CurrentRates\FundingMonitor.CurrentRates.csproj"/>
-        <ProjectReference Include="..\Modules\HistoricalRates\FundingMonitor.HistoricalRates.Presentation\FundingMonitor.HistoricalRates.Presentation.csproj"/>
+        <ProjectReference Include="..\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj"/>
         <ProjectReference Include="..\Modules\Arbitrage\FundingMonitor.Arbitrage.csproj"/>
     </ItemGroup>
     <ItemGroup>

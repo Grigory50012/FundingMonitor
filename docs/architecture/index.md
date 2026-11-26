@@ -1,6 +1,6 @@
 # Архитектура FundingMonitor
 
-FundingMonitor — модульный монолит. Один `FundingMonitor.ApiHost` собирает четыре изолированных бизнес-модуля. Межмодульные зависимости проходят через `Contracts`. `CurrentRates` и `Arbitrage` группируют реализацию по сценариям внутри своих проектов.
+FundingMonitor — модульный монолит. Один `FundingMonitor.ApiHost` собирает четыре изолированных бизнес-модуля. Межмодульные зависимости проходят через `Contracts`. `CurrentRates`, `HistoricalRates` и `Arbitrage` группируют реализацию по сценариям внутри своих проектов.
 
 ## Общая карта
 
@@ -9,7 +9,7 @@ flowchart LR
     UI[React frontend] --> Host[ApiHost]
     Host --> EP[ExchangeIntegration.Presentation]
     Host --> CR[CurrentRates]
-    Host --> HP[HistoricalRates.Presentation]
+    Host --> HR[HistoricalRates]
     Host --> AR[Arbitrage]
     CR[CurrentRates] -->|sync via Contracts| EI[ExchangeIntegration]
     HR[HistoricalRates] -->|sync via Contracts| EI
@@ -31,7 +31,7 @@ flowchart LR
 
 Подробная карта и статус проверки: [модули](modules/index.md). Межмодульные потоки: [сквозные сценарии](scenarios.md).
 
-## Слои ExchangeIntegration и HistoricalRates
+## Слои ExchangeIntegration
 
 ```mermaid
 flowchart BT

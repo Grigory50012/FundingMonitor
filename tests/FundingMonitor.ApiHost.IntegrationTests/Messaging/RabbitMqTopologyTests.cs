@@ -1,5 +1,5 @@
 using FundingMonitor.CurrentRates.Contracts;
-using FundingMonitor.HistoricalRates.Infrastructure.Messaging;
+using FundingMonitor.HistoricalRates.CollectHistoricalRates;
 using FundingMonitor.Messaging;
 using FundingMonitor.Messaging.Abstractions;
 using FundingMonitor.SharedKernel;

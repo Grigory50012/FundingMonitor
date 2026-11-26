@@ -11,14 +11,12 @@
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.9" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.9" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.9" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.0.0" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FundingMonitor.SharedKernel\FundingMonitor.SharedKernel.csproj" />
     <ProjectReference Include="..\..\src\FundingMonitor.Messaging\FundingMonitor.Messaging.csproj" />
-    <ProjectReference Include="..\..\src\Modules\HistoricalRates\FundingMonitor.HistoricalRates.Contracts\FundingMonitor.HistoricalRates.Contracts.csproj" />
-    <ProjectReference Include="..\..\src\Modules\HistoricalRates\FundingMonitor.HistoricalRates.Domain\FundingMonitor.HistoricalRates.Domain.csproj" />
-    <ProjectReference Include="..\..\src\Modules\HistoricalRates\FundingMonitor.HistoricalRates.Application\FundingMonitor.HistoricalRates.Application.csproj" />
-    <ProjectReference Include="..\..\src\Modules\HistoricalRates\FundingMonitor.HistoricalRates.Infrastructure\FundingMonitor.HistoricalRates.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj" />
   </ItemGroup>
 </Project>

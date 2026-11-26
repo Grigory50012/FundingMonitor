@@ -1,4 +1,4 @@
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.HistoricalRates.CleanupHistoricalRates;
 using Xunit;
 
 namespace FundingMonitor.HistoricalRates.UnitTests;

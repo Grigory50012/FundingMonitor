@@ -1,5 +1,5 @@
 using FundingMonitor.CurrentRates;
-using FundingMonitor.HistoricalRates.Infrastructure;
+using FundingMonitor.HistoricalRates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

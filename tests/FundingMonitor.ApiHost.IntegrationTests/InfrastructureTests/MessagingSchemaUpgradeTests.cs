@@ -1,6 +1,7 @@
 using FundingMonitor.CurrentRates.Infrastructure.Persistence;
 using FundingMonitor.CurrentRates.Persistence;
 using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;

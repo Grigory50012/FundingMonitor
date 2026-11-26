@@ -13,7 +13,8 @@ internal static class ArchitectureGuard
 {
     private const string ArbitrageAssembly = "FundingMonitor.Arbitrage";
     private const string CurrentRatesAssembly = "FundingMonitor.CurrentRates";
-    private static readonly HashSet<string> Modules = ["CurrentRates", "HistoricalRates", "ExchangeIntegration"];
+    private const string HistoricalRatesAssembly = "FundingMonitor.HistoricalRates";
+    private static readonly HashSet<string> Modules = ["CurrentRates", "ExchangeIntegration"];
     private static readonly Dictionary<string, string[]> AllowedLayers = new()
     {
         ["Contracts"] = [], ["Domain"] = [],
@@ -21,11 +22,6 @@ internal static class ArchitectureGuard
         ["Infrastructure"] = ["Contracts", "Domain", "Application"],
         ["Presentation"] = ["Contracts", "Domain", "Application", "Infrastructure"]
     };
-    private static readonly HashSet<(string Owner, string Target)> AllowedCrossModuleReferences =
-    [
-        ("FundingMonitor.HistoricalRates.Application", "FundingMonitor.ExchangeIntegration.Contracts"),
-        ("FundingMonitor.HistoricalRates.Infrastructure", "FundingMonitor.CurrentRates.Contracts")
-    ];
     // These small composition/transport surfaces are deliberately closed. New types require review.
     private static readonly HashSet<string> TransportTypes =
     [
@@ -59,6 +55,16 @@ internal static class ArchitectureGuard
             var target = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
             var violation = ReferenceViolation(owner, target);
             if (violation is not null) failures.Add($"{owner} -> {target}: {violation}");
+        }
+        if (owner == HistoricalRatesAssembly)
+        {
+            foreach (var handle in metadata.TypeReferences)
+            {
+                var reference = metadata.GetTypeReference(handle);
+                if (metadata.GetString(reference.Namespace) == "FundingMonitor.CurrentRates.Contracts" &&
+                    metadata.GetString(reference.Name) != "FundingRateChangedIntegrationEvent")
+                    failures.Add($"{owner}: only the CurrentRates funding event may be referenced");
+            }
         }
         foreach (var handle in metadata.TypeDefinitions)
         {
@@ -107,6 +113,13 @@ internal static class ArchitectureGuard
         if (target == CurrentRatesAssembly)
             return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
                 ? null : "foreign module dependency on CurrentRates implementation";
+        if (owner == HistoricalRatesAssembly)
+            return target is "FundingMonitor.CurrentRates.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
+                or "FundingMonitor.SharedKernel" or "FundingMonitor.Messaging"
+                ? null : "foreign module dependency outside the approved matrix";
+        if (target == HistoricalRatesAssembly)
+            return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
+                ? null : "foreign module dependency on HistoricalRates implementation";
         if (owner == "FundingMonitor.Messaging")
             return target == "FundingMonitor.SharedKernel" ? null : "transport surface depends on business module";
         if (owner == "FundingMonitor.ApiHost")
@@ -116,8 +129,7 @@ internal static class ArchitectureGuard
         if (targetParts.Length == 3 && Modules.Contains(targetParts[1]))
         {
             if (sourceParts[1] != targetParts[1])
-                return AllowedCrossModuleReferences.Contains((owner, target))
-                    ? null : "foreign module dependency outside the approved matrix";
+                return "foreign module dependency outside the approved matrix";
             return AllowedLayers[sourceParts[2]].Contains(targetParts[2]) ? null : "reverse layer dependency";
         }
         if (target == "FundingMonitor.Messaging" && sourceParts[2] != "Infrastructure")

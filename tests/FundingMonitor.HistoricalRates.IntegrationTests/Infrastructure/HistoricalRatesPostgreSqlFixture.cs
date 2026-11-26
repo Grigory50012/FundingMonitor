@@ -1,7 +1,8 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.HistoricalRates.Application;
-using FundingMonitor.HistoricalRates.Application.Persistence;
+using FundingMonitor.HistoricalRates.CollectHistoricalRates;
+using FundingMonitor.HistoricalRates.GetAprStats;
 using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -58,10 +59,8 @@ public sealed class HistoricalRatesPostgreSqlFixture : IAsyncLifetime
         {
             options.UseNpgsql(_container.GetConnectionString());
         });
-        services.AddScoped<HistoricalRatesRepository>();
-        services.AddScoped<IHistoricalRatesRepository>(provider => provider.GetRequiredService<HistoricalRatesRepository>());
-        services.AddScoped<IHistoricalRatesUnitOfWork>(provider => provider.GetRequiredService<HistoricalRatesRepository>());
-        services.AddScoped<IHistoricalEventHandler, HistoricalEventHandler>();
+        services.AddScoped<IHistoricalRatesRepository, HistoricalRatesRepository>();
+        services.AddScoped<HistoricalRatesCollector>();
         return ValueTask.FromResult(services.BuildServiceProvider().CreateAsyncScope());
     }
 }

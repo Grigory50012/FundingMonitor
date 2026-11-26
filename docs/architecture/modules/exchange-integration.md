@@ -7,7 +7,7 @@
 ```mermaid
 flowchart LR
     CR[CurrentRates / CollectCurrentRates] -->|IExchangeMarketDataModule| C[Contracts]
-    HR[HistoricalRates.Application] -->|IExchangeMarketDataModule| C
+    HR[HistoricalRates / CollectHistoricalRates] -->|IExchangeMarketDataModule| C
     HTTP[GET exchanges/health] --> P[Presentation]
     P --> A[Application]
     C --> A

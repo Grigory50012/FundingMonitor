@@ -2,6 +2,7 @@ using FundingMonitor.CurrentRates.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using FundingMonitor.DatabaseMigrator;
 using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.HistoricalRates.Persistence;
 using Testcontainers.PostgreSql;
 using Xunit;
 

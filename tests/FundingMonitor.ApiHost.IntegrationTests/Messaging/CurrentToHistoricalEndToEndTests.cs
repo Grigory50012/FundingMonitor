@@ -9,10 +9,10 @@ using FundingMonitor.CurrentRates;
 using FundingMonitor.CurrentRates.Persistence;
 using FundingMonitor.DatabaseMigrator;
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.HistoricalRates.Application;
-using FundingMonitor.HistoricalRates.Infrastructure;
-using FundingMonitor.HistoricalRates.Infrastructure.Messaging;
+using FundingMonitor.HistoricalRates;
+using FundingMonitor.HistoricalRates.CollectHistoricalRates;
 using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.Messaging;
 using FundingMonitor.Messaging.Abstractions;
 using FundingMonitor.SharedKernel;
@@ -129,6 +129,41 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task HostedConsumer_MalformedMessage_DeadLettersOriginalBodyAndAcknowledgesDelivery()
+    {
+        _host = await CreateHostAsync();
+        await _host.StartAsync(Ct);
+        var exchange = ExchangeId.Parse("Binance");
+        var messageId = Guid.NewGuid();
+        var message = new MessageEnvelope<string>(
+            messageId, messageId, DateTimeOffset.UtcNow, "funding-rate.changed", 1, "invalid payload");
+        var publisher = _host.Services.GetRequiredService<IMessagePublisher>();
+        Assert.Equal(MessagePublishResult.Success,
+            await publisher.PublishAsync(
+                RabbitMqTopology.ExchangeName, RabbitMqTopology.GetRoutingKey(exchange), message, null, Ct));
+
+        var connection = await _host.Services.GetRequiredService<RabbitMqConnection>().GetAsync(Ct);
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
+        await EventuallyAsync(async () =>
+        {
+            var delivery = await channel.BasicGetAsync(RabbitMqTopology.DeadQueueName, autoAck: true, Ct);
+            if (delivery is null)
+                return false;
+
+            var deadLetter = MessagingJson.Deserialize<MessageEnvelope<MalformedHistoricalMessage>>(delivery.Body.Span);
+            Assert.NotNull(deadLetter);
+            Assert.Equal("historical-rate.malformed", deadLetter.MessageType);
+            Assert.Equal(messageId.ToString(), deadLetter.Payload.OriginalMessageId);
+            var body = Convert.FromBase64String(deadLetter.Payload.OriginalBodyBase64);
+            Assert.Equal(message, MessagingJson.Deserialize<MessageEnvelope<string>>(body));
+            return true;
+        }, "malformed message in DLQ");
+
+        await AssertAcknowledgedAsync(1);
+        Assert.Empty(_market.Calls);
+    }
+
+    [Fact]
     public async Task HostedConsumer_QueueDeletedAndRecreated_ResubscribesAndAcknowledgesSubsequentEvent()
     {
         _host = await CreateHostAsync();
@@ -234,8 +269,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         });
         builder.Services.AddSingleton<IExchangeMarketDataModule>(_market);
         builder.Services.AddCurrentRatesModule(builder.Configuration);
-        builder.Services.AddHistoricalRatesApplication(builder.Configuration);
-        builder.Services.AddHistoricalRatesInfrastructure(builder.Configuration);
+        builder.Services.AddHistoricalRatesModule(builder.Configuration);
         if (fault is not null)
         {
             builder.Services.RemoveAll<IMessagePublisher>();

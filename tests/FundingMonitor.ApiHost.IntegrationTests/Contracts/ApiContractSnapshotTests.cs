@@ -10,7 +10,7 @@ namespace FundingMonitor.ApiHost.IntegrationTests.Contracts;
 public sealed class ApiContractSnapshotTests(PostgreSqlFixture fixture)
 {
     [Fact]
-    public async Task OpenApi_FundingRateNumbers_RemainStrictJsonNumbers()
+    public async Task OpenApi_PreservesFundingRateNumbersAndHistoryParameters()
     {
         await using var developmentFactory =
             fixture.Factory.WithWebHostBuilder(builder => builder.UseEnvironment("Development"));
@@ -23,6 +23,21 @@ public sealed class ApiContractSnapshotTests(PostgreSqlFixture fixture)
             .GetProperty("FundingRateDto").GetProperty("properties");
         foreach (var property in new[] { "markPrice", "fundingRate", "apr" })
             Assert.Equal("number", properties.GetProperty(property).GetProperty("type").GetString());
+
+        var historyParameters = document.RootElement.GetProperty("paths").GetProperty("/api/v1/History")
+            .GetProperty("get").GetProperty("parameters").EnumerateArray()
+            .Select(parameter => parameter.GetProperty("name").GetString())
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(["exchanges", "from", "limit", "symbol", "to"], historyParameters);
+
+        var aprOperation = document.RootElement.GetProperty("paths").GetProperty("/api/v1/History/apr-stats")
+            .GetProperty("get");
+        Assert.Equal("History", Assert.Single(aprOperation.GetProperty("tags").EnumerateArray()).GetString());
+        var aprParameters = aprOperation.GetProperty("parameters").EnumerateArray()
+            .Select(parameter => parameter.GetProperty("name").GetString())
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(["exchanges", "symbol"], aprParameters);
+
         using var scalar = await client.GetAsync("/scalar", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, scalar.StatusCode);
     }
