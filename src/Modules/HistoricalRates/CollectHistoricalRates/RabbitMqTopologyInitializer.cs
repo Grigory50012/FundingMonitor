@@ -7,11 +7,6 @@ namespace FundingMonitor.HistoricalRates.CollectHistoricalRates;
 internal sealed class RabbitMqTopologyInitializer(
     RabbitMqConnection connection)
 {
-    private static readonly ExchangeId[] Exchanges =
-    [
-        ExchangeId.Parse("Binance"), ExchangeId.Parse("Bybit"), ExchangeId.Parse("OKX")
-    ];
-
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         var rabbitConnection = await connection.GetAsync(cancellationToken);
@@ -24,7 +19,7 @@ internal sealed class RabbitMqTopologyInitializer(
             autoDelete: false,
             arguments: null,
             cancellationToken: cancellationToken);
-        foreach (var exchange in Exchanges)
+        foreach (var exchange in ExchangeId.Supported)
             await DeclareAndBindAsync(
                 channel,
                 RabbitMqTopology.GetQueueName(exchange),

@@ -20,7 +20,7 @@ internal sealed partial class BybitExchangeGateway
                 var data = result.Data
                            ?? throw new InvalidOperationException("Bybit returned no ticker data.");
                 return data.List
-                    .Where(item => SymbolNormalizer.IsValid(item.Symbol, Exchange))
+                    .Where(item => ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
                     .Select(item => CreateCurrentRate(
                         item.Symbol,
                         item.MarkPrice,

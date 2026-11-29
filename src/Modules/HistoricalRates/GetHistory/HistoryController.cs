@@ -27,7 +27,7 @@ public sealed class HistoryController : ControllerBase
             throw new ArgumentException("Symbol is required", nameof(symbol));
 
         var query = new HistoricalRatesQuery(
-            Symbol.Create(symbol), HistoryExchangeFilter.Parse(exchanges),
+            Symbol.Create(symbol), ExchangeId.ParseList(exchanges),
             ToUtcOffset(from), ToUtcOffset(to), limit > MaxHistoryLimit ? MaxHistoryLimit : limit);
         var history = await repository.GetHistoryAsync(query, HttpContext.RequestAborted);
         return Ok(history.Select(rate => new HistoricalFundingRateDto(

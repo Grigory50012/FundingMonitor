@@ -153,7 +153,6 @@ public sealed class BinanceExchangeGatewayTests
 
         return new BinanceExchangeGateway(
             client,
-            new SymbolNormalizer(),
             new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? NullLogger<BinanceExchangeGateway>.Instance);
     }

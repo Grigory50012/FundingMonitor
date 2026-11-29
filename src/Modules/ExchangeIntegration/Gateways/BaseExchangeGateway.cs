@@ -19,18 +19,14 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
     protected readonly ILogger Logger;
 
     protected BaseExchangeGateway(
-        SymbolNormalizer symbolNormalizer,
         TimeProvider timeProvider,
         ILogger logger)
     {
-        SymbolNormalizer = symbolNormalizer;
         TimeProvider = timeProvider;
         Logger = logger;
     }
 
     public abstract ExchangeId Exchange { get; }
-
-    protected SymbolNormalizer SymbolNormalizer { get; }
 
     protected TimeProvider TimeProvider { get; }
 
@@ -86,7 +82,7 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
         }
     }
 
-    protected static void EnsureSuccess<T>(CryptoExchange.Net.Objects.HttpResult<T> result)
+    protected void EnsureSuccess<T>(CryptoExchange.Net.Objects.HttpResult<T> result)
     {
         if (result.Success) return;
         var message = result.Error?.Message ?? "Unknown upstream error";
@@ -94,27 +90,16 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
         if (Contains(result.OriginalData ?? "", "block access from your country", "restricted location"))
             message = "CloudFront or exchange blocked access from your country";
         throw new ExchangeGatewayFailureException(message,
-            result.Error?.ErrorCode ?? ReadBybitCode(result.OriginalData), result.Error?.Exception)
+            result.Error?.ErrorCode ?? ReadUpstreamCode(result.OriginalData), result.Error?.Exception)
         {
             StatusCode = result.ResponseStatusCode,
             SourceErrorType = result.Error?.ErrorType.ToString()
         };
     }
 
-    private static string? ReadBybitCode(string? body)
-    {
-        if (string.IsNullOrEmpty(body)) return null;
-        try
-        {
-            using var document = System.Text.Json.JsonDocument.Parse(body);
-            if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                document.RootElement.TryGetProperty("retCode", out var code) &&
-                code.ValueKind is System.Text.Json.JsonValueKind.Number or System.Text.Json.JsonValueKind.String)
-                return code.ToString();
-        }
-        catch (System.Text.Json.JsonException) { }
-        return null;
-    }
+    protected virtual string? ReadUpstreamCode(string? body) => null;
+
+    protected virtual bool IsRateLimitCode(string? code) => false;
 
     protected HistoricalRatePoint CreateHistoricalRate(
         string exchangeSymbol,
@@ -122,7 +107,7 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
         DateTime fundingTime) =>
         new(
             Exchange,
-            SymbolNormalizer.Normalize(exchangeSymbol, Exchange),
+            ExchangeCatalog.NormalizeSymbol(Exchange, exchangeSymbol),
             fundingRate,
             AsUtc(fundingTime),
             TimeProvider.GetUtcNow());
@@ -153,7 +138,7 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
         if (chain.Any(item => item is TimeoutException or TaskCanceledException))
             return CreateError("Exchange.Timeout", ErrorType.Timeout);
         if (statusCode == HttpStatusCode.TooManyRequests ||
-            (Exchange.Value == "Bybit" && upstream?.UpstreamCode == "10006") ||
+            IsRateLimitCode(upstream?.UpstreamCode) ||
             Contains(upstream?.SourceErrorType ?? "", "RateLimit") ||
             Contains(text, "rate limit", "ratelimit", "too many", "access too frequent"))
             return CreateError("Exchange.RateLimited", ErrorType.Unavailable);

@@ -20,7 +20,6 @@ public static class ExchangeIntegrationModule
     public static void AddExchangeIntegrationModule(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<SymbolNormalizer>();
         services.AddSingleton(_ => new BinanceRestClient(
             null,
             null,

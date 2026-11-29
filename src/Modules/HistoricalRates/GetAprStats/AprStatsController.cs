@@ -20,7 +20,7 @@ public sealed class AprStatsController(AprStatsService aprStats) : ControllerBas
             throw new ArgumentException("Symbol is required", nameof(symbol));
         var contractSymbol = symbol.Contains('-', StringComparison.Ordinal) ? symbol : $"{symbol}-USDT";
         var periods = await aprStats.GetAprStatsAsync(
-            Symbol.Create(contractSymbol), HistoryExchangeFilter.Parse(exchanges), HttpContext.RequestAborted);
+            Symbol.Create(contractSymbol), ExchangeId.ParseList(exchanges), HttpContext.RequestAborted);
         return Ok(periods.Select(period => new AprPeriodStatsDto(
             period.Exchange.Value, period.Period, period.Days, period.Apr,
             period.TotalFundingRatePercent, period.PaymentsCount, period.AvgFundingRatePercent)).ToList());

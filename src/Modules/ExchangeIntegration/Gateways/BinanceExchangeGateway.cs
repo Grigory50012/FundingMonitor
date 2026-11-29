@@ -10,10 +10,9 @@ internal sealed partial class BinanceExchangeGateway : BaseExchangeGateway
 
     public BinanceExchangeGateway(
         BinanceRestClient client,
-        SymbolNormalizer symbolNormalizer,
         TimeProvider timeProvider,
         ILogger<BinanceExchangeGateway> logger)
-        : base(symbolNormalizer, timeProvider, logger)
+        : base(timeProvider, logger)
     {
         _client = client;
     }

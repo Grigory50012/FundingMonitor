@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using FundingMonitor.Messaging;
-using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.HistoricalRates.CollectHistoricalRates;
 
@@ -18,10 +17,8 @@ internal sealed class RabbitMqTopologyHealthCheck(
             var transport = await connection.GetAsync(timeout.Token);
             await using var channel = await transport.CreateChannelAsync(cancellationToken: timeout.Token);
             await channel.ExchangeDeclarePassiveAsync(RabbitMqTopology.ExchangeName, timeout.Token);
-            foreach (var exchange in new[] { "Binance", "Bybit", "OKX" })
-                await channel.QueueDeclarePassiveAsync(
-                    RabbitMqTopology.GetQueueName(ExchangeId.Parse(exchange)), timeout.Token);
-            await channel.QueueDeclarePassiveAsync(RabbitMqTopology.DeadQueueName, timeout.Token);
+            foreach (var queue in RabbitMqTopology.AllQueues)
+                await channel.QueueDeclarePassiveAsync(queue, timeout.Token);
             return HealthCheckResult.Healthy("RabbitMQ transport and topology are available");
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)

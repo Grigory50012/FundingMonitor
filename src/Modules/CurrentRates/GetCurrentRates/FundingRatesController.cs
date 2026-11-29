@@ -21,7 +21,7 @@ public sealed class FundingRatesController(
         [FromQuery] string? symbol,
         [FromQuery] string? exchanges)
     {
-        var selectedExchanges = ParseExchanges(exchanges);
+        var selectedExchanges = ExchangeId.ParseList(exchanges);
         var rates = await currentRates.GetCurrentRatesAsync(
             new CurrentRatesQuery(symbol, selectedExchanges),
             HttpContext.RequestAborted);
@@ -37,43 +37,5 @@ public sealed class FundingRatesController(
         rate.Apr,
         rate.FundingIntervalHours is > 0 ? 24 / rate.FundingIntervalHours.Value : 3,
         rate.NextFundingTime?.UtcDateTime,
-        GetTradeUrl(rate.Exchange, rate.Symbol));
-
-    private static string GetTradeUrl(ExchangeId exchange, Symbol symbol)
-    {
-        var compactSymbol = symbol.Value.Replace("-", string.Empty, StringComparison.Ordinal);
-        var okxSymbol = $"{symbol.Value}-SWAP";
-        return exchange.Value switch
-        {
-            "Binance" => $"https://www.binance.com/en/futures/{compactSymbol}",
-            "Bybit" => $"https://www.bybit.com/trade/usdt/{compactSymbol}",
-            "OKX" => $"https://www.okx.com/en/trade-swap/{okxSymbol.ToLowerInvariant()}",
-            _ => string.Empty
-        };
-    }
-
-    private static IReadOnlyCollection<ExchangeId>? ParseExchanges(string? exchanges)
-    {
-        if (string.IsNullOrWhiteSpace(exchanges))
-            return null;
-
-        return exchanges
-            .Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(ParseExchange)
-            .ToArray();
-    }
-
-    private static ExchangeId ParseExchange(string value)
-    {
-        var exchangeName = value.Trim();
-        try
-        {
-            return ExchangeId.Parse(exchangeName);
-        }
-        catch (ArgumentException)
-        {
-            throw new ArgumentException(
-                $"Invalid exchange name: '{exchangeName}'. Valid values: Binance, Bybit, OKX");
-        }
-    }
+        ExchangeCatalog.GetTradeUrl(rate.Exchange, rate.Symbol));
 }

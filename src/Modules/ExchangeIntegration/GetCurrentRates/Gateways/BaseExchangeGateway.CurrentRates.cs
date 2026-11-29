@@ -1,4 +1,5 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.ExchangeIntegration.Gateways;
 
@@ -17,7 +18,7 @@ internal abstract partial class BaseExchangeGateway
         var validQuote = bidPrice is > 0m && askPrice is > 0m && bidPrice <= askPrice;
         return new(
             Exchange,
-            SymbolNormalizer.Normalize(exchangeSymbol, Exchange),
+            ExchangeCatalog.NormalizeSymbol(Exchange, exchangeSymbol),
             markPrice,
             indexPrice,
             fundingRate,

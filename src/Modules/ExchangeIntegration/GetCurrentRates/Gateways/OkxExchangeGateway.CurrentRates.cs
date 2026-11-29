@@ -68,7 +68,7 @@ internal sealed partial class OkxExchangeGateway
         var data = result.Data
                    ?? throw new InvalidOperationException("OKX returned no instruments.");
         return data
-            .Where(item => SymbolNormalizer.IsValid(item.Symbol, Exchange))
+            .Where(item => ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
             .Select(item => item.Symbol)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
@@ -83,7 +83,7 @@ internal sealed partial class OkxExchangeGateway
         var data = result.Data
                    ?? throw new InvalidOperationException("OKX returned no mark prices.");
         return data
-            .Where(item => SymbolNormalizer.IsValid(item.Symbol, Exchange))
+            .Where(item => ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
             .ToDictionary(
                 item => item.Symbol,
                 item => item.MarkPrice ?? 0,

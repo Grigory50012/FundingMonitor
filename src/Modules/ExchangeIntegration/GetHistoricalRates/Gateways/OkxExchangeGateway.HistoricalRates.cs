@@ -16,7 +16,7 @@ internal sealed partial class OkxExchangeGateway
                 var pageLimit = Math.Min(request.Limit, 100);
                 Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}, limit {Limit}",
                     Exchange.Value, request.Symbol.Value, request.From, request.To, pageLimit);
-                var exchangeSymbol = SymbolNormalizer.ToExchangeSymbol(request.Symbol, Exchange);
+                var exchangeSymbol = ExchangeCatalog.FormatSymbol(Exchange, request.Symbol);
                 var result = await _client.UnifiedApi.ExchangeData.GetFundingRateHistoryAsync(
                     exchangeSymbol,
                     request.From.UtcDateTime,

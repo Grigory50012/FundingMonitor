@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bybit.Net.Clients;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Logging;
@@ -10,13 +11,35 @@ internal sealed partial class BybitExchangeGateway : BaseExchangeGateway
 
     public BybitExchangeGateway(
         BybitRestClient client,
-        SymbolNormalizer symbolNormalizer,
         TimeProvider timeProvider,
         ILogger<BybitExchangeGateway> logger)
-        : base(symbolNormalizer, timeProvider, logger)
+        : base(timeProvider, logger)
     {
         _client = client;
     }
 
     public override ExchangeId Exchange => ExchangeId.Parse("Bybit");
+
+    protected override string? ReadUpstreamCode(string? body)
+    {
+        if (string.IsNullOrEmpty(body))
+            return null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("retCode", out var code) &&
+                code.ValueKind is JsonValueKind.Number or JsonValueKind.String)
+                return code.ToString();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    protected override bool IsRateLimitCode(string? code) => code == "10006";
 }

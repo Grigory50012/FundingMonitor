@@ -24,11 +24,13 @@ flowchart LR
 | `GetCurrentRates` | Получение текущих ставок и нормализация котировок |
 | `GetHistoricalRates` | Получение истории финансирования |
 | `GetExchangeHealth` | Контроллер, проверки доступности и их результаты |
-| `Gateways` | Общие части шлюзов, диагностика и нормализация символов |
+| `Gateways` | Общие части шлюзов и диагностика |
 
 Три среза находятся в проекте `FundingMonitor.ExchangeIntegration`. `ApiHost` подключает этот проект через `AddExchangeIntegrationModule`. `CurrentRates` и `HistoricalRates` ссылаются на отдельный `FundingMonitor.ExchangeIntegration.Contracts`. Шлюзы и клиенты SDK регистрируются в проекте реализации. Для неподдерживаемой биржи маршрутизация возвращает `Exchange.NotSupported` с типом `Validation`.
 
 У каждой биржи один `partial`-класс в namespace `FundingMonitor.ExchangeIntegration.Gateways`. Части класса лежат в подпапках `Gateways` соответствующих срезов.
+
+Чтобы добавить биржу, опишите её в `ExchangeCatalog` и зарегистрируйте клиент SDK и шлюз в `AddExchangeIntegrationModule`. В каталоге задаются имя биржи, формат USDT-символа и торговая ссылка. Разбор ответов и кодов ошибок конкретного API находится в шлюзе. Воркеры текущих и исторических ставок, очереди истории и HTTP-фильтры берут список бирж из каталога через `ExchangeId`. Тест регистрации проверяет, что каждой бирже каталога соответствует один шлюз.
 
 ## Текущие ставки
 
@@ -40,7 +42,7 @@ sequenceDiagram
     participant M as ExchangeMarketDataModule
     participant G as Выбранный IExchangeGateway
     participant SDK as API биржи
-    participant N as SymbolNormalizer
+    participant N as ExchangeCatalog
     Caller->>M: GetCurrentRatesAsync(exchange)
     M->>G: GetCurrentRatesAsync
     G->>SDK: Запросить market data
@@ -66,11 +68,11 @@ sequenceDiagram
     participant Caller as HistoricalRates
     participant M as ExchangeMarketDataModule
     participant G as Выбранный IExchangeGateway
-    participant N as SymbolNormalizer
+    participant N as ExchangeCatalog
     participant SDK as API биржи
     Caller->>M: GetHistoricalRatesAsync(exchange, symbol, from, to, limit)
     M->>G: GetHistoricalRatesAsync(request)
-    G->>N: ToExchangeSymbol(symbol, exchange)
+    G->>N: FormatSymbol(exchange, symbol)
     N-->>G: Формат символа API биржи
     G->>SDK: Funding history
     SDK-->>G: Точки выплаты
@@ -126,7 +128,7 @@ Health checks выполняются параллельно для всех за
 - Запросы текущих ставок по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/BinanceExchangeGateway.CurrentRates.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/BybitExchangeGateway.CurrentRates.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/OkxExchangeGateway.CurrentRates.cs).
 - Запросы истории по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/BinanceExchangeGateway.HistoricalRates.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/BybitExchangeGateway.HistoricalRates.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/OkxExchangeGateway.HistoricalRates.cs).
 - [Шлюз и классификация ошибок](../../../src/Modules/ExchangeIntegration/Gateways/BaseExchangeGateway.cs)
-- [Нормализация символов](../../../src/Modules/ExchangeIntegration/Gateways/SymbolNormalizer.cs)
+- [Каталог бирж, форматы символов и торговые ссылки](../../../src/FundingMonitor.SharedKernel/ExchangeCatalog.cs)
 - [HTTP health](../../../src/Modules/ExchangeIntegration/GetExchangeHealth/ExchangesController.cs)
 - [Тест сценария health](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/GetExchangeHealthTests.cs)
 - [Unit tests](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/ExchangeMarketDataModuleTests.cs) и [gateway integration tests](../../../tests/FundingMonitor.ExchangeIntegration.IntegrationTests/Gateways/GatewayAssertions.cs)

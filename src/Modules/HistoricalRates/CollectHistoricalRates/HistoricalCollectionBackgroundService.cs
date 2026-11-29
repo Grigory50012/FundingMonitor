@@ -17,12 +17,9 @@ internal sealed class HistoricalCollectionBackgroundService(
     IOptions<HistoricalDataCollectionOptions> options,
     ILogger<HistoricalCollectionBackgroundService> logger) : BackgroundService
 {
-    private static readonly ExchangeId[] Exchanges =
-    [ExchangeId.Parse("Binance"), ExchangeId.Parse("Bybit"), ExchangeId.Parse("OKX")];
-
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var workers = Exchanges.SelectMany(exchange =>
+        var workers = ExchangeId.Supported.SelectMany(exchange =>
             Enumerable.Range(1, Math.Max(0, options.Value.GetConcurrency(exchange)))
                 .Select(worker => RunWorkerAsync(exchange, $"{exchange.Value.ToLowerInvariant()}-{worker}", stoppingToken)));
         return Task.WhenAll(workers);

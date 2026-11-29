@@ -1,4 +1,5 @@
 using FundingMonitor.Arbitrage.Calculation;
+using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage.GetOpportunities;
 
@@ -86,6 +87,6 @@ public sealed class GetOpportunitiesHandler
         opportunity.PaymentsB,
         opportunity.ShortExchange?.Value,
         opportunity.LongExchange?.Value,
-        opportunity.ExchangeA.ToTradeUrl(opportunity.Symbol.Value),
-        opportunity.ExchangeB.ToTradeUrl(opportunity.Symbol.Value));
+        ExchangeCatalog.GetTradeUrl(opportunity.ExchangeA, opportunity.Symbol),
+        ExchangeCatalog.GetTradeUrl(opportunity.ExchangeB, opportunity.Symbol));
 }

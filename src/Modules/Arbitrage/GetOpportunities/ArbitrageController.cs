@@ -26,34 +26,9 @@ public sealed class ArbitrageController(GetOpportunitiesHandler handler) : Contr
             return ValidationProblem(ModelState);
 
         var opportunities = await handler.HandleAsync(
-            new GetOpportunitiesQuery(symbol, ParseExchanges(exchanges), minAprPercent,
+            new GetOpportunitiesQuery(symbol, ExchangeId.ParseList(exchanges), minAprPercent,
                 maxAdversePriceSpreadPercent, sameFundingIntervalOnly),
             HttpContext.RequestAborted);
         return Ok(opportunities);
-    }
-
-    private static IReadOnlyCollection<ExchangeId>? ParseExchanges(string? exchanges)
-    {
-        if (string.IsNullOrWhiteSpace(exchanges))
-            return null;
-
-        return exchanges
-            .Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(ParseExchange)
-            .ToArray();
-    }
-
-    private static ExchangeId ParseExchange(string value)
-    {
-        var exchangeName = value.Trim();
-        try
-        {
-            return ExchangeId.Parse(exchangeName);
-        }
-        catch (ArgumentException)
-        {
-            throw new ArgumentException(
-                $"Invalid exchange name: '{exchangeName}'. Valid values: Binance, Bybit, OKX");
-        }
     }
 }

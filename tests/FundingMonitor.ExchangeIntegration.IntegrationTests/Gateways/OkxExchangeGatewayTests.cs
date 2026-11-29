@@ -111,7 +111,6 @@ public sealed class OkxExchangeGatewayTests
 
         return new OkxExchangeGateway(
             client,
-            new SymbolNormalizer(),
             new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? new TestLogger<OkxExchangeGateway>());
     }

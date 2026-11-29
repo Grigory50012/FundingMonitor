@@ -11,15 +11,8 @@ internal sealed class CurrentCollectionBackgroundService(
     IOptions<CurrentDataCollectionOptions> options,
     ILogger<CurrentCollectionBackgroundService> logger) : BackgroundService
 {
-    private static readonly ExchangeId[] Exchanges =
-    [
-        ExchangeId.Parse("Binance"),
-        ExchangeId.Parse("Bybit"),
-        ExchangeId.Parse("OKX")
-    ];
-
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(Exchanges.Select(exchange => RunExchangeAsync(exchange, stoppingToken)));
+        Task.WhenAll(ExchangeId.Supported.Select(exchange => RunExchangeAsync(exchange, stoppingToken)));
 
     private async Task RunExchangeAsync(ExchangeId exchange, CancellationToken stoppingToken)
     {

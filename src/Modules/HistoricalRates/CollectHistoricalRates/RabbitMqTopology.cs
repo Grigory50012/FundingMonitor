@@ -9,11 +9,7 @@ public static class RabbitMqTopology
     public const string DeadRoutingKey = "historical-rates.dead";
 
     public static readonly IReadOnlyList<string> CollectionQueues =
-    [
-        "historical-rates.collect.binance",
-        "historical-rates.collect.bybit",
-        "historical-rates.collect.okx"
-    ];
+        Array.AsReadOnly(ExchangeId.Supported.Select(GetQueueName).ToArray());
 
     public static readonly IReadOnlyList<string> AllQueues =
         [.. CollectionQueues, DeadQueueName];

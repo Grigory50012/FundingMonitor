@@ -120,7 +120,6 @@ public sealed class BybitExchangeGatewayTests
 
         return new BybitExchangeGateway(
             client,
-            new SymbolNormalizer(),
             new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? new TestLogger<BybitExchangeGateway>());
     }

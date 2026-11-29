@@ -2,12 +2,31 @@ using FundingMonitor.ExchangeIntegration;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.ExchangeIntegration.Gateways;
 using FundingMonitor.SharedKernel;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace FundingMonitor.ExchangeIntegration.UnitTests;
 
 public sealed class ExchangeMarketDataModuleTests
 {
+    [Fact]
+    public void RegisteredGatewaysMatchSupportedExchanges()
+    {
+        var services = new ServiceCollection().AddLogging();
+        services.AddExchangeIntegrationModule();
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        var registeredExchanges = scope.ServiceProvider.GetServices<IExchangeGateway>()
+            .Select(gateway => gateway.Exchange.Value)
+            .Order(StringComparer.Ordinal);
+        var supportedExchanges = ExchangeId.Supported
+            .Select(exchange => exchange.Value)
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(supportedExchanges, registeredExchanges);
+    }
+
     [Fact]
     public async Task GetCurrentRatesAsync_RegisteredGateway_ReturnsSnapshots()
     {

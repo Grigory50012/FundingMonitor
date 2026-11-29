@@ -10,10 +10,9 @@ internal sealed partial class OkxExchangeGateway : BaseExchangeGateway
 
     public OkxExchangeGateway(
         OKXRestClient client,
-        SymbolNormalizer symbolNormalizer,
         TimeProvider timeProvider,
         ILogger<OkxExchangeGateway> logger)
-        : base(symbolNormalizer, timeProvider, logger)
+        : base(timeProvider, logger)
     {
         _client = client;
     }

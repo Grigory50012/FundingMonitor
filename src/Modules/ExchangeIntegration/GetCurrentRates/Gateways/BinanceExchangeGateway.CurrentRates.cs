@@ -35,7 +35,7 @@ internal sealed partial class BinanceExchangeGateway
 
                 foreach (var item in data)
                 {
-                    if (!SymbolNormalizer.IsValid(item.Symbol, Exchange))
+                    if (!ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
                         continue;
                     if (item.NextFundingTime < item.Timestamp)
                         continue;
@@ -77,7 +77,7 @@ internal sealed partial class BinanceExchangeGateway
             }
 
             return data
-                .Where(info => SymbolNormalizer.IsValid(info.Symbol, Exchange) && info.FundingIntervalHours > 0)
+                .Where(info => ExchangeCatalog.IsValidSymbol(Exchange, info.Symbol) && info.FundingIntervalHours > 0)
                 .ToDictionary(
                     info => info.Symbol,
                     info => info.FundingIntervalHours,

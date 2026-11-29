@@ -35,7 +35,7 @@ flowchart LR
 
 `ExchangeIntegration` и `CurrentRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами, DTO и событиями для других модулей. `HistoricalRates` и `Arbitrage` содержат по одному проекту реализации.
 
-`FundingMonitor.SharedKernel` содержит стабильные общие примитивы без бизнес-логики. `FundingMonitor.Messaging` содержит только транспортные RabbitMQ abstractions и envelope. Architecture tests проверяют project references, compiled dependencies, публичные поверхности и изоляцию database schemas.
+`FundingMonitor.SharedKernel` содержит общие примитивы и каталог бирж. Каталог задаёт поддерживаемые биржи, форматы символов и торговые ссылки. `FundingMonitor.Messaging` содержит транспортные абстракции RabbitMQ и формат сообщений. Архитектурные тесты проверяют ссылки между проектами, зависимости сборок, публичные контракты и изоляцию схем базы данных.
 
 ## Данные и доставка
 
