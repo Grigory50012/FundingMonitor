@@ -150,6 +150,7 @@ public sealed class HistoricalMessageProcessorTests : IDisposable
         var sent = Assert.Single(publisher.Messages);
         Assert.Equal(RabbitMqTopology.DeadRoutingKey, sent.RoutingKey);
         var payload = Assert.IsType<MalformedHistoricalMessage>(sent.Payload);
+        Assert.Equal(timeProvider.GetUtcNow(), sent.OccurredOnUtc);
         Assert.Equal(Convert.ToBase64String(body), payload.OriginalBodyBase64);
         Assert.Equal("not-a-guid", payload.OriginalMessageId);
     }
@@ -265,7 +266,7 @@ public sealed class HistoricalMessageProcessorTests : IDisposable
             CancellationToken cancellationToken)
         {
             Messages.Add(new SentMessage(
-                routingKey, message.MessageId, message.Payload!,
+                routingKey, message.MessageId, message.OccurredOnUtc, message.Payload!,
                 headers ?? new Dictionary<string, object?>()));
             return Task.FromResult(Result);
         }
@@ -274,6 +275,7 @@ public sealed class HistoricalMessageProcessorTests : IDisposable
     private sealed record SentMessage(
         string RoutingKey,
         Guid MessageId,
+        DateTimeOffset OccurredOnUtc,
         object Payload,
         IReadOnlyDictionary<string, object?> Headers);
 }

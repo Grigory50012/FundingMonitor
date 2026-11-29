@@ -39,7 +39,7 @@ internal sealed class HistoricalMessageProcessor(
         var envelope = new MessageEnvelope<MalformedHistoricalMessage>(
             messageId,
             messageId,
-            DateTimeOffset.UtcNow,
+            timeProvider.GetUtcNow(),
             "historical-rate.malformed",
             1,
             payload);
