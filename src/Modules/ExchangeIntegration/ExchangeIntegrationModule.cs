@@ -4,6 +4,7 @@ using Binance.Net.Objects.Options;
 using Bybit.Net;
 using Bybit.Net.Clients;
 using Bybit.Net.Objects.Options;
+using CryptoExchange.Net.Objects.Options;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.ExchangeIntegration.Gateways;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,50 +24,33 @@ public static class ExchangeIntegrationModule
         services.AddSingleton(_ => new BinanceRestClient(
             null,
             null,
-            Options.Create(new BinanceRestOptions
-            {
-                Environment = BinanceEnvironment.Live,
-                AutoTimestamp = true,
-                TimestampRecalculationInterval = TimeSpan.FromHours(1),
-                HttpVersion = new Version(2, 0),
-                HttpKeepAliveInterval = TimeSpan.FromSeconds(15),
-                RateLimiterEnabled = true,
-                OutputOriginalData = true,
-                CachingEnabled = false
-            })));
+            CreateRestOptions(new BinanceRestOptions { Environment = BinanceEnvironment.Live })));
         services.AddSingleton(_ => new BybitRestClient(
             null,
             null,
-            Options.Create(new BybitRestOptions
-            {
-                Environment = BybitEnvironment.Live,
-                AutoTimestamp = true,
-                TimestampRecalculationInterval = TimeSpan.FromHours(1),
-                HttpVersion = new Version(2, 0),
-                HttpKeepAliveInterval = TimeSpan.FromSeconds(15),
-                RateLimiterEnabled = true,
-                OutputOriginalData = true,
-                CachingEnabled = false
-            })));
+            CreateRestOptions(new BybitRestOptions { Environment = BybitEnvironment.Live })));
         services.AddSingleton(_ => new OKXRestClient(
             null,
             null,
-            Options.Create(new OKXRestOptions
-            {
-                Environment = OKXEnvironment.Live,
-                AutoTimestamp = true,
-                TimestampRecalculationInterval = TimeSpan.FromHours(1),
-                HttpVersion = new Version(2, 0),
-                HttpKeepAliveInterval = TimeSpan.FromSeconds(15),
-                RateLimiterEnabled = true,
-                OutputOriginalData = true,
-                CachingEnabled = false
-            })));
+            CreateRestOptions(new OKXRestOptions { Environment = OKXEnvironment.Live })));
 
         services.AddScoped<IExchangeGateway, BinanceExchangeGateway>();
         services.AddScoped<IExchangeGateway, BybitExchangeGateway>();
         services.AddScoped<IExchangeGateway, OkxExchangeGateway>();
         services.AddScoped<IExchangeMarketDataModule, ExchangeMarketDataModule>();
         services.AddControllers().AddApplicationPart(typeof(ExchangesController).Assembly);
+    }
+
+    private static IOptions<TOptions> CreateRestOptions<TOptions>(TOptions options)
+        where TOptions : RestExchangeOptions
+    {
+        options.AutoTimestamp = true;
+        options.TimestampRecalculationInterval = TimeSpan.FromHours(1);
+        options.HttpVersion = new Version(2, 0);
+        options.HttpKeepAliveInterval = TimeSpan.FromSeconds(15);
+        options.RateLimiterEnabled = true;
+        options.OutputOriginalData = true;
+        options.CachingEnabled = false;
+        return Options.Create(options);
     }
 }

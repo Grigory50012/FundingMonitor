@@ -1,6 +1,5 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
-using Microsoft.Extensions.Logging;
 
 namespace FundingMonitor.ExchangeIntegration.Gateways;
 
@@ -14,15 +13,7 @@ internal sealed partial class BinanceExchangeGateway
             {
                 var markPricesTask = _client.UsdFuturesApi.ExchangeData.GetMarkPricesAsync(token);
                 var intervalsTask = GetFundingIntervalsAsync(token);
-                var quotesTask = GetQuotesAsync(async () =>
-                {
-                    var response = await _client.UsdFuturesApi.ExchangeData.GetBookPricesAsync(token);
-                    EnsureSuccess(response);
-                    var data = response.Data ?? throw new InvalidOperationException("Exchange returned no quote data.");
-                    return data.ToDictionary(item => item.Symbol,
-                        item => ((decimal?)item.BestBidPrice, (decimal?)item.BestAskPrice),
-                        StringComparer.OrdinalIgnoreCase);
-                }, token);
+                var quotesTask = GetBookQuotesAsync(token);
                 await Task.WhenAll(markPricesTask, intervalsTask, quotesTask);
 
                 var markPrices = await markPricesTask;
@@ -58,35 +49,36 @@ internal sealed partial class BinanceExchangeGateway
             },
             cancellationToken);
 
+    private Task<Dictionary<string, (decimal? Bid, decimal? Ask)>> GetBookQuotesAsync(
+        CancellationToken cancellationToken) =>
+        GetQuotesAsync(async () =>
+        {
+            var response = await _client.UsdFuturesApi.ExchangeData.GetBookPricesAsync(cancellationToken);
+            EnsureSuccess(response);
+            var quotes = response.Data ?? throw new InvalidOperationException("Exchange returned no quote data.");
+            return quotes.ToDictionary(
+                quote => quote.Symbol,
+                quote => ((decimal?)quote.BestBidPrice, (decimal?)quote.BestAskPrice),
+                StringComparer.OrdinalIgnoreCase);
+        }, cancellationToken);
+
     private async Task<Dictionary<string, int>> GetFundingIntervalsAsync(CancellationToken cancellationToken)
     {
-        try
-        {
-            var result = await _client.UsdFuturesApi.ExchangeData.GetFundingInfoAsync(cancellationToken);
-            if (!result.Success)
+        var result = await ExecuteAsync(
+            "GetFundingIntervals",
+            async token =>
             {
-                Logger.LogWarning("Funding intervals unavailable for {Exchange}; current snapshot may be incomplete: {ErrorCode}", Exchange.Value, result.Error?.ErrorCode);
-                return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            }
+                var response = await _client.UsdFuturesApi.ExchangeData.GetFundingInfoAsync(token);
+                EnsureSuccess(response);
+                var intervals = response.Data
+                    ?? throw new InvalidOperationException("Binance returned no funding intervals.");
 
-            var data = result.Data;
-            if (data is null)
-            {
-                Logger.LogWarning("Funding intervals missing for {Exchange}; current snapshot may be incomplete", Exchange.Value);
-                return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            }
+                return intervals
+                    .Where(info => ExchangeCatalog.IsValidSymbol(Exchange, info.Symbol) && info.FundingIntervalHours > 0)
+                    .ToDictionary(info => info.Symbol, info => info.FundingIntervalHours, StringComparer.OrdinalIgnoreCase);
+            },
+            cancellationToken);
 
-            return data
-                .Where(info => ExchangeCatalog.IsValidSymbol(Exchange, info.Symbol) && info.FundingIntervalHours > 0)
-                .ToDictionary(
-                    info => info.Symbol,
-                    info => info.FundingIntervalHours,
-                    StringComparer.OrdinalIgnoreCase);
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            Logger.LogWarning(exception, "Funding intervals unavailable for {Exchange}; current snapshot may be incomplete", Exchange.Value);
-            return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        }
+        return result.Value ?? new(StringComparer.OrdinalIgnoreCase);
     }
 }

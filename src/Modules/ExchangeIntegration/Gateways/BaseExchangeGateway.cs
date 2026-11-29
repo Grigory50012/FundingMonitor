@@ -4,6 +4,7 @@ using System.Net;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Logging;
+using SdkErrorType = CryptoExchange.Net.Objects.Errors.ErrorType;
 
 namespace FundingMonitor.ExchangeIntegration.Gateways;
 
@@ -93,7 +94,7 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
             result.Error?.ErrorCode ?? ReadUpstreamCode(result.OriginalData), result.Error?.Exception)
         {
             StatusCode = result.ResponseStatusCode,
-            SourceErrorType = result.Error?.ErrorType.ToString()
+            SourceErrorType = result.Error?.ErrorType
         };
     }
 
@@ -112,7 +113,7 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
             AsUtc(fundingTime),
             TimeProvider.GetUtcNow());
 
-    private static DateTimeOffset AsUtc(DateTime value)
+    protected static DateTimeOffset AsUtc(DateTime value)
     {
         var utc = value.Kind switch
         {
@@ -139,7 +140,8 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
             return CreateError("Exchange.Timeout", ErrorType.Timeout);
         if (statusCode == HttpStatusCode.TooManyRequests ||
             IsRateLimitCode(upstream?.UpstreamCode) ||
-            Contains(upstream?.SourceErrorType ?? "", "RateLimit") ||
+            upstream?.SourceErrorType is SdkErrorType.RateLimitRequest or SdkErrorType.RateLimitConnection
+                or SdkErrorType.RateLimitSubscription or SdkErrorType.RateLimitOrder ||
             Contains(text, "rate limit", "ratelimit", "too many", "access too frequent"))
             return CreateError("Exchange.RateLimited", ErrorType.Unavailable);
         if (Contains(text, "restricted location", "block access from your country", "blocked access from your country", "country is restricted", "geographical restriction"))
@@ -153,7 +155,9 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
 
         if (statusCode is >= HttpStatusCode.InternalServerError)
             return CreateError("Exchange.UpstreamUnavailable", ErrorType.Unavailable);
-        if (Contains(upstream?.SourceErrorType ?? text, "deserializ") || chain.Any(item => item is System.Text.Json.JsonException))
+        if (upstream?.SourceErrorType == SdkErrorType.DeserializationFailed ||
+            (upstream?.SourceErrorType is null && Contains(text, "deserializ")) ||
+            chain.Any(item => item is System.Text.Json.JsonException))
             return CreateError("Exchange.InvalidResponse", ErrorType.Unavailable);
         if (chain.Any(item => item is HttpRequestException or System.Net.Sockets.SocketException))
             return CreateError("Exchange.Network", ErrorType.Unavailable);
@@ -195,6 +199,6 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
     {
         internal string? UpstreamCode { get; } = upstreamCode;
         internal HttpStatusCode? StatusCode { get; init; }
-        internal string? SourceErrorType { get; init; }
+        internal SdkErrorType? SourceErrorType { get; init; }
     }
 }

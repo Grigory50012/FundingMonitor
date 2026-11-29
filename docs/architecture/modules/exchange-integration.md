@@ -28,6 +28,8 @@ flowchart LR
 
 Три среза находятся в проекте `FundingMonitor.ExchangeIntegration`. `ApiHost` подключает этот проект через `AddExchangeIntegrationModule`. `CurrentRates` и `HistoricalRates` ссылаются на отдельный `FundingMonitor.ExchangeIntegration.Contracts`. Шлюзы и клиенты SDK регистрируются в проекте реализации. Для неподдерживаемой биржи маршрутизация возвращает `Exchange.NotSupported` с типом `Validation`.
 
+При регистрации каждый REST-клиент задаёт своё окружение. Общие настройки HTTP, синхронизации времени, лимитера, кэша и диагностики задаёт `CreateRestOptions` на базе `RestExchangeOptions` из SDK.
+
 У каждой биржи один `partial`-класс в namespace `FundingMonitor.ExchangeIntegration.Gateways`. Части класса лежат в подпапках `Gateways` соответствующих срезов.
 
 Чтобы добавить биржу, опишите её в `ExchangeCatalog` и зарегистрируйте клиент SDK и шлюз в `AddExchangeIntegrationModule`. В каталоге задаются имя биржи, формат USDT-символа и торговая ссылка. Разбор ответов и кодов ошибок конкретного API находится в шлюзе. Воркеры текущих и исторических ставок, очереди истории и HTTP-фильтры берут список бирж из каталога через `ExchangeId`. Тест регистрации проверяет, что каждой бирже каталога соответствует один шлюз.
@@ -53,15 +55,15 @@ sequenceDiagram
     M-->>Caller: Result<CurrentRateSnapshot[]>
 ```
 
-Binance параллельно получает mark prices, интервалы funding и bid/ask из book ticker. Пары без корректного интервала исключаются. Bybit получает ставки, интервалы и bid/ask одним запросом linear tickers. OKX параллельно получает список swap-инструментов, mark/index prices, funding rates и bid/ask из swap tickers.
+Binance параллельно получает mark prices, интервалы funding и bid/ask. Метод `GetBookQuotesAsync` загружает bid/ask одним пакетным запросом book ticker. При сбое загрузки интервалов шлюз записывает предупреждение `GetFundingIntervals` и продолжает сбор с пустым словарём. Пары без корректного интервала исключаются. Bybit получает ставки, интервалы и bid/ask одним запросом linear tickers. OKX параллельно получает список swap-инструментов, mark/index prices, funding rates и bid/ask из swap tickers.
 
-Шлюз OKX строит множество допустимых swap-символов и фильтрует по нему ставки без учёта регистра.
+Шлюз OKX строит множество допустимых swap-символов и фильтрует по нему ставки без учёта регистра. `GetBookQuotesAsync` собирает bid/ask из одного пакетного запроса swap-тикеров.
 
 При сбое необязательного запроса котировок Binance или OKX снимок возвращается с пустыми bid/ask. В `CurrentRateSnapshot` обе цены заполняются, только если они положительны и bid не превышает ask. За запись и актуальность снимков отвечает модуль `CurrentRates`.
 
 ## Исторические ставки
 
-Шлюз выбирает `ExchangeMarketDataModule`. Запросы к SDK Binance, Bybit и OKX собраны в `GetHistoricalRates`. У каждой биржи один шлюз, части класса распределены по сценариям.
+Шлюз выбирает `ExchangeMarketDataModule`. Каждый шлюз запрашивает одну страницу истории и преобразует ответ в `HistoricalRatePoint`.
 
 ```mermaid
 sequenceDiagram
@@ -69,7 +71,7 @@ sequenceDiagram
     participant M as ExchangeMarketDataModule
     participant G as Выбранный IExchangeGateway
     participant N as ExchangeCatalog
-    participant SDK as API биржи
+    participant SDK as SDK биржи
     Caller->>M: GetHistoricalRatesAsync(exchange, symbol, from, to, limit)
     M->>G: GetHistoricalRatesAsync(request)
     G->>N: FormatSymbol(exchange, symbol)
@@ -80,7 +82,11 @@ sequenceDiagram
     M-->>Caller: Result<HistoricalRatePoint[]>
 ```
 
-`HistoricalRatesRequest` содержит биржу, символ, диапазон времени и лимит. OKX ограничивает один запрос максимумом 100 точек. Модуль приводит время выплат к UTC и добавляет время наблюдения; сохранение, retry и DLQ принадлежат `HistoricalRates`.
+`HistoricalRatesRequest` содержит биржу, символ, диапазон времени и лимит. Bybit использует `IFundingRateRestClient` из `CryptoExchange.Net`. SDK передаёт обе границы в HTTP-запросе, сортирует точки и применяет диапазон `[From, To)` к ответу.
+
+Binance и OKX используют прямые методы SDK с обеими границами. В Shared API закреплённых версий Binance опускает `endTime`, а OKX — `before`. Прямые вызовы сохраняют точки из ответа биржи. Лимит OKX составляет 100 точек на запрос.
+
+Модуль приводит время выплат к UTC и добавляет время наблюдения. Сохранение, повторы и DLQ принадлежат `HistoricalRates`.
 
 ## Health бирж
 
@@ -116,7 +122,9 @@ Binance использует ping, Bybit и OKX — server time. Каждый ш
 
 ## Ошибки и гарантии
 
-`BaseExchangeGateway` переводит большинство сбоев в `Result.Failure` с кодами `Exchange.Timeout`, `Exchange.RateLimited`, `Exchange.GeoRestricted`, `Exchange.Authentication`, `Exchange.InvalidRequest`, `Exchange.AccessDenied`, `Exchange.InvalidResponse`, `Exchange.Network` или `Exchange.UpstreamUnavailable`. Запрошенная вызывающей стороной отмена (`CancellationToken`) пробрасывается как `OperationCanceledException`. Gateway регистрирует длительность и ошибки запросов в метриках. В SDK включён собственный rate limiter; orchestration модуля не содержит самостоятельного retry — решение о повторе исторической задачи принимает `HistoricalRates`.
+`BaseExchangeGateway` переводит большинство сбоев в `Result.Failure` с кодами `Exchange.Timeout`, `Exchange.RateLimited`, `Exchange.GeoRestricted`, `Exchange.Authentication`, `Exchange.InvalidRequest`, `Exchange.AccessDenied`, `Exchange.InvalidResponse`, `Exchange.Network` или `Exchange.UpstreamUnavailable`. Шлюз использует типы ошибок SDK для лимитов и десериализации. HTTP-статус и текст ответа помогают различить неоднозначные сбои, например геоблокировку и обычный `403`.
+
+Запрошенная вызывающей стороной отмена (`CancellationToken`) пробрасывается как `OperationCanceledException`. Шлюз регистрирует длительность и ошибки запросов в метриках. В SDK включён собственный rate limiter. Решение о повторе исторической задачи принимает `HistoricalRates`.
 
 Health checks выполняются параллельно для всех зарегистрированных gateways и сортируются по имени биржи. Для текущих и исторических ставок выбирается только gateway запрошенной биржи.
 

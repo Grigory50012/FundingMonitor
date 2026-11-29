@@ -1,4 +1,4 @@
-using Bybit.Net.Enums;
+using CryptoExchange.Net.SharedApis;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Logging;
@@ -16,24 +16,23 @@ internal sealed partial class BybitExchangeGateway
             {
                 Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}, limit {Limit}",
                     Exchange.Value, request.Symbol.Value, request.From, request.To, request.Limit);
-                var exchangeSymbol = ExchangeCatalog.FormatSymbol(Exchange, request.Symbol);
-                var result = await _client.V5Api.ExchangeData.GetFundingRateHistoryAsync(
-                    Category.Linear,
-                    exchangeSymbol,
-                    request.From.UtcDateTime,
-                    request.To.UtcDateTime,
-                    request.Limit,
-                    token);
+
+                var symbolName = request.Symbol.Value;
+                var quoteSeparator = symbolName.LastIndexOf('-');
+                var symbol = new SharedSymbol(
+                    TradingMode.PerpetualLinear,
+                    symbolName[..quoteSeparator],
+                    symbolName[(quoteSeparator + 1)..],
+                    ExchangeCatalog.FormatSymbol(Exchange, request.Symbol));
+                var historyRequest = new GetFundingRateHistoryRequest(
+                    symbol, request.From.UtcDateTime, request.To.UtcDateTime, request.Limit);
+                var result = await _client.V5Api.SharedClient.GetFundingRateHistoryAsync(historyRequest, ct: token);
                 EnsureSuccess(result);
 
-                var data = result.Data
-                           ?? throw new InvalidOperationException("Bybit returned no funding history.");
-                return data.List
-                    .Select(item => CreateHistoricalRate(
-                        item.Symbol,
-                        item.FundingRate,
-                        item.Timestamp))
-                    .ToArray();
+                var rates = result.Data ?? throw new InvalidOperationException("Bybit returned no funding history.");
+                var observedAt = TimeProvider.GetUtcNow();
+                return rates.Select(rate => new HistoricalRatePoint(
+                    Exchange, request.Symbol, rate.FundingRate, AsUtc(rate.Timestamp), observedAt)).ToArray();
             },
             cancellationToken);
 }

@@ -16,15 +16,7 @@ internal sealed partial class OkxExchangeGateway
                 var markPricesTask = GetMarkPricesMapAsync(token);
                 var indexPricesTask = GetIndexPricesMapAsync(token);
                 var fundingRatesTask = _client.UnifiedApi.ExchangeData.GetFundingRatesAsync("ANY", token);
-                var quotesTask = GetQuotesAsync(async () =>
-                {
-                    var response = await _client.UnifiedApi.ExchangeData.GetTickersAsync(InstrumentType.Swap, ct: token);
-                    EnsureSuccess(response);
-                    var data = response.Data ?? throw new InvalidOperationException("Exchange returned no quote data.");
-                    return data.ToDictionary(item => item.Symbol,
-                        item => (item.BestBidPrice, item.BestAskPrice),
-                        StringComparer.OrdinalIgnoreCase);
-                }, token);
+                var quotesTask = GetBookQuotesAsync(token);
                 await Task.WhenAll(swapSymbolsTask, markPricesTask, indexPricesTask, fundingRatesTask, quotesTask);
 
                 var swapSymbols = await swapSymbolsTask;
@@ -42,12 +34,10 @@ internal sealed partial class OkxExchangeGateway
                     if (!swapSymbols.Contains(rate.Symbol))
                         continue;
                     var quote = quotes.GetValueOrDefault(rate.Symbol);
-                    markPrices.TryGetValue(rate.Symbol, out var markPrice);
-                    indexPrices.TryGetValue(rate.Symbol, out var indexPrice);
                     rates.Add(CreateCurrentRate(
                         rate.Symbol,
-                        markPrice,
-                        indexPrice,
+                        markPrices.GetValueOrDefault(rate.Symbol),
+                        indexPrices.GetValueOrDefault(rate.Symbol),
                         rate.FundingRate,
                         rate.FundingTime,
                         CalculateFundingIntervalHours(rate.FundingTime, rate.NextFundingTime),
@@ -58,6 +48,20 @@ internal sealed partial class OkxExchangeGateway
                 return rates;
             },
             cancellationToken);
+
+    private Task<Dictionary<string, (decimal? Bid, decimal? Ask)>> GetBookQuotesAsync(
+        CancellationToken cancellationToken) =>
+        GetQuotesAsync(async () =>
+        {
+            var response = await _client.UnifiedApi.ExchangeData.GetTickersAsync(
+                InstrumentType.Swap, ct: cancellationToken);
+            EnsureSuccess(response);
+            var tickers = response.Data ?? throw new InvalidOperationException("Exchange returned no quote data.");
+            return tickers.ToDictionary(
+                ticker => ticker.Symbol,
+                ticker => (ticker.BestBidPrice, ticker.BestAskPrice),
+                StringComparer.OrdinalIgnoreCase);
+        }, cancellationToken);
 
     private async Task<HashSet<string>> GetSwapSymbolsAsync(CancellationToken cancellationToken)
     {

@@ -3,7 +3,9 @@ using System.Net;
 using Bybit.Net;
 using Bybit.Net.Clients;
 using Bybit.Net.Objects.Options;
+using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.ExchangeIntegration.Gateways;
+using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -41,14 +43,34 @@ public sealed class BybitExchangeGatewayTests
     }
 
     [Fact]
-    public async Task GetHistoricalRatesAsync_ValidPayload_MapsFundingTimeAndCollectedTime()
+    public async Task GetHistoricalRatesAsync_UsesRequestedDateRange()
     {
+        const string path = "/v5/market/funding/history";
+        var from = GatewayAssertions.FundingTime;
+        var to = GatewayAssertions.NextFundingTime;
         await using var server = CreateServer();
-        server.Respond("/v5/market/funding/history", $$"""
-            {"retCode":0,"retMsg":"OK","result":{"category":"linear","list":[{"symbol":"BTCUSDT","fundingRate":"0.001","fundingRateTimestamp":"{{GatewayAssertions.FundingTime.ToUnixTimeMilliseconds()}}"}]},"retExtInfo":{},"time":{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}}
+        server.Respond(path, $$"""
+            {
+              "retCode":0,
+              "result":{"category":"linear","list":[
+                {"symbol":"BTCUSDT","fundingRate":"0.001","fundingRateTimestamp":"{{from.ToUnixTimeMilliseconds()}}"},
+                {"symbol":"BTCUSDT","fundingRate":"0.002","fundingRateTimestamp":"{{to.ToUnixTimeMilliseconds()}}"}
+              ]}
+            }
             """);
 
-        await GatewayAssertions.HistoryMapsAsync(CreateGateway(server), server, "/v5/market/funding/history");
+        var gateway = CreateGateway(server);
+        var symbol = Symbol.Create("BTC-USDT");
+        var request = new HistoricalRatesRequest(gateway.Exchange, symbol, from, to, 1000);
+        var result = await gateway.GetHistoricalRatesAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        Assert.Equal(new HistoricalRatePoint(gateway.Exchange, symbol, 0.001m, from, GatewayAssertions.ObservedOnUtc),
+            Assert.Single(result.Value!));
+        var target = Assert.Single(server.Requests);
+        Assert.StartsWith(path, target);
+        Assert.Contains($"startTime={from.ToUnixTimeMilliseconds()}", target);
+        Assert.Contains($"endTime={to.ToUnixTimeMilliseconds()}", target);
     }
 
     [Fact]
