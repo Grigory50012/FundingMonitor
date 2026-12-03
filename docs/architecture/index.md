@@ -58,6 +58,7 @@ flowchart LR
 
 ## Связанные документы
 
+- [Принципы разработки backend](backend-principles.md)
 - [Модули](modules/index.md)
 - [Сквозные сценарии](scenarios.md)
 - [ADR 0012: строгий модульный монолит](../adr/0012-strict-modular-monolith.md)

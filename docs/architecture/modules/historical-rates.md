@@ -101,6 +101,8 @@ sequenceDiagram
 
 По умолчанию разрешено 3 retries с задержкой 30 секунд. Timeout, HTTP 408/429/5xx, rate limit и прочие availability failures повторяются. Ошибки validation/not found/conflict, authentication и geographic restriction сразу направляются в DLQ. Некорректный JSON или envelope публикуется в DLQ как `MalformedHistoricalMessage` с исходным body в Base64. Исходное сообщение получает ACK только после confirmed-публикации replacement; иначе channel закрывается, и broker возвращает unacked delivery.
 
+Время создания envelope для `MalformedHistoricalMessage` берётся из внедрённого `TimeProvider`. Unit-тест проверяет timestamp с помощью `FakeTimeProvider`.
+
 Когда биржа возвращает ошибку, сборщик сохраняет её код и тип во вложенном исключении `HistoricalRatesCollector.ExchangeRequestException`. По этим полям обработчик выбирает повтор или DLQ.
 
 При остановке приложения ожидание перед повтором прерывается, и исходное сообщение остаётся без ACK. В логах запланированный повтор отмечается как `Warning`, а подтверждённая отправка в DLQ как `Error`.
