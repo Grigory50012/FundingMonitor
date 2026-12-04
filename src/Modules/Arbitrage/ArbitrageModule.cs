@@ -1,5 +1,5 @@
-using FundingMonitor.Arbitrage.Calculation;
-using FundingMonitor.Arbitrage.GetOpportunities;
+using FundingMonitor.Arbitrage.GetFundingArbitrage;
+using FundingMonitor.Arbitrage.GetFuturesArbitrage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,9 +15,11 @@ public static class ArbitrageModule
         services.AddOptions<FundingArbitrageOptions>()
             .Bind(configuration.GetSection(FundingArbitrageOptions.SectionName));
         services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<ArbitrageQuotes>();
         services.AddScoped<FundingArbitrageDetector>();
+        services.AddScoped(provider => new GetFuturesArbitrageHandler(provider.GetRequiredService<ArbitrageQuotes>()));
         services.AddScoped(provider =>
-            new GetOpportunitiesHandler(provider.GetRequiredService<FundingArbitrageDetector>()));
+            new GetFundingArbitrageHandler(provider.GetRequiredService<FundingArbitrageDetector>()));
         services.AddControllers().AddApplicationPart(typeof(ArbitrageController).Assembly);
         return services;
     }

@@ -50,7 +50,8 @@ flowchart LR
 | GET | `/api/v1/FundingRates` | CurrentRates |
 | GET | `/api/v1/History` | HistoricalRates |
 | GET | `/api/v1/History/apr-stats` | HistoricalRates |
-| GET | `/api/v1/Arbitrage` | Arbitrage |
+| GET | `/api/v1/Arbitrage/funding` | Arbitrage |
+| GET | `/api/v1/Arbitrage/futures` | Arbitrage |
 | GET | `/api/v1/exchanges/health` | ExchangeIntegration |
 | GET | `/health` | ApiHost health checks |
 

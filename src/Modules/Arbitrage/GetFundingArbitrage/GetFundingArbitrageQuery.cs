@@ -1,8 +1,8 @@
 using FundingMonitor.SharedKernel;
 
-namespace FundingMonitor.Arbitrage.GetOpportunities;
+namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 
-internal sealed record GetOpportunitiesQuery(
+internal sealed record GetFundingArbitrageQuery(
     string? Symbol,
     IReadOnlyCollection<ExchangeId>? Exchanges,
     decimal? MinAprPercent = null,

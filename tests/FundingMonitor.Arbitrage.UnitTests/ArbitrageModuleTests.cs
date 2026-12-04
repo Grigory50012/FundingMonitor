@@ -1,5 +1,5 @@
-using FundingMonitor.Arbitrage.Calculation;
-using FundingMonitor.Arbitrage.GetOpportunities;
+using FundingMonitor.Arbitrage.GetFundingArbitrage;
+using FundingMonitor.Arbitrage.GetFuturesArbitrage;
 using FundingMonitor.CurrentRates.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Configuration;
@@ -43,8 +43,8 @@ public sealed class ArbitrageModuleTests
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true, time.Now),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true, time.Now)
         ]);
-        var detector = new FundingArbitrageDetector(current, Options.Create(new FundingArbitrageOptions()),
-            time);
+        var detector = new FundingArbitrageDetector(
+            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), time));
         var token = TestContext.Current.CancellationToken;
         Assert.Single(await detector.DetectAsync(token));
 
@@ -65,7 +65,8 @@ public sealed class ArbitrageModuleTests
             TestCurrentRate.Create("OKX", "BTC-USDT", 101m, 0.001m, 109.5m, true, time.Now)
                 with { AskPrice = null }
         ]);
-        var detector = new FundingArbitrageDetector(current, Options.Create(new FundingArbitrageOptions()), time);
+        var detector = new FundingArbitrageDetector(
+            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), time));
         var token = TestContext.Current.CancellationToken;
 
         var pair = Assert.Single(await detector.DetectAsync(token));
@@ -83,7 +84,7 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
-    public void AddArbitrageModule_ResolvesGetOpportunitiesHandler()
+    public void AddArbitrageModule_ResolvesGetFundingArbitrageHandler()
     {
         var services = new ServiceCollection();
         services.AddSingleton<ICurrentRatesModule>(new StubCurrentRatesModule([]));
@@ -92,7 +93,7 @@ public sealed class ArbitrageModuleTests
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
 
-        var handler = scope.ServiceProvider.GetRequiredService<GetOpportunitiesHandler>();
+        var handler = scope.ServiceProvider.GetRequiredService<GetFundingArbitrageHandler>();
 
         Assert.NotNull(handler);
     }
@@ -108,7 +109,7 @@ public sealed class ArbitrageModuleTests
         var handler = CreateHandler(current, new FundingArbitrageOptions());
 
         var result = await handler.HandleAsync(
-            new GetOpportunitiesQuery("BTC", null), TestContext.Current.CancellationToken);
+            new GetFundingArbitrageQuery("BTC", null), TestContext.Current.CancellationToken);
 
         var opportunity = Assert.Single(result);
         Assert.Equal(109.5m, opportunity.AprA);
@@ -130,7 +131,7 @@ public sealed class ArbitrageModuleTests
         var handler = CreateHandler(current, new FundingArbitrageOptions());
 
         var result = await handler.HandleAsync(
-            new GetOpportunitiesQuery(null, null), TestContext.Current.CancellationToken);
+            new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken);
 
         Assert.Empty(result);
     }
@@ -153,7 +154,7 @@ public sealed class ArbitrageModuleTests
         var handler = CreateHandler(current, new FundingArbitrageOptions());
 
         var result = await handler.HandleAsync(
-            new GetOpportunitiesQuery(null, null), TestContext.Current.CancellationToken);
+            new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken);
 
         Assert.Empty(result);
     }
@@ -169,7 +170,7 @@ public sealed class ArbitrageModuleTests
         var handler = CreateHandler(current, new FundingArbitrageOptions());
 
         var result = await handler.HandleAsync(
-            new GetOpportunitiesQuery(null, null), TestContext.Current.CancellationToken);
+            new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken);
 
         var list = Assert.IsAssignableFrom<IList<FundingArbitrageDto>>(result);
         Assert.Throws<NotSupportedException>(() => list[0] = list[0]);
@@ -187,7 +188,7 @@ public sealed class ArbitrageModuleTests
             TestCurrentRate.Create("Bybit", "ETH-USDT", 101m, 0.00001m, 1m, true)
         ]);
         var handler = CreateHandler(current, new FundingArbitrageOptions());
-        var query = new GetOpportunitiesQuery("btc", [ExchangeId.Parse("Binance"), ExchangeId.Parse("Bybit")],
+        var query = new GetFundingArbitrageQuery("btc", [ExchangeId.Parse("Binance"), ExchangeId.Parse("Bybit")],
             MinAprPercent: 2m, MaxAdversePriceSpreadPercent: 2m, SameFundingIntervalOnly: true);
         var token = TestContext.Current.CancellationToken;
 
@@ -197,7 +198,7 @@ public sealed class ArbitrageModuleTests
         var mixed = query with { Exchanges = [ExchangeId.Parse("Binance"), ExchangeId.Parse("OKX")] };
         Assert.Empty(await handler.HandleAsync(mixed, token));
         Assert.Single(await handler.HandleAsync(mixed with { SameFundingIntervalOnly = false }, token));
-        Assert.Equal(4, (await handler.HandleAsync(new GetOpportunitiesQuery(null, null), token)).Count);
+        Assert.Equal(4, (await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).Count);
     }
 
     [Fact]
@@ -210,7 +211,7 @@ public sealed class ArbitrageModuleTests
             TestCurrentRate.Create("OKX", "BTC-USDT", 0m, 0.00003m, 4m, true)
         ]);
         var handler = CreateHandler(current, new FundingArbitrageOptions());
-        var query = new GetOpportunitiesQuery(null, null, MaxAdversePriceSpreadPercent: 0m);
+        var query = new GetFundingArbitrageQuery(null, null, MaxAdversePriceSpreadPercent: 0m);
 
         var match = Assert.Single(await handler.HandleAsync(query, TestContext.Current.CancellationToken));
         Assert.Equal(2m, match.PriceSpreadPercent);
@@ -226,12 +227,56 @@ public sealed class ArbitrageModuleTests
         ]);
         var handler = CreateHandler(current, new FundingArbitrageOptions());
         var token = TestContext.Current.CancellationToken;
-        var query = new GetOpportunitiesQuery(null, null);
+        var query = new GetFundingArbitrageQuery(null, null);
 
         Assert.Empty(await handler.HandleAsync(query, token));
         Assert.Empty(await handler.HandleAsync(query with { MinAprPercent = 0m }, token));
         Assert.Empty(await handler.HandleAsync(query with { MaxAdversePriceSpreadPercent = 0m }, token));
         Assert.Empty(await handler.HandleAsync(query with { SameFundingIntervalOnly = true }, token));
+    }
+
+    [Fact]
+    public async Task FuturesSelectsPriceDirectionAndAppliesInclusiveFilters()
+    {
+        var current = new StubCurrentRatesModule(
+        [
+            TestCurrentRate.Create("Binance", "BTC-USDT", 99m, 0.00002m, 10m, true),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 101m, 0.00001m, 2m, true),
+            TestCurrentRate.Create("OKX", "BTC-USDT", 100m, 0.00001m, 2m, true)
+                with { BidPrice = 99m, AskPrice = 101m }
+        ]);
+        var handler = new GetFuturesArbitrageHandler(
+            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+        var query = new GetFuturesArbitrageQuery("btc", null, 2m, 8m);
+        var token = TestContext.Current.CancellationToken;
+
+        var pair = Assert.Single(await handler.HandleAsync(query, token));
+        Assert.Equal("Bybit", pair.ShortExchange);
+        Assert.Equal("Binance", pair.LongExchange);
+        Assert.Equal(2m, pair.PriceSpreadPercent);
+        Assert.Equal(-8m, pair.AprSpread);
+        Assert.Empty(await handler.HandleAsync(query with { MinPriceSpreadPercent = 2.01m }, token));
+        Assert.Empty(await handler.HandleAsync(query with { MaxAdverseAprPercent = 7.99m }, token));
+        Assert.Empty(await handler.HandleAsync(query with { Exchanges = [ExchangeId.Parse("Bybit")] }, token));
+    }
+
+    [Fact]
+    public async Task FuturesWithUnknownAprIsAvailableOnlyWithoutAprLimit()
+    {
+        var current = new StubCurrentRatesModule(
+        [
+            TestCurrentRate.Create("Binance", "BTC-USDT", 99m, 0m, 0m, true)
+                with { FundingRate = null },
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 101m, 0m, 0m, true)
+                with { NextFundingTime = null }
+        ]);
+        var handler = new GetFuturesArbitrageHandler(
+            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+        var query = new GetFuturesArbitrageQuery(null, null, null, null);
+        var token = TestContext.Current.CancellationToken;
+
+        Assert.Null(Assert.Single(await handler.HandleAsync(query, token)).AprSpread);
+        Assert.Empty(await handler.HandleAsync(query with { MaxAdverseAprPercent = 100m }, token));
     }
 
     private sealed class StubCurrentRatesModule(IReadOnlyList<CurrentRateView> rates) : ICurrentRatesModule
@@ -241,11 +286,11 @@ public sealed class ArbitrageModuleTests
             CancellationToken cancellationToken) => Task.FromResult(rates);
     }
 
-    private static GetOpportunitiesHandler CreateHandler(
+    private static GetFundingArbitrageHandler CreateHandler(
         ICurrentRatesModule currentRates,
         FundingArbitrageOptions options) =>
         new(
-            new FundingArbitrageDetector(currentRates, Options.Create(options), TimeProvider.System));
+            new FundingArbitrageDetector(new ArbitrageQuotes(currentRates, Options.Create(options), TimeProvider.System)));
 
     private static class TestCurrentRate
     {

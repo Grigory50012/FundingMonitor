@@ -1,19 +1,18 @@
-using FundingMonitor.Arbitrage.Calculation;
 using FundingMonitor.SharedKernel;
 
-namespace FundingMonitor.Arbitrage.GetOpportunities;
+namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 
-public sealed class GetOpportunitiesHandler
+public sealed class GetFundingArbitrageHandler
 {
     private readonly FundingArbitrageDetector _detector;
 
-    internal GetOpportunitiesHandler(FundingArbitrageDetector detector)
+    internal GetFundingArbitrageHandler(FundingArbitrageDetector detector)
     {
         _detector = detector;
     }
 
     internal async Task<IReadOnlyList<FundingArbitrageDto>> HandleAsync(
-        GetOpportunitiesQuery query,
+        GetFundingArbitrageQuery query,
         CancellationToken cancellationToken)
     {
         var opportunities = await _detector.DetectAsync(cancellationToken);
@@ -22,28 +21,13 @@ public sealed class GetOpportunitiesHandler
 
     private static IEnumerable<FundingArbitrageOpportunity> ApplyFilters(
         IReadOnlyList<FundingArbitrageOpportunity> opportunities,
-        GetOpportunitiesQuery query)
+        GetFundingArbitrageQuery query)
     {
         IEnumerable<FundingArbitrageOpportunity> filtered = opportunities;
 
-        if (!string.IsNullOrWhiteSpace(query.Symbol))
-        {
-            var requestedSymbol = query.Symbol.Trim();
-            filtered = filtered.Where(opportunity =>
-                opportunity.Symbol.Value.Equals(requestedSymbol, StringComparison.OrdinalIgnoreCase) ||
-                BaseAsset(opportunity.Symbol.Value).Equals(requestedSymbol, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (query.Exchanges is { Count: > 0 })
-        {
-            if (query.Exchanges.Count < 2)
-                return [];
-
-            var selectedExchanges = query.Exchanges.ToHashSet();
-            filtered = filtered.Where(opportunity =>
-                selectedExchanges.Contains(opportunity.ExchangeA) &&
-                selectedExchanges.Contains(opportunity.ExchangeB));
-        }
+        filtered = filtered.Where(opportunity =>
+            ArbitragePair.Matches(opportunity.Symbol, opportunity.ExchangeA, opportunity.ExchangeB,
+                query.Symbol, query.Exchanges));
 
         if (query.MinAprPercent is { } minAprPercent)
             filtered = filtered.Where(opportunity => opportunity.AprSpread >= minAprPercent);
@@ -57,12 +41,6 @@ public sealed class GetOpportunitiesHandler
                 opportunity.FundingIntervalHoursA == opportunity.FundingIntervalHoursB);
 
         return filtered.OrderByDescending(opportunity => opportunity.AprSpread);
-    }
-
-    private static string BaseAsset(string symbol)
-    {
-        var separator = symbol.IndexOf('-');
-        return separator < 0 ? symbol : symbol[..separator];
     }
 
     private static FundingArbitrageDto ToDto(FundingArbitrageOpportunity opportunity) => new(
@@ -88,5 +66,7 @@ public sealed class GetOpportunitiesHandler
         opportunity.ShortExchange?.Value,
         opportunity.LongExchange?.Value,
         ExchangeCatalog.GetTradeUrl(opportunity.ExchangeA, opportunity.Symbol),
-        ExchangeCatalog.GetTradeUrl(opportunity.ExchangeB, opportunity.Symbol));
+        ExchangeCatalog.GetTradeUrl(opportunity.ExchangeB, opportunity.Symbol),
+        opportunity.NextFundingTimeA,
+        opportunity.NextFundingTimeB);
 }

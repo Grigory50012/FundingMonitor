@@ -1,6 +1,6 @@
 using FundingMonitor.SharedKernel;
 
-namespace FundingMonitor.Arbitrage.Calculation;
+namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 
 internal sealed record FundingArbitrageOpportunity
 {
@@ -14,7 +14,7 @@ internal sealed record FundingArbitrageOpportunity
     private decimal BidShort => ShortExchange == ExchangeA ? BidPriceA : BidPriceB;
     private decimal AskLong => ShortExchange == ExchangeA ? AskPriceB : AskPriceA;
     public decimal PriceSpread => BidShort - AskLong;
-    public decimal PriceSpreadPercent => 100m * PriceSpread / ((BidShort + AskLong) / 2m);
+    public decimal PriceSpreadPercent => ArbitragePair.CalculatePriceSpreadPercent(BidShort, AskLong);
     public required decimal FundingRateA { get; init; }
     public required decimal FundingRateB { get; init; }
     public decimal FundingRateSpread => FundingRateA - FundingRateB;
@@ -24,6 +24,8 @@ internal sealed record FundingArbitrageOpportunity
     public int? FundingIntervalHoursB { get; init; }
     private bool HasKnownIntervals => FundingIntervalHoursA is > 0 && FundingIntervalHoursB is > 0;
     public decimal? AprSpread => HasKnownIntervals ? Math.Abs(AprA - AprB) : null;
+    public DateTimeOffset NextFundingTimeA { get; init; }
+    public DateTimeOffset NextFundingTimeB { get; init; }
     public required int PaymentsA { get; init; }
     public required int PaymentsB { get; init; }
     public ExchangeId? ShortExchange => HasKnownIntervals

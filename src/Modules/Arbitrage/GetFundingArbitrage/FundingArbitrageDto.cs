@@ -1,4 +1,4 @@
-namespace FundingMonitor.Arbitrage.GetOpportunities;
+namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 
 public sealed record FundingArbitrageDto(
     string Symbol,
@@ -23,4 +23,6 @@ public sealed record FundingArbitrageDto(
     string? ShortExchange,
     string? LongExchange,
     string ExchangeAUrl,
-    string ExchangeBUrl);
+    string ExchangeBUrl,
+    DateTimeOffset NextFundingTimeA,
+    DateTimeOffset NextFundingTimeB);

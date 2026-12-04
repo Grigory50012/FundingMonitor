@@ -1,4 +1,4 @@
-namespace FundingMonitor.Arbitrage.Calculation;
+namespace FundingMonitor.Arbitrage;
 
 internal sealed class FundingArbitrageOptions
 {

@@ -108,7 +108,8 @@ npm run generate:api-types
 | GET | `/api/v1/FundingRates` | Текущие funding rates |
 | GET | `/api/v1/History` | История funding rates |
 | GET | `/api/v1/History/apr-stats` | APR statistics |
-| GET | `/api/v1/Arbitrage` | Funding arbitrage opportunities |
+| GET | `/api/v1/Arbitrage/funding` | Funding arbitrage opportunities |
+| GET | `/api/v1/Arbitrage/futures` | Futures arbitrage opportunities |
 | GET | `/api/v1/exchanges/health` | Health status бирж |
 | GET | `/health` | Проверка состояния приложения, включая топологию RabbitMQ |
 
