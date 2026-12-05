@@ -1,3 +1,4 @@
+import { formatPercent } from "../../shared/lib/format";
 import React, { useMemo } from "react";
 import type { ExchangeType } from "../../types";
 import { PERIODS } from "../../types";
@@ -272,13 +273,13 @@ export const HistoryAprTable: React.FC<HistoryTableProps> = ({
                                   : "var(--tg-text-tertiary)",
                           }}
                         >
-                          {stat.apr.toFixed(2)}%
+                          {formatPercent(stat.apr)}
                         </p>
                         <p
                           className="panel-caption leading-none tabular-nums"
                           style={{ color: "var(--tg-text-secondary)" }}
                         >
-                          ∑ {stat.totalFundingRatePercent.toFixed(3)}%
+                          ∑ {formatPercent(stat.totalFundingRatePercent, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
                         </p>
                         <div
                           className="flex items-center gap-1 panel-caption leading-none tabular-nums"
@@ -286,7 +287,7 @@ export const HistoryAprTable: React.FC<HistoryTableProps> = ({
                         >
                           <span>{stat.paymentsCount}</span>
                           <span>•</span>
-                          <span>{stat.avgFundingRatePercent.toFixed(3)}%</span>
+                          <span>{formatPercent(stat.avgFundingRatePercent, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</span>
                         </div>
                       </div>
                     </td>

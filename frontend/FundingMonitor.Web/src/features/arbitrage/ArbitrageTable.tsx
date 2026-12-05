@@ -1,3 +1,4 @@
+import { formatPercent } from "../../shared/lib/format";
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { paginateGroups } from "./arbitragePagination";
 import { STORAGE_KEYS } from "../../config/storageKeys";
@@ -162,11 +163,7 @@ const renderRow = (
                     : "var(--tg-text-tertiary)",
             }}
           >
-            {calcFundingRate(item.fundingRateA).toLocaleString(undefined, {
-              minimumFractionDigits: 0,
-              maximumFractionDigits: 4,
-            })}
-            %
+            {formatFundingRate(calcFundingRate(item.fundingRateA))}
           </p>
           <p className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
             {formatInterval(item.fundingIntervalHoursA, item.paymentsA)}
@@ -268,11 +265,7 @@ const renderRow = (
                     : "var(--tg-text-tertiary)",
             }}
           >
-            {calcFundingRate(item.fundingRateB).toLocaleString(undefined, {
-              minimumFractionDigits: 0,
-              maximumFractionDigits: 4,
-            })}
-            %
+            {formatFundingRate(calcFundingRate(item.fundingRateB))}
           </p>
           <p className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
             {formatInterval(item.fundingIntervalHoursB, item.paymentsB)}
@@ -297,13 +290,17 @@ function formatInterval(hours: number | null, paymentsPerDay: number) {
   return hours !== null && hours > 0 ? `${hours} ч · ${paymentsPerDay} вып./день` : "—";
 }
 
+function formatFundingRate(percent: number) {
+  return formatPercent(percent, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+}
+
 function formatFundingSpread(item: FundingArbitrageDto) {
-  return `${calcFundingSpread(item).toLocaleString(undefined, { maximumFractionDigits: 4 })}%`;
+  return formatPercent(calcFundingSpread(item), { minimumFractionDigits: 0, maximumFractionDigits: 4 });
 }
 
 function AprValue({ row }: { row: ArbitrageRow }) {
   const apr = row.aprSpread;
-  const text = apr === null ? "—" : `${apr.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+  const text = apr === null ? "—" : formatPercent(apr, { minimumFractionDigits: 0 });
   if ("fundingRateA" in row) return text;
 
   const color = apr === null || apr === 0 ? "var(--tg-text-tertiary)"
@@ -330,7 +327,7 @@ function PriceSpread({ item, format }: { item: ArbitrageRow; format: PriceFormat
   return (
     <>
       <p className="panel-value" style={{ color }}>
-        {sign}{Math.abs(percent).toFixed(4)}%
+        {sign}{formatPercent(Math.abs(percent), { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
       </p>
       <p className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
         <PriceValue value={amount} format={format} showPlus />
@@ -807,13 +804,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                                   : "var(--tg-text-tertiary)",
                           }}
                         >
-                          {calcFundingRate(
-                            group.best.fundingRateA,
-                          ).toLocaleString(undefined, {
-                            minimumFractionDigits: 0,
-                            maximumFractionDigits: 4,
-                          })}
-                          %
+                          {formatFundingRate(calcFundingRate(group.best.fundingRateA))}
                         </p>
                         <p
                           className="panel-caption"
@@ -922,13 +913,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                                   : "var(--tg-text-tertiary)",
                           }}
                         >
-                          {calcFundingRate(
-                            group.best.fundingRateB,
-                          ).toLocaleString(undefined, {
-                            minimumFractionDigits: 0,
-                            maximumFractionDigits: 4,
-                          })}
-                          %
+                          {formatFundingRate(calcFundingRate(group.best.fundingRateB))}
                         </p>
                         <p
                           className="panel-caption"

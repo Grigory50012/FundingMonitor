@@ -1,8 +1,9 @@
-import { EXCHANGE_COLORS } from "../../entities/exchange/model";
+import { formatPercent } from "../../shared/lib/format";
+import { getHistorySeriesPresentation, type HistoryDirection } from "./historySeriesPresentation";
 import { PERIODS, type AprPeriodStatsDto, type ExchangeType } from "../../types";
 
 interface Props {
-  direction: { short: string; long: string } | null;
+  direction: HistoryDirection;
   exchanges: ExchangeType[];
   data: AprPeriodStatsDto[];
   isLoading: boolean;
@@ -18,11 +19,12 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
         {PERIODS.map(({ label }) => <span key={label}>APR · {label}</span>)}
       </div>
       {exchanges.map(exchange => {
+        const { label, color } = getHistorySeriesPresentation(exchange, direction);
         return (
           <div key={exchange} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-1 md:grid" style={columns}>
             <span className="inline-flex items-center gap-2">
-              <span aria-hidden="true" className="h-0.5 w-4 rounded" style={{ backgroundColor: EXCHANGE_COLORS[exchange] }} />
-              {exchange}
+              <span aria-hidden="true" className="h-0.5 w-4 shrink-0 rounded" style={{ backgroundColor: color }} />
+              {label}
             </span>
             <span aria-hidden="true" className="basis-full md:hidden" />
             {PERIODS.map(({ label }) => {
@@ -30,12 +32,12 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
               return (
                 <span key={label} className={stat ? "cursor-help" : undefined} title={stat && [
                   `${exchange} · ${label}`,
-                  `Сумма ставок: ${stat.totalFundingRatePercent.toFixed(3)}%`,
+                  `Сумма ставок: ${formatPercent(stat.totalFundingRatePercent, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`,
                   `Количество выплат: ${stat.paymentsCount}`,
-                  `Средняя ставка за выплату: ${stat.avgFundingRatePercent.toFixed(3)}%`,
+                  `Средняя ставка за выплату: ${formatPercent(stat.avgFundingRatePercent, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`,
                 ].join("\n")}>
                   <span className="text-[var(--tg-text-secondary)] md:hidden">APR · {label} </span>
-                  {stat ? `${stat.apr.toFixed(2)}%` : "—"}
+                  {stat ? formatPercent(stat.apr) : "—"}
                 </span>
               );
             })}
@@ -54,7 +56,7 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
             return (
               <span key={label} className="whitespace-nowrap" style={{ color }}>
                 <span className="md:hidden">{label} </span>
-                {delta === null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(2)}%`}
+                {delta === null ? "—" : `${delta > 0 ? "+" : ""}${formatPercent(delta)}`}
               </span>
             );
           })}

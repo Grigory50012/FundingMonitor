@@ -1,3 +1,4 @@
+import { formatPercent } from "../../shared/lib/format";
 import React from "react";
 import {
   LineChart,
@@ -9,7 +10,7 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from "recharts";
-import { EXCHANGE_COLORS } from "../../entities/exchange/model";
+import { getHistorySeriesPresentation, type HistoryDirection } from "./historySeriesPresentation";
 import type { HistoricalFundingRateDto, ExchangeType } from "../../types";
 import type { TimeRangeType } from "../../types/history";
 import {
@@ -21,12 +22,14 @@ import {
 interface HistoryPanelProps {
   data: HistoricalFundingRateDto[];
   selectedExchanges: ExchangeType[];
+  direction: HistoryDirection;
   timeRange?: TimeRangeType;
 }
 
 export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   data,
   selectedExchanges,
+  direction,
   timeRange = "1m",
 }) => {
   const chartData = React.useMemo(
@@ -44,8 +47,6 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
     [key: string]: number | string | Date | undefined;
   };
   type TooltipPayloadEntry = {
-    dataKey?: string;
-    color?: string;
     payload?: TooltipDatum;
   };
   type TooltipPayload = TooltipPayloadEntry[];
@@ -71,21 +72,19 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
             const value = payloadData ? (payloadData as { [key: string]: number | string | Date | undefined })[exchange] : undefined;
             if (typeof value !== "number") return null;
 
-            // Находим цвет для биржи
-            const line = payload.find((p) => p.dataKey === exchange);
-            const color = line?.color || EXCHANGE_COLORS[exchange as ExchangeType];
+            const { label, color } = getHistorySeriesPresentation(exchange, direction);
 
             return (
               <div key={exchange} className="flex items-center gap-1.5 panel-text">
                 <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
-                <span style={{ color: 'var(--tg-text-secondary)' }}>{exchange}:</span>
+                <span style={{ color: 'var(--tg-text-secondary)' }}>{label}:</span>
                 <span
                   className="font-bold tabular-nums ml-auto"
                   style={{
                     color: value > 0 ? 'var(--tg-positive)' : value < 0 ? 'var(--tg-negative)' : 'var(--tg-text-tertiary)',
                   }}
                 >
-                  {value.toFixed(4)}%
+                  {formatPercent(value, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
                 </span>
               </div>
             );
@@ -136,7 +135,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
             <YAxis
               stroke="#9CA3AF"
               tick={{ fontSize: "var(--panel-caption-size)" }}
-              tickFormatter={(value) => `${value.toFixed(2)}%`}
+              tickFormatter={(value) => formatPercent(value)}
               width={50}
             />
             <Tooltip content={<CustomTooltip />} />
@@ -144,9 +143,9 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
             {allExchanges.map((exchange) => (
               <Line
                 key={exchange}
-                type="monotone"
+                type="stepAfter"
                 dataKey={exchange}
-                stroke={EXCHANGE_COLORS[exchange as ExchangeType]}
+                stroke={getHistorySeriesPresentation(exchange, direction).color}
                 strokeWidth={2.5}
                 dot={false}
                 activeDot={{ r: 7, strokeWidth: 2 }}

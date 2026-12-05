@@ -3,8 +3,8 @@ import type { ExchangeType } from "../../types";
 export const EXCHANGES: ExchangeType[] = ["Binance", "Bybit", "OKX"];
 
 export const EXCHANGE_COLORS: Record<ExchangeType, string> = {
-  Binance: "#f0760b",
-  Bybit: "#ffcc00",
+  Binance: "#F1C40F",
+  Bybit: "#E67E22",
   OKX: "#FFFFFF",
 };
 
@@ -14,12 +14,9 @@ export type ExchangeTone = {
 };
 
 export function getExchangeTone(exchange: string): ExchangeTone {
-  if (exchange === "Binance") {
-    return { backgroundColor: "rgba(241, 196, 15, 0.15)", color: "#F1C40F" };
-  }
-
-  if (exchange === "Bybit") {
-    return { backgroundColor: "rgba(230, 126, 34, 0.15)", color: "#E67E22" };
+  if (Object.hasOwn(EXCHANGE_COLORS, exchange)) {
+    const color = EXCHANGE_COLORS[exchange as ExchangeType];
+    return { backgroundColor: `color-mix(in srgb, ${color} 15%, transparent)`, color };
   }
 
   return {

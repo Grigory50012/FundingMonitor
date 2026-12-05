@@ -105,6 +105,7 @@ export function DashboardPage() {
                 <HistoryPanel
                   data={chartHistory}
                   selectedExchanges={mainFilters.exchanges}
+                  direction={mainFilters.direction ?? null}
                   timeRange={timeRange}
                 />
               )}
@@ -114,7 +115,7 @@ export function DashboardPage() {
         </div>
         </Panel>
 
-        <Panel className="mt-3 p-6 flex flex-col h-[650px]">
+        <Panel className="relative mt-3 p-6 flex flex-col h-[650px]">
           <div className="mb-3 flex gap-2" role="tablist" aria-label="Вид арбитража">
             {(["funding", "futures"] as const).map(value => (
               <button key={value} type="button" role="tab" id={"tab-" + value} aria-controls="arbitrage-results" aria-selected={mode === value}

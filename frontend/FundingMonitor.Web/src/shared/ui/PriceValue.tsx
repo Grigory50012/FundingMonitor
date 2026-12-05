@@ -1,3 +1,4 @@
+import { DECIMAL_SEPARATOR, NUMBER_LOCALE } from "../lib/format";
 import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatAssetPrice, toFullPrice } from "../lib/priceFormat";
@@ -60,7 +61,7 @@ export function PriceValue({ value, format, showPlus = false, className }: Price
           }
         }}
       >
-        {formatAssetPrice(value, format, undefined, showPlus)}
+        {formatAssetPrice(value, format, NUMBER_LOCALE, showPlus)}
       </button>
       <span className="sr-only" role="status">{message}</span>
       {tooltip && createPortal(
@@ -70,7 +71,7 @@ export function PriceValue({ value, format, showPlus = false, className }: Price
           className="pointer-events-none fixed z-[1000] w-max max-w-[min(280px,calc(100vw-16px))] rounded border border-[var(--tg-border)] bg-[var(--tg-bg-secondary)] px-2 py-1 text-xs text-[var(--tg-text)] shadow-lg [overflow-wrap:anywhere]"
           style={{ left: tooltip.left, top: tooltip.top, transform: tooltip.below ? undefined : "translateY(-100%)" }}
         >
-          {fullValue}
+          {fullValue.replace(".", DECIMAL_SEPARATOR)}
           {message ? <span className="block">{message}</span> : null}
         </span>,
         document.body,
