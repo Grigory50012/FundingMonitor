@@ -10,14 +10,16 @@ import type { FundingArbitrageDto } from "../../types";
 import {
   calcFundingRate,
   calcFundingSpread,
-  getProfitability,
 } from "./arbitrageTableModel";
 
+export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
+
 interface ArbitrageTableProps {
-  data: FundingArbitrageDto[];
+  data: ArbitrageRow[];
+  futures?: boolean;
   filtersKey?: string;
   isLoading?: boolean;
-  onArbitrageClick?: (symbol: string, exchanges: string[]) => void;
+  onArbitrageClick?: (row: ArbitrageRow) => void;
 }
 
 type SortColumn =
@@ -34,28 +36,21 @@ interface SortConfig {
 
 interface SymbolGroup {
   symbol: string;
-  best: FundingArbitrageDto;
-  others: FundingArbitrageDto[];
+  best: ArbitrageRow;
+  others: ArbitrageRow[];
 }
 
 const renderRow = (
-  item: FundingArbitrageDto,
+  item: ArbitrageRow,
   key: string,
   showSymbol: boolean,
   priceFormat: PriceFormat,
-  onArbitrageClick?: (symbol: string, exchanges: string[]) => void,
+  onArbitrageClick?: (row: ArbitrageRow) => void,
 ): React.ReactNode => {
   const isLongA = item.longExchange === item.exchangeA;
   const hasDirection = item.longExchange != null;
-  const fundingRateA = calcFundingRate(item.fundingRateA);
-  const fundingRateB = calcFundingRate(item.fundingRateB);
 
-  const handleClick = () => {
-    if (onArbitrageClick) {
-      const symbol = item.symbol.replace("-USDT", "");
-      onArbitrageClick(symbol, [item.exchangeA, item.exchangeB]);
-    }
-  };
+  const handleClick = () => onArbitrageClick?.(item);
 
   const symbolCell = showSymbol ? (
     <td
@@ -150,7 +145,8 @@ const renderRow = (
         >
           <PriceSpread item={item} format={priceFormat} />
         </td>
-        {/* Funding Rate A */}
+        {"fundingRateA" in item && <>
+{/* Funding Rate A */}
         <td
           className="px-4 py-2 text-center border-l"
           style={{ borderColor: "var(--tg-border)" }}
@@ -159,14 +155,14 @@ const renderRow = (
             className="panel-value"
             style={{
               color:
-                fundingRateA > 0
+                calcFundingRate(item.fundingRateA) > 0
                   ? "var(--tg-positive)"
-                  : fundingRateA < 0
+                  : calcFundingRate(item.fundingRateA) < 0
                     ? "var(--tg-negative)"
                     : "var(--tg-text-tertiary)",
             }}
           >
-            {fundingRateA.toLocaleString(undefined, {
+            {calcFundingRate(item.fundingRateA).toLocaleString(undefined, {
               minimumFractionDigits: 0,
               maximumFractionDigits: 4,
             })}
@@ -176,6 +172,7 @@ const renderRow = (
             {formatInterval(item.fundingIntervalHoursA, item.paymentsA)}
           </p>
         </td>
+            <td className="px-4 py-2 text-center border-l">{new Date(item.nextFundingTimeA).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td>
         {/* Спред фандинга — на две строки */}
         <td
           className="px-4 py-3 text-center border-l align-middle"
@@ -184,12 +181,13 @@ const renderRow = (
         >
           {formatFundingSpread(item)}
         </td>
+          </>}
         <td
           className="px-4 py-3 text-center panel-value border-l align-middle"
           rowSpan={2}
           style={{ borderColor: "var(--tg-border)" }}
         >
-          {formatApr(item.aprSpread)}
+          {<AprValue row={item} />}
         </td>
       </tr>
       <tr
@@ -253,7 +251,8 @@ const renderRow = (
             format={priceFormat}
           />
         </td>
-        {/* Funding Rate B */}
+        {"fundingRateA" in item && <>
+{/* Funding Rate B */}
         <td
           className="px-4 py-2 text-center border-l"
           style={{ borderColor: "var(--tg-border)" }}
@@ -262,14 +261,14 @@ const renderRow = (
             className="panel-value"
             style={{
               color:
-                fundingRateB > 0
+                calcFundingRate(item.fundingRateB) > 0
                   ? "var(--tg-positive)"
-                  : fundingRateB < 0
+                  : calcFundingRate(item.fundingRateB) < 0
                     ? "var(--tg-negative)"
                     : "var(--tg-text-tertiary)",
             }}
           >
-            {fundingRateB.toLocaleString(undefined, {
+            {calcFundingRate(item.fundingRateB).toLocaleString(undefined, {
               minimumFractionDigits: 0,
               maximumFractionDigits: 4,
             })}
@@ -279,6 +278,8 @@ const renderRow = (
             {formatInterval(item.fundingIntervalHoursB, item.paymentsB)}
           </p>
         </td>
+            <td className="px-4 py-2 text-center border-l">{new Date(item.nextFundingTimeB).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td>
+          </>}
       </tr>
     </React.Fragment>
   );
@@ -300,8 +301,14 @@ function formatFundingSpread(item: FundingArbitrageDto) {
   return `${calcFundingSpread(item).toLocaleString(undefined, { maximumFractionDigits: 4 })}%`;
 }
 
-function formatApr(apr: number | null) {
-  return apr === null ? "—" : `${apr.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+function AprValue({ row }: { row: ArbitrageRow }) {
+  const apr = row.aprSpread;
+  const text = apr === null ? "—" : `${apr.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+  if ("fundingRateA" in row) return text;
+
+  const color = apr === null || apr === 0 ? "var(--tg-text-tertiary)"
+    : apr > 0 ? "var(--tg-positive)" : "var(--tg-negative)";
+  return <span style={{ color }}>{text}</span>;
 }
 
 function QuotePrice({ bid, ask, isShort, format }: { bid: number; ask: number; isShort: boolean; format: PriceFormat }) {
@@ -312,7 +319,7 @@ function QuotePrice({ bid, ask, isShort, format }: { bid: number; ask: number; i
   );
 }
 
-function PriceSpread({ item, format }: { item: FundingArbitrageDto; format: PriceFormat }) {
+function PriceSpread({ item, format }: { item: ArbitrageRow; format: PriceFormat }) {
   const percent = item.priceSpreadPercent;
   const amount = item.priceSpread;
   const sign = percent > 0 ? "+" : percent < 0 ? "-" : "";
@@ -334,6 +341,7 @@ function PriceSpread({ item, format }: { item: FundingArbitrageDto; format: Pric
 
 export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   data,
+  futures = false,
   filtersKey = "",
   isLoading = false,
   onArbitrageClick,
@@ -344,8 +352,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   )), [data]);
 
   const [sortConfig, setSortConfig] = useLocalStorage<SortConfig>(
-    STORAGE_KEYS.arbitrageSort,
-    { column: "aprSpread", direction: "desc" },
+    futures ? "arbitrage.futures.tableSort" : STORAGE_KEYS.arbitrageSort,
+    { column: futures ? "priceSpreadPercent" : "aprSpread", direction: "desc" },
     (value) => {
       if (!value || typeof value !== "object") return false;
       const sort = value as SortConfig;
@@ -356,9 +364,9 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(
     new Set(),
   );
-  const [page, setPage] = useLocalStorage(STORAGE_KEYS.arbitragePage, 1,
+  const [page, setPage] = useLocalStorage(futures ? "arbitrage.futures.page" : STORAGE_KEYS.arbitragePage, 1,
     (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0);
-  const [pageSize, setPageSize] = useLocalStorage(STORAGE_KEYS.arbitragePageSize, 25,
+  const [pageSize, setPageSize] = useLocalStorage(futures ? "arbitrage.futures.pageSize" : STORAGE_KEYS.arbitragePageSize, 25,
     (value) => typeof value === "number" && [25, 50, 100].includes(value));
   const [previousFiltersKey, setPreviousFiltersKey] = useState(filtersKey);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -384,7 +392,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     });
   }, []);
 
-  const compareRows = useCallback((a: FundingArbitrageDto, b: FundingArbitrageDto) => {
+  const compareRows = useCallback((a: ArbitrageRow, b: ArbitrageRow) => {
     if (!sortConfig.direction) return 0;
 
     const { column, direction } = sortConfig;
@@ -394,11 +402,11 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     let valueB: number | null;
 
     if (column === "fundingRateSpread") {
-      valueA = calcFundingSpread(a);
-      valueB = calcFundingSpread(b);
+      valueA = "fundingRateSpread" in a ? calcFundingSpread(a) : null;
+      valueB = "fundingRateSpread" in b ? calcFundingSpread(b) : null;
     } else if (column === "aprSpread") {
-      valueA = getProfitability(a);
-      valueB = getProfitability(b);
+      valueA = a.aprSpread;
+      valueB = b.aprSpread;
     } else if (column === "priceSpreadPercent") {
       valueA = a.priceSpreadPercent;
       valueB = b.priceSpreadPercent;
@@ -413,7 +421,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
 
   // Лучший APR определяет основную пару независимо от сортировки таблицы.
   const groupedData = useMemo(() => {
-    const groups = new Map<string, FundingArbitrageDto[]>();
+    const groups = new Map<string, ArbitrageRow[]>();
     for (const item of data) {
       const existing = groups.get(item.symbol);
       if (existing) existing.push(item);
@@ -422,8 +430,9 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
 
     const result: SymbolGroup[] = [];
     for (const [symbol, items] of groups) {
+      const metric = futures ? "priceSpreadPercent" : "aprSpread";
       const best = items.reduce((current, item) =>
-        (item.aprSpread ?? -Infinity) > (current.aprSpread ?? -Infinity) ? item : current,
+        (item[metric] ?? -Infinity) > (current[metric] ?? -Infinity) ? item : current,
       );
       result.push({
         symbol,
@@ -432,7 +441,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
       });
     }
     return result.sort((a, b) => compareRows(a.best, b.best));
-  }, [data, compareRows]);
+  }, [data, compareRows, futures]);
 
   const pagination = paginateGroups(groupedData, page, pageSize);
   if (previousFiltersKey !== filtersKey) {
@@ -523,16 +532,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   return (
     <div className="h-full flex flex-col">
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable]">
-        <table className="w-full table-fixed panel-text border-separate border-spacing-0 min-w-[1000px] [&_tbody_td]:border-b [&_tbody_td]:border-[var(--tg-border)] [&_td]:break-words">
-          <colgroup>
-            <col className="w-[12%]" />
-            <col className="w-[18%]" />
-            <col className="w-[13%]" />
-            <col className="w-[14%]" />
-            <col className="w-[18%]" />
-            <col className="w-[14%]" />
-            <col className="w-[11%]" />
-          </colgroup>
+        <table className={`w-full table-fixed panel-text border-separate border-spacing-0 ${futures ? "[&_td]:px-1 [&_th]:px-1 [&_td_div]:flex-wrap [&_th_div]:flex-wrap [&_th_button]:flex-wrap" : "min-w-[1000px]"} [&_tbody_td]:border-b [&_tbody_td]:border-[var(--tg-border)] [&_td]:break-words`}>
+          <colgroup>{(futures ? [16, 29, 21, 21, 13] : [12, 17, 12, 13, 14, 11, 12, 9]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
           <thead style={{ backgroundColor: "var(--tg-bg-secondary)" }}>
             <tr>
               <th
@@ -587,6 +588,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   <SortIcon column="priceSpreadPercent" />
                 </div>
               </th>
+              {!futures && <>
               <th
                 className="px-4 py-3 text-center font-medium border-b sticky top-0 z-20"
                 style={{
@@ -598,6 +600,18 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                 }}
               >
                 Ставка финансирования
+              </th>
+              <th
+                className="px-4 py-3 text-center font-medium border-b sticky top-0 z-20"
+                style={{
+                  position: "sticky",
+                  top: 0,
+                  backgroundColor: "var(--tg-bg-secondary)",
+                  color: "var(--tg-text-secondary)",
+                  borderColor: "var(--tg-border)",
+                }}
+              >
+                Время выплат
               </th>
               <th
                 className="px-4 py-3 text-center font-medium border-b cursor-pointer transition-colors sticky top-0 z-20"
@@ -615,6 +629,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   <SortIcon column="fundingRateSpread" />
                 </div>
               </th>
+              </>}
               <th
                 scope="col"
                 aria-sort={sortConfig.column === "aprSpread"
@@ -632,7 +647,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   className="mx-auto flex items-center gap-2"
                   onClick={() => handleSort("aprSpread")}
                 >
-                  APR
+                  {futures ? "APR фандинга" : "APR"}
                   <SortIcon column="aprSpread" />
                 </button>
               </th>
@@ -647,15 +662,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   <React.Fragment>
                     <tr
                       className="border-t transition-colors cursor-pointer"
-                      onClick={() => {
-                        if (onArbitrageClick) {
-                          const symbol = group.best.symbol.replace("-USDT", "");
-                          onArbitrageClick(symbol, [
-                            group.best.exchangeA,
-                            group.best.exchangeB,
-                          ]);
-                        }
-                      }}
+                      onClick={() => onArbitrageClick?.(group.best)}
                       style={{ borderColor: "var(--tg-border)" }}
                     >
                       {/* Пара + кнопка разворота */}
@@ -783,7 +790,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                       >
                         <PriceSpread item={group.best} format={priceFormats.get(group.symbol)!} />
                       </td>
-                      {/* Funding Rate A */}
+                      {"fundingRateA" in group.best && <>
+{/* Funding Rate A */}
                       <td
                         className="px-4 py-2 text-center border-l"
                         style={{ borderColor: "var(--tg-border)" }}
@@ -814,6 +822,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                           {formatInterval(group.best.fundingIntervalHoursA, group.best.paymentsA)}
                         </p>
                       </td>
+            <td className="px-4 py-2 text-center border-l">{new Date(group.best.nextFundingTimeA).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td>
                       {/* Спред фандинга */}
                       <td
                         className="px-4 py-3 text-center border-l align-middle"
@@ -822,25 +831,18 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                       >
                         {formatFundingSpread(group.best)}
                       </td>
+          </>}
                       <td
                         className="px-4 py-3 text-center panel-value border-l align-middle"
                         rowSpan={2}
                         style={{ borderColor: "var(--tg-border)" }}
                       >
-                        {formatApr(group.best.aprSpread)}
+                        {<AprValue row={group.best} />}
                       </td>
                     </tr>
                     <tr
                       className="border-t transition-colors cursor-pointer"
-                      onClick={() => {
-                        if (onArbitrageClick) {
-                          const symbol = group.best.symbol.replace("-USDT", "");
-                          onArbitrageClick(symbol, [
-                            group.best.exchangeA,
-                            group.best.exchangeB,
-                          ]);
-                        }
-                      }}
+                      onClick={() => onArbitrageClick?.(group.best)}
                       style={{ borderColor: "var(--tg-border)" }}
                     >
                       {/* Биржа B */}
@@ -903,7 +905,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                           format={priceFormats.get(group.symbol)!}
                         />
                       </td>
-                      {/* Funding Rate B */}
+                      {"fundingRateA" in group.best && <>
+{/* Funding Rate B */}
                       <td
                         className="px-4 py-2 text-center border-l"
                         style={{ borderColor: "var(--tg-border)" }}
@@ -934,6 +937,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                           {formatInterval(group.best.fundingIntervalHoursB, group.best.paymentsB)}
                         </p>
                       </td>
+            <td className="px-4 py-2 text-center border-l">{new Date(group.best.nextFundingTimeB).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td>
+          </>}
                     </tr>
                   </React.Fragment>
 

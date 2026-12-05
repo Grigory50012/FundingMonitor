@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/api/v1/Arbitrage": {
+    "/api/v1/Arbitrage/funding": {
         parameters: {
             query?: never;
             header?: never;
@@ -33,6 +33,46 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["FundingArbitrageDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Arbitrage/futures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    symbol?: string;
+                    exchanges?: string;
+                    minPriceSpreadPercent?: number;
+                    maxAdverseAprPercent?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FuturesArbitrageDto"][];
                     };
                 };
             };
@@ -307,6 +347,10 @@ export interface components {
             longExchange: null | string;
             exchangeAUrl: string;
             exchangeBUrl: string;
+            /** Format: date-time */
+            nextFundingTimeA: string;
+            /** Format: date-time */
+            nextFundingTimeB: string;
         };
         FundingRateDto: {
             exchange: string;
@@ -322,6 +366,29 @@ export interface components {
             /** Format: date-time */
             nextFundingTime: null | string;
             exchangeUrl: string;
+        };
+        FuturesArbitrageDto: {
+            symbol: string;
+            exchangeA: string;
+            exchangeB: string;
+            /** Format: double */
+            bidPriceA: number;
+            /** Format: double */
+            askPriceA: number;
+            /** Format: double */
+            bidPriceB: number;
+            /** Format: double */
+            askPriceB: number;
+            /** Format: double */
+            priceSpread: number;
+            /** Format: double */
+            priceSpreadPercent: number;
+            /** Format: double */
+            aprSpread: null | number;
+            shortExchange: string;
+            longExchange: string;
+            exchangeAUrl: string;
+            exchangeBUrl: string;
         };
         HistoricalFundingRateDto: {
             exchange: string;

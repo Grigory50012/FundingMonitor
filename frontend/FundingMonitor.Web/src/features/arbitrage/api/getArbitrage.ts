@@ -31,7 +31,7 @@ export async function getArbitrage(
 
   const query = queryParams.toString();
   const response = await apiClient.get<FundingArbitrageDto[]>(
-    query ? `/Arbitrage?${query}` : "/Arbitrage",
+    query ? `/Arbitrage/funding?${query}` : "/Arbitrage/funding",
     { signal },
   );
   return Array.isArray(response.data) ? response.data : [];

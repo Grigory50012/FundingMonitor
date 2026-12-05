@@ -1,0 +1,45 @@
+import { PercentFilter, ArbitrageActions } from "./ArbitrageControls";
+import { ArbitrageTable, type ArbitrageRow } from "./ArbitrageTable";
+import { useQuery } from "@tanstack/react-query";
+import { CompactFilter } from "../filters/CompactFilter";
+import { apiClient } from "../../shared/api/client";
+import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
+import { parsePercent } from "../../widgets/dashboard/useDashboardData";
+import type { ExchangeType } from "../../types";
+import type { components } from "../../types/generated/api";
+
+type Row = components["schemas"]["FuturesArbitrageDto"];
+const defaults = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "" };
+const fields = [["minPriceSpreadPercent", "Мин. спред цены, %"], ["maxAdverseAprPercent", "Макс. расход по APR, %"]] as const;
+interface Props {
+  availableSymbols: string[];
+  autoRefresh: boolean;
+  setAutoRefresh: (value: boolean) => void;
+  onSelect: (row: ArbitrageRow) => void;
+}
+
+export function FuturesPanel({ availableSymbols, autoRefresh, setAutoRefresh, onSelect }: Props) {
+  const [filters, setFilters] = useLocalStorage("arbitrage.futures.filters", defaults);
+  const update = setFilters;
+  const valid = fields.every(([key]) => !filters[key].trim() || parsePercent(filters[key]) !== undefined);
+  const params = {
+    symbol: filters.symbol || undefined, exchanges: filters.exchanges.join(",") || undefined,
+    minPriceSpreadPercent: parsePercent(filters.minPriceSpreadPercent),
+    maxAdverseAprPercent: parsePercent(filters.maxAdverseAprPercent),
+  };
+  const query = useQuery({ queryKey: ["arbitrage", "futures", params], enabled: valid,
+    queryFn: async ({ signal }) => (await apiClient.get<Row[]>("/Arbitrage/futures", { params, signal })).data,
+    refetchInterval: autoRefresh ? 5000 : false, refetchOnWindowFocus: false });
+  return <>
+    <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
+      <CompactFilter selectedSymbol={filters.symbol} onSymbolChange={symbol => update({ ...filters, symbol })}
+        selectedExchanges={filters.exchanges} onExchangesChange={exchanges => update({ ...filters, exchanges })} availableSymbols={availableSymbols}/>
+      {fields.map(([key, label]) => <PercentFilter key={key} field={key} label={label} placeholder={label} value={filters[key]}
+        onChange={value => update({ ...filters, [key]: value })} />)}
+      <ArbitrageActions autoRefresh={autoRefresh} setAutoRefresh={setAutoRefresh} onReset={() => update(defaults)} />
+    </div>
+    {!valid ? <p>Введите число от 0</p> : query.isError ? <p role="alert">Не удалось загрузить арбитраж фьючерсов</p>
+      : <div className="flex-1 min-h-0"><ArbitrageTable futures data={query.data ?? []} filtersKey={JSON.stringify(params)} isLoading={query.isPending}
+          onArbitrageClick={onSelect} /></div>}
+  </>;
+}

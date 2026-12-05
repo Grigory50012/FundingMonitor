@@ -14,8 +14,8 @@ import type { HistoricalFundingRateDto, ExchangeType } from "../../types";
 import type { TimeRangeType } from "../../types/history";
 import {
   buildHistoryChartData,
-  filterHistoryByExchange,
-  filterHistoryByTimeRange,
+
+
 } from "./historyChartModel";
 
 interface HistoryPanelProps {
@@ -29,27 +29,12 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   selectedExchanges,
   timeRange = "1m",
 }) => {
-  const filteredData = React.useMemo(
-    () => filterHistoryByExchange(data, selectedExchanges),
-    [data, selectedExchanges],
-  );
-
-  const timeFilteredData = React.useMemo(
-    () => filterHistoryByTimeRange(filteredData, timeRange),
-    [filteredData, timeRange],
-  );
-
   const chartData = React.useMemo(
-    () => buildHistoryChartData(timeFilteredData),
-    [timeFilteredData],
+    () => buildHistoryChartData(data),
+    [data],
   );
 
-  // Получаем уникальные биржи из всех данных (чтобы линии не пропадали при фильтрации)
-  const allExchanges = React.useMemo(
-    () => Array.from(new Set(filteredData.map((item) => item.exchange))),
-    [filteredData],
-  );
-
+  const allExchanges = selectedExchanges;
   type TooltipDatum = {
     time?: string;
     xAxisLabel?: string;
@@ -111,7 +96,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
     return null;
   };
 
-  if (timeFilteredData.length === 0) {
+  if (data.length === 0) {
     return (
       <div className="flex items-center justify-center h-full" style={{ color: 'var(--tg-text-tertiary)' }}>
         <p className="panel-text">Нет исторических данных для отображения</p>
@@ -121,18 +106,6 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
 
   return (
     <div className="h-full flex flex-col">
-      <ul aria-label="Биржи на графике" className="mb-1 flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 pr-5 panel-caption">
-        {allExchanges.map((exchange) => (
-          <li key={exchange} className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="h-0.5 w-4 shrink-0 rounded-full"
-              style={{ backgroundColor: EXCHANGE_COLORS[exchange as ExchangeType] }}
-            />
-            <span style={{ color: 'var(--tg-text-secondary)' }}>{exchange}</span>
-          </li>
-        ))}
-      </ul>
       <div className="flex-1 min-h-0">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
@@ -185,44 +158,6 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
         </ResponsiveContainer>
       </div>
 
-      {/* Таблица с последними значениями */}
-      <div className="mt-2 pt-2 border-t" style={{ borderColor: 'var(--tg-border)' }}>
-        <h3 className="panel-text font-medium mb-1.5" style={{ color: 'var(--tg-text-secondary)' }}>
-          Последние значения
-        </h3>
-        <div className="grid grid-cols-3 gap-1.5">
-          {allExchanges.map((exchange) => {
-            const lastValue = timeFilteredData
-              .filter((item) => item.exchange === exchange)
-              .sort(
-                (a, b) =>
-                  new Date(b.fundingTime).getTime() -
-                  new Date(a.fundingTime).getTime(),
-              )[0];
-
-            // Если для этой биржи нет данных в выбранном диапазоне, пропускаем
-            if (!lastValue) return null;
-
-            return (
-              <div
-                key={exchange}
-                className="rounded-md p-1.5 text-center"
-                style={{ backgroundColor: 'var(--tg-bg-tertiary)' }}
-              >
-                <p className="panel-caption leading-none mb-0.5" style={{ color: 'var(--tg-text-tertiary)' }}>{exchange}</p>
-                <p
-                  className="panel-value leading-tight"
-                  style={{
-                    color: lastValue.fundingRate > 0 ? 'var(--tg-positive)' : lastValue.fundingRate < 0 ? 'var(--tg-negative)' : 'var(--tg-text-tertiary)',
-                  }}
-                >
-                  {(lastValue.fundingRate * 100).toFixed(4)}%
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 };
