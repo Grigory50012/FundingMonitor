@@ -68,6 +68,9 @@ function getLeg(row: ArbitrageRow, leg: "A" | "B"): Leg {
 }
 
 const cellBorder = { borderColor: "var(--tg-border)" };
+/** Between the short and long rows of one pair: barely visible, so pairs read as units. */
+const innerBorder = { borderColor: "color-mix(in srgb, var(--tg-border) 35%, transparent)" };
+type CellBorder = typeof cellBorder;
 
 const getExchangeColorClass = (exchange: string): string => {
   return exchange === "Binance"
@@ -100,9 +103,9 @@ function StaleMark({ leg, now }: { leg: Leg; now: number }) {
   );
 }
 
-function ExchangeCell({ leg, now }: { leg: Leg; now: number }) {
+function ExchangeCell({ leg, now, border = cellBorder }: { leg: Leg; now: number; border?: CellBorder }) {
   return (
-    <td className="px-4 py-2 border-l" style={cellBorder}>
+    <td className="px-4 py-2" style={border}>
       <div className="flex items-center gap-2">
         <span
           className="w-8 shrink-0 text-left panel-caption font-semibold"
@@ -131,16 +134,16 @@ function ExchangeCell({ leg, now }: { leg: Leg; now: number }) {
   );
 }
 
-function PriceCell({ leg, format }: { leg: Leg; format: PriceFormat }) {
+function PriceCell({ leg, format, border = cellBorder }: { leg: Leg; format: PriceFormat; border?: CellBorder }) {
   return (
-    <td className="px-4 py-2 text-center border-l" style={cellBorder}>
+    <td className="px-4 py-2 text-center" style={border}>
       <PriceValue value={leg.role === "short" ? leg.bid : leg.ask} format={format} className="panel-value whitespace-nowrap" />
     </td>
   );
 }
 
 /** Rate coloured by its effect on the position: green when the leg receives funding, red when it pays. */
-function FundingCells({ leg, now }: { leg: Leg; now: number }) {
+function FundingCells({ leg, now, border = cellBorder }: { leg: Leg; now: number; border?: CellBorder }) {
   if (!leg.funding) return null;
   const percent = calcFundingRate(leg.funding.rate);
   const effect = fundingEffect(percent, leg.role);
@@ -150,13 +153,13 @@ function FundingCells({ leg, now }: { leg: Leg; now: number }) {
     : `${leg.role === "short" ? "Short" : "Long"} ${effect > 0 ? "получает" : "платит"} ${formatFundingRate(Math.abs(percent))} за выплату`;
   return (
     <>
-      <td className="px-4 py-2 text-center border-l" style={cellBorder} title={title}>
+      <td className="px-4 py-2 text-center" style={border} title={title}>
         <p className="panel-value" style={{ color }}>{formatFundingRate(percent)}</p>
         <p className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
           {formatInterval(leg.funding.intervalHours, leg.funding.payments)}
         </p>
       </td>
-      <td className="px-4 py-2 text-center border-l" style={cellBorder}>
+      <td className="px-4 py-2 text-center" style={border}>
         <p>{new Date(leg.funding.nextFundingTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
         <p className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
           {Number.isFinite(Date.parse(leg.funding.nextFundingTime)) &&
@@ -345,27 +348,27 @@ function PairRows({ row, symbolCell, priceFormat, now, selected, onClick }: {
       aria-selected={selected || undefined}
     >
       <tr className="border-t cursor-pointer" onClick={handleClick} style={cellBorder}>
-        <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2}
+        <td className="px-4 py-3 text-center align-middle" rowSpan={2}
           style={selected ? { ...cellBorder, boxShadow: "inset 3px 0 0 var(--tg-button)" } : cellBorder}>
           {symbolCell}
           <PairSignals row={view} />
         </td>
-        <ExchangeCell leg={first} now={now} />
-        <PriceCell leg={first} format={priceFormat} />
-        <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>
+        <ExchangeCell leg={first} now={now} border={innerBorder} />
+        <PriceCell leg={first} format={priceFormat} border={innerBorder} />
+        <td className="px-4 py-3 text-center align-middle" rowSpan={2} style={cellBorder}>
           <PriceSpread item={view} format={priceFormat} />
         </td>
-        <FundingCells leg={first} now={now} />
+        <FundingCells leg={first} now={now} border={innerBorder} />
         {"fundingRateA" in view && (
-          <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder} title={title}>
+          <td className="px-4 py-3 text-center align-middle" rowSpan={2} style={cellBorder} title={title}>
             <DailyIncome row={view} />
           </td>
         )}
-        <td className="px-4 py-3 text-center panel-value border-l align-middle" rowSpan={2} style={cellBorder} title={title}>
+        <td className="px-4 py-3 text-center panel-value align-middle" rowSpan={2} style={cellBorder} title={title}>
           <AprValue row={view} />
         </td>
         {"fundingRateA" in view && (
-          <td className="px-2 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>
+          <td className="px-2 py-3 text-center align-middle" rowSpan={2} style={cellBorder}>
             <HistoryApr row={view} />
           </td>
         )}
