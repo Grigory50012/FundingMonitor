@@ -11,6 +11,10 @@ internal sealed record CurrentFundingRate
     public required decimal MarkPrice { get; init; }
     public decimal? BidPrice { get; init; }
     public decimal? AskPrice { get; init; }
+    /// <summary>Traded in the last 24 hours, USD.</summary>
+    public decimal? Volume24hUsd { get; init; }
+    /// <summary>Open positions, USD.</summary>
+    public decimal? OpenInterestUsd { get; init; }
     public required decimal IndexPrice { get; init; }
     public required decimal? FundingRate { get; init; }
     public required int? FundingIntervalHours { get; init; }

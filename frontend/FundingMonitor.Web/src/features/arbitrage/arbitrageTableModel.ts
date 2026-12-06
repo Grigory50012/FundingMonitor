@@ -209,3 +209,32 @@ export function pairSignals(row: SignalRow): PairSignal[] {
   return signals.sort((a, b) =>
     SIGNAL_ORDER.indexOf(a.key as (typeof SIGNAL_ORDER)[number]) - SIGNAL_ORDER.indexOf(b.key as (typeof SIGNAL_ORDER)[number]));
 }
+
+/** Below this 24h volume a leg is hard to enter and exit without moving the price. */
+export const LOW_VOLUME_USD = 1_000_000;
+
+/** "$850K", "$12,3M", "$1,2B"; null as "—". */
+export function formatUsdCompact(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const units: [number, string][] = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  for (const [size, suffix] of units) {
+    // 999 999 rounds up to "$1M", not "$1000K".
+    if (value >= size * 0.9995) {
+      const scaled = value / size;
+      const digits = scaled >= 100 ? 0 : 1;
+      return `$${scaled.toFixed(digits).replace(".", ",").replace(/,0$/, "")}${suffix}`;
+    }
+  }
+  return `$${Math.round(value)}`;
+}
+
+/**
+ * Caption under a leg's price: 24h volume and open interest. Low means a volume under
+ * LOW_VOLUME_USD; null when the exchange gave neither.
+ */
+export function liquidityCaption(volume24hUsd: number | null | undefined, openInterestUsd: number | null | undefined) {
+  if (volume24hUsd == null && openInterestUsd == null) return null;
+  const parts = [`об. ${formatUsdCompact(volume24hUsd)}`];
+  if (openInterestUsd != null) parts.push(`OI ${formatUsdCompact(openInterestUsd)}`);
+  return { text: parts.join(" · "), low: volume24hUsd != null && volume24hUsd < LOW_VOLUME_USD };
+}

@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableM
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals, formatUsdCompact, liquidityCaption } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 // 1000XEC from the API: Binance is A (long), Bybit is B (short).
 const row = {
@@ -163,4 +163,16 @@ test("small adverse price spread is not a payback warning; spike needs both rati
   assert.deepEqual(keys({ ...signalRow, priceSpreadPercent: -0.2 }).filter((k) => k.startsWith("◷")), []);
   assert.deepEqual(keys({ ...signalRow, aprSpread: 120, spreadApr3d: 30 }).filter((k) => k.startsWith("ϟ")), []);
   assert.deepEqual(keys({ ...signalRow, aprSpread: 400, spreadApr3d: 100 }).filter((k) => k.startsWith("ϟ")), ["ϟ:bad"]);
+});
+
+test("USD amounts are compact, with a comma", () => {
+  assert.deepEqual([850, 12_300, 999_999, 1_000_000, 12_345_678, 250_000_000, 1_234_000_000, null].map(formatUsdCompact),
+    ["$850", "$12,3K", "$1M", "$1M", "$12,3M", "$250M", "$1,2B", "—"]);
+});
+
+test("liquidity caption: volume and open interest, low below $1M volume", () => {
+  assert.deepEqual(liquidityCaption(12_300_000, 4_500_000), { text: "об. $12,3M · OI $4,5M", low: false });
+  assert.deepEqual(liquidityCaption(400_000, null), { text: "об. $400K", low: true });
+  assert.deepEqual(liquidityCaption(null, 2_000_000), { text: "об. — · OI $2M", low: false });
+  assert.equal(liquidityCaption(null, undefined), null);
 });

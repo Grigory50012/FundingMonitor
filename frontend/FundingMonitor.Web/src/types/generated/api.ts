@@ -302,6 +302,14 @@ export interface components {
             lastSeenOnUtcB?: null | string;
             /** Format: double */
             positiveStreakDays?: null | number;
+            /** Format: double */
+            volume24hUsdA?: null | number;
+            /** Format: double */
+            volume24hUsdB?: null | number;
+            /** Format: double */
+            openInterestUsdA?: null | number;
+            /** Format: double */
+            openInterestUsdB?: null | number;
         };
         FundingRateDto: {
             exchange: string;
@@ -340,6 +348,14 @@ export interface components {
             longExchange: string;
             exchangeAUrl: string;
             exchangeBUrl: string;
+            /** Format: double */
+            volume24hUsdA?: null | number;
+            /** Format: double */
+            volume24hUsdB?: null | number;
+            /** Format: double */
+            openInterestUsdA?: null | number;
+            /** Format: double */
+            openInterestUsdB?: null | number;
         };
         HistoricalFundingRateDto: {
             exchange: string;

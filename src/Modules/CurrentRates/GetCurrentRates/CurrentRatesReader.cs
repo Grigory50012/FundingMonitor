@@ -24,6 +24,8 @@ internal sealed class CurrentRatesReader(
             rate.Apr,
             rate.Deviation,
             rate.BidPrice,
-            rate.AskPrice)).ToArray();
+            rate.AskPrice,
+            rate.Volume24hUsd,
+            rate.OpenInterestUsd)).ToArray();
     }
 }

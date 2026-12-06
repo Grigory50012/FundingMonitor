@@ -39,7 +39,8 @@ public sealed class GetFuturesArbitrageHandler
                 a.BidPrice.Value, a.AskPrice.Value, b.BidPrice.Value, b.AskPrice.Value,
                 spread, spreadPercent, aprSpread, shortRate.Exchange.Value, longRate.Exchange.Value,
                 ExchangeCatalog.GetTradeUrl(a.Exchange, a.Symbol),
-                ExchangeCatalog.GetTradeUrl(b.Exchange, b.Symbol)));
+                ExchangeCatalog.GetTradeUrl(b.Exchange, b.Symbol),
+                a.Volume24hUsd, b.Volume24hUsd, a.OpenInterestUsd, b.OpenInterestUsd));
         }
 
         return opportunities.OrderByDescending(opportunity => opportunity.PriceSpreadPercent).ToList().AsReadOnly();

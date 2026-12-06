@@ -24,6 +24,8 @@ public sealed class CurrentRatesDbContext(
             entity.Property(item => item.QuoteAsset).HasMaxLength(32);
             entity.Property(item => item.BidPrice).HasPrecision(28, 12);
             entity.Property(item => item.AskPrice).HasPrecision(28, 12);
+            entity.Property(item => item.Volume24hUsd).HasPrecision(24, 2);
+            entity.Property(item => item.OpenInterestUsd).HasPrecision(24, 2);
             entity.Property(item => item.MarkPrice).HasPrecision(28, 12);
             entity.Property(item => item.IndexPrice).HasPrecision(28, 12);
             entity.Property(item => item.FundingRate).HasPrecision(20, 12);

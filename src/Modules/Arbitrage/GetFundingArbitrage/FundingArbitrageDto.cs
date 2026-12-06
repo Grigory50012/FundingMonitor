@@ -33,4 +33,8 @@ public sealed record FundingArbitrageDto(
     decimal? HistoryDays = null,
     DateTimeOffset? LastSeenOnUtcA = null,
     DateTimeOffset? LastSeenOnUtcB = null,
-    decimal? PositiveStreakDays = null);
+    decimal? PositiveStreakDays = null,
+    decimal? Volume24hUsdA = null,
+    decimal? Volume24hUsdB = null,
+    decimal? OpenInterestUsdA = null,
+    decimal? OpenInterestUsdB = null);

@@ -1,6 +1,7 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using OKX.Net.Enums;
+using OKX.Net.Objects.Market;
 
 namespace FundingMonitor.ExchangeIntegration.Gateways;
 
@@ -16,8 +17,10 @@ internal sealed partial class OkxExchangeGateway
                 var markPricesTask = GetMarkPricesMapAsync(token);
                 var indexPricesTask = GetIndexPricesMapAsync(token);
                 var fundingRatesTask = _client.UnifiedApi.ExchangeData.GetFundingRatesAsync("ANY", token);
-                var quotesTask = GetBookQuotesAsync(token);
-                await Task.WhenAll(swapSymbolsTask, markPricesTask, indexPricesTask, fundingRatesTask, quotesTask);
+                var tickersTask = GetTickersAsync(token);
+                var openInterestTask = GetOpenInterestAsync(token);
+                await Task.WhenAll(swapSymbolsTask, markPricesTask, indexPricesTask, fundingRatesTask, tickersTask,
+                    openInterestTask);
 
                 var swapSymbols = await swapSymbolsTask;
                 var markPrices = await markPricesTask;
@@ -26,41 +29,54 @@ internal sealed partial class OkxExchangeGateway
                 EnsureSuccess(fundingResult);
                 var fundingRates = fundingResult.Data
                     ?? throw new InvalidOperationException("OKX returned no funding rates.");
-                var quotes = await quotesTask;
+                var tickers = await tickersTask;
+                var openInterest = await openInterestTask;
                 var rates = new List<CurrentRateSnapshot>(swapSymbols.Count);
 
                 foreach (var rate in fundingRates)
                 {
                     if (!swapSymbols.Contains(rate.Symbol))
                         continue;
-                    var quote = quotes.GetValueOrDefault(rate.Symbol);
+                    var ticker = tickers.GetValueOrDefault(rate.Symbol);
+                    var markPrice = markPrices.GetValueOrDefault(rate.Symbol);
                     rates.Add(CreateCurrentRate(
                         rate.Symbol,
-                        markPrices.GetValueOrDefault(rate.Symbol),
+                        markPrice,
                         indexPrices.GetValueOrDefault(rate.Symbol),
                         rate.FundingRate,
                         rate.FundingTime,
                         CalculateFundingIntervalHours(rate.FundingTime, rate.NextFundingTime),
-                        quote.Bid,
-                        quote.Ask));
+                        ticker?.BestBidPrice,
+                        ticker?.BestAskPrice,
+                        // For swaps OKX gives the 24h volume in coins (volCcy24h), which the SDK names QuoteVolume.
+                        ToUsd(ticker?.QuoteVolume, ticker?.LastPrice ?? markPrice),
+                        openInterest.TryGetValue(rate.Symbol, out var usd) ? usd : null));
                 }
 
                 return rates;
             },
             cancellationToken);
 
-    private Task<Dictionary<string, (decimal? Bid, decimal? Ask)>> GetBookQuotesAsync(
-        CancellationToken cancellationToken) =>
-        GetQuotesAsync(async () =>
+    private Task<Dictionary<string, OKXTicker>> GetTickersAsync(CancellationToken cancellationToken) =>
+        GetOptionalAsync("GetTickers", async () =>
         {
             var response = await _client.UnifiedApi.ExchangeData.GetTickersAsync(
                 InstrumentType.Swap, ct: cancellationToken);
             EnsureSuccess(response);
             var tickers = response.Data ?? throw new InvalidOperationException("Exchange returned no quote data.");
-            return tickers.ToDictionary(
-                ticker => ticker.Symbol,
-                ticker => (ticker.BestBidPrice, ticker.BestAskPrice),
-                StringComparer.OrdinalIgnoreCase);
+            return tickers.ToDictionary(ticker => ticker.Symbol, StringComparer.OrdinalIgnoreCase);
+        }, cancellationToken);
+
+    private Task<Dictionary<string, decimal>> GetOpenInterestAsync(CancellationToken cancellationToken) =>
+        GetOptionalAsync("GetOpenInterest", async () =>
+        {
+            var response = await _client.UnifiedApi.ExchangeData.GetOpenInterestsAsync(
+                InstrumentType.Swap, ct: cancellationToken);
+            EnsureSuccess(response);
+            var items = response.Data ?? throw new InvalidOperationException("Exchange returned no open interest.");
+            return items
+                .Where(item => item.OpenInterestUsd is not null)
+                .ToDictionary(item => item.Symbol, item => item.OpenInterestUsd!.Value, StringComparer.OrdinalIgnoreCase);
         }, cancellationToken);
 
     private async Task<HashSet<string>> GetSwapSymbolsAsync(CancellationToken cancellationToken)

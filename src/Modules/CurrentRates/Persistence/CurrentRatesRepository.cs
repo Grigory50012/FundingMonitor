@@ -120,6 +120,8 @@ internal sealed class CurrentRatesRepository(
         IndexPrice = entity.IndexPrice,
         BidPrice = entity.BidPrice,
         AskPrice = entity.AskPrice,
+        Volume24hUsd = entity.Volume24hUsd,
+        OpenInterestUsd = entity.OpenInterestUsd,
         FundingRate = entity.FundingRate,
         FundingIntervalHours = entity.FundingIntervalHours,
         NextFundingTime = entity.NextFundingTime,
@@ -135,6 +137,8 @@ internal sealed class CurrentRatesRepository(
         entity.IndexPrice = rate.IndexPrice;
         entity.BidPrice = rate.BidPrice;
         entity.AskPrice = rate.AskPrice;
+        entity.Volume24hUsd = rate.Volume24hUsd;
+        entity.OpenInterestUsd = rate.OpenInterestUsd;
         entity.FundingRate = rate.FundingRate;
         entity.FundingIntervalHours = rate.FundingIntervalHours;
         entity.NextFundingTime = rate.NextFundingTime;

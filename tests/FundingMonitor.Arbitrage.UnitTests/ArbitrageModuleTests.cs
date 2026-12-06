@@ -140,6 +140,26 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
+    public async Task HandleAsync_ReturnsVolumeAndOpenInterestOfEachLeg()
+    {
+        var current = new StubCurrentRatesModule(
+        [
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true) with
+                { Volume24hUsd = 5_000_000m, OpenInterestUsd = 2_000_000m },
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true) with { Volume24hUsd = 300_000m }
+        ]);
+        var handler = CreateHandler(current, new FundingArbitrageOptions());
+
+        var opportunity = Assert.Single(await handler.HandleAsync(
+            new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken));
+
+        Assert.Equal(5_000_000m, opportunity.Volume24hUsdA);
+        Assert.Equal(300_000m, opportunity.Volume24hUsdB);
+        Assert.Equal(2_000_000m, opportunity.OpenInterestUsdA);
+        Assert.Null(opportunity.OpenInterestUsdB);
+    }
+
+    [Fact]
     public async Task HandleAsync_InactiveRate_ReturnsEmpty()
     {
         var current = new StubCurrentRatesModule(

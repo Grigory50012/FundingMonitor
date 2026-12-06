@@ -9,7 +9,7 @@ import { buildPriceFormats } from "../../shared/lib/priceFormat";
 import type { PriceFormat } from "../../shared/lib/priceFormat";
 import type { FundingArbitrageDto } from "../../types";
 import { ExchangeLink } from "../../entities/exchange/ExchangeLink";
-import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, isSelectedPair, morePairsLabel, orientShortFirst, pairSignals, PRIMARY_SIGNALS, staleAge, zoneLabel, type PairSignal, type SignalTone } from "./arbitrageTableModel";
+import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, isSelectedPair, liquidityCaption, morePairsLabel, orientShortFirst, pairSignals, PRIMARY_SIGNALS, staleAge, zoneLabel, type PairSignal, type SignalTone } from "./arbitrageTableModel";
 
 export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
 
@@ -46,6 +46,8 @@ type Leg = {
   ask: number;
   role: Role;
   lastSeenOnUtc?: string | null;
+  volume24hUsd?: number | null;
+  openInterestUsd?: number | null;
   funding: { rate: number; intervalHours: number | null; payments: number; nextFundingTime: string } | null;
 };
 
@@ -59,6 +61,8 @@ function getLeg(row: ArbitrageRow, leg: "A" | "B"): Leg {
     ask: leg === "A" ? row.askPriceA : row.askPriceB,
     role,
     lastSeenOnUtc: "lastSeenOnUtcA" in row ? (leg === "A" ? row.lastSeenOnUtcA : row.lastSeenOnUtcB) : null,
+    volume24hUsd: leg === "A" ? row.volume24hUsdA : row.volume24hUsdB,
+    openInterestUsd: leg === "A" ? row.openInterestUsdA : row.openInterestUsdB,
     funding: "fundingRateA" in row ? {
       rate: leg === "A" ? row.fundingRateA : row.fundingRateB,
       intervalHours: leg === "A" ? row.fundingIntervalHoursA : row.fundingIntervalHoursB,
@@ -115,10 +119,22 @@ function ExchangeCell({ leg, now, border = cellBorder }: { leg: Leg; now: number
   );
 }
 
+/** Entry price, with the leg's 24h volume and open interest under it (orange when the volume is low). */
 function PriceCell({ leg, format, border = cellBorder }: { leg: Leg; format: PriceFormat; border?: CellBorder }) {
+  const liquidity = liquidityCaption(leg.volume24hUsd, leg.openInterestUsd);
   return (
     <td className="px-4 py-2 text-center" style={border}>
       <PriceValue value={leg.role === "short" ? leg.bid : leg.ask} format={format} className="panel-value whitespace-nowrap" />
+      {liquidity && (
+        <p
+          className="panel-caption whitespace-nowrap"
+          style={{ color: liquidity.low ? "var(--tg-warning)" : "var(--tg-text-tertiary)" }}
+          title={`${leg.exchange}: объём торгов за 24 ч и открытый интерес (сумма открытых позиций)${liquidity.low
+            ? ". Объём меньше $1M: крупную позицию сложно открыть и закрыть без сдвига цены" : ""}`}
+        >
+          {liquidity.text}
+        </p>
+      )}
     </td>
   );
 }

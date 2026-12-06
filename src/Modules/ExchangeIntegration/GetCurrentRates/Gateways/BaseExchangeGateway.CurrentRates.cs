@@ -13,7 +13,9 @@ internal abstract partial class BaseExchangeGateway
         DateTime? nextFundingTime,
         int? fundingIntervalHours,
         decimal? bidPrice,
-        decimal? askPrice)
+        decimal? askPrice,
+        decimal? volume24hUsd = null,
+        decimal? openInterestUsd = null)
     {
         var validQuote = bidPrice is > 0m && askPrice is > 0m && bidPrice <= askPrice;
         return new(
@@ -26,14 +28,25 @@ internal abstract partial class BaseExchangeGateway
             nextFundingTime is null ? null : AsUtc(nextFundingTime.Value),
             TimeProvider.GetUtcNow(),
             validQuote ? bidPrice : null,
-            validQuote ? askPrice : null);
+            validQuote ? askPrice : null,
+            volume24hUsd is >= 0m ? volume24hUsd : null,
+            openInterestUsd is >= 0m ? openInterestUsd : null);
     }
 
-    protected async Task<Dictionary<string, (decimal? Bid, decimal? Ask)>> GetQuotesAsync(
-        Func<Task<Dictionary<string, (decimal? Bid, decimal? Ask)>>> collect,
+    /// <summary>Converts an amount in coins to USD at the given price; null when either is unknown.</summary>
+    protected static decimal? ToUsd(decimal? coins, decimal? price) =>
+        coins is { } amount && price is > 0m ? amount * price.Value : null;
+
+    /// <summary>
+    /// Data that only enriches the rates (quotes, volume, open interest): a failure is logged
+    /// and gives an empty map, so the rates are still collected.
+    /// </summary>
+    protected async Task<Dictionary<string, T>> GetOptionalAsync<T>(
+        string operation,
+        Func<Task<Dictionary<string, T>>> collect,
         CancellationToken token)
     {
-        var result = await ExecuteAsync("GetQuotes", _ => collect(), token);
+        var result = await ExecuteAsync(operation, _ => collect(), token);
         return result.Value ?? new(StringComparer.OrdinalIgnoreCase);
     }
 }

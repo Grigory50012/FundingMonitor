@@ -29,7 +29,9 @@ internal sealed partial class BybitExchangeGateway
                         item.NextFundingTime,
                         item.FundingInterval,
                         item.BestBidPrice,
-                        item.BestAskPrice))
+                        item.BestAskPrice,
+                        item.Turnover24h,
+                        item.OpenInterestValue))
                     .ToArray();
             },
             cancellationToken);

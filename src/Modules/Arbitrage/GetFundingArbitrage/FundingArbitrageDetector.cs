@@ -36,7 +36,11 @@ internal sealed class FundingArbitrageDetector(ArbitrageQuotes quotes)
                 NextFundingTimeA = rateA.NextFundingTime!.Value,
                 NextFundingTimeB = rateB.NextFundingTime!.Value,
                 LastSeenOnUtcA = rateA.LastSeenOnUtc,
-                LastSeenOnUtcB = rateB.LastSeenOnUtc
+                LastSeenOnUtcB = rateB.LastSeenOnUtc,
+                Volume24hUsdA = rateA.Volume24hUsd,
+                Volume24hUsdB = rateB.Volume24hUsd,
+                OpenInterestUsdA = rateA.OpenInterestUsd,
+                OpenInterestUsdB = rateB.OpenInterestUsd
             });
         }
 

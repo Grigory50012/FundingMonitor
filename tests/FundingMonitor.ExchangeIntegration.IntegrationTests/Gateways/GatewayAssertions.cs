@@ -16,7 +16,7 @@ internal static class GatewayAssertions
     internal static readonly DateTimeOffset NextFundingTime =
         new(2026, 9, 7, 16, 0, 0, TimeSpan.Zero);
 
-    internal static async Task CurrentMapsAsync(
+    internal static async Task<CurrentRateSnapshot> CurrentMapsAsync(
         IExchangeGateway gateway,
         StubHttpServer server,
         string expectedPath)
@@ -36,6 +36,7 @@ internal static class GatewayAssertions
         Assert.Equal(NextFundingTime, rate.NextFundingTime);
         Assert.Equal(ObservedOnUtc, rate.ObservedOnUtc);
         Assert.True(server.ReceivedPath(expectedPath));
+        return rate;
     }
 
     internal static async Task HistoryMapsAsync(

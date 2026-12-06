@@ -20,9 +20,44 @@ public sealed class BinanceExchangeGatewayTests
         await using var server = CreateServer();
         ConfigureCurrent(server);
 
-        await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/fapi/v1/premiumIndex");
-        Assert.Equal(3, server.Requests.Count);
+        var rate = await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/fapi/v1/premiumIndex");
+        // Open interest is read in the background, one symbol per request.
+        Assert.Equal(4, server.Requests.Count(path => !path.StartsWith("/fapi/v1/openInterest", StringComparison.Ordinal)));
         Assert.Contains("/fapi/v1/ticker/bookTicker", server.Requests);
+        Assert.Contains("/fapi/v1/ticker/24hr", server.Requests);
+        Assert.Equal(5000m, rate.Volume24hUsd);
+    }
+
+    [Fact]
+    public async Task GetCurrentRatesAsync_OpenInterest_AppearsAfterBackgroundRefresh()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        var cache = new BinanceOpenInterestCache(TimeProvider.System, NullLogger<BinanceOpenInterestCache>.Instance);
+        var gateway = CreateGateway(server, cache: cache);
+
+        var first = await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+        Assert.Null(Assert.Single(first.Value!).OpenInterestUsd);
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (cache.Get("BTCUSDT") is null && DateTime.UtcNow < deadline)
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+
+        var second = await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+        // 3 BTC at the mark price of 100.
+        Assert.Equal(300m, Assert.Single(second.Value!).OpenInterestUsd);
+    }
+
+    [Fact]
+    public void OpenInterestCache_RefreshesNeverReadSymbolsFirst_InBatches()
+    {
+        var cache = new BinanceOpenInterestCache(TimeProvider.System, NullLogger<BinanceOpenInterestCache>.Instance);
+        var symbols = Enumerable.Range(0, BinanceOpenInterestCache.BatchSize + 5).Select(index => $"S{index:D3}USDT").ToArray();
+
+        var batch = cache.SelectBatch(symbols.Concat(symbols));
+
+        Assert.Equal(BinanceOpenInterestCache.BatchSize, batch.Count);
+        Assert.Equal(symbols.Take(BinanceOpenInterestCache.BatchSize), batch);
     }
 
     [Fact]
@@ -131,12 +166,19 @@ public sealed class BinanceExchangeGatewayTests
         server.Respond("/fapi/v1/ticker/bookTicker", """
             [{"symbol":"BTCUSDT","bidPrice":"99","askPrice":"100","bidQty":"1","askQty":"1","time":1788782400000}]
             """);
+        server.Respond("/fapi/v1/ticker/24hr", """
+            [{"symbol":"BTCUSDT","lastPrice":"100","volume":"50","quoteVolume":"5000","openTime":1788696000000,"closeTime":1788782400000}]
+            """);
+        server.Respond("/fapi/v1/openInterest", """
+            {"symbol":"BTCUSDT","openInterest":"3","time":1788782400000}
+            """);
         server.Respond("/fapi/v1/fundingInfo", """
             [{"symbol":"BTCUSDT","adjustedFundingRateCap":"0.01","adjustedFundingRateFloor":"-0.01","fundingIntervalHours":8,"disclaimer":false}]
             """);
     }
 
-    private static BinanceExchangeGateway CreateGateway(StubHttpServer server, ILogger<BinanceExchangeGateway>? logger = null)
+    private static BinanceExchangeGateway CreateGateway(StubHttpServer server, ILogger<BinanceExchangeGateway>? logger = null,
+        BinanceOpenInterestCache? cache = null)
     {
         var address = server.BaseAddress.ToString().TrimEnd('/');
         var environment = BinanceEnvironment.CreateCustom(
@@ -153,6 +195,7 @@ public sealed class BinanceExchangeGatewayTests
 
         return new BinanceExchangeGateway(
             client,
+            cache ?? new BinanceOpenInterestCache(TimeProvider.System, NullLogger<BinanceOpenInterestCache>.Instance),
             new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? NullLogger<BinanceExchangeGateway>.Instance);
     }

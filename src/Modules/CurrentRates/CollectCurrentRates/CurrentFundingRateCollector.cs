@@ -43,6 +43,8 @@ internal sealed class CurrentFundingRateCollector(
             IndexPrice = snapshot.IndexPrice,
             BidPrice = snapshot.BidPrice,
             AskPrice = snapshot.AskPrice,
+            Volume24hUsd = snapshot.Volume24hUsd,
+            OpenInterestUsd = snapshot.OpenInterestUsd,
             FundingRate = snapshot.FundingRate,
             FundingIntervalHours = snapshot.FundingIntervalHours,
             NextFundingTime = snapshot.NextFundingTime,

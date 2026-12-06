@@ -14,4 +14,8 @@ public sealed record FuturesArbitrageDto(
     string ShortExchange,
     string LongExchange,
     string ExchangeAUrl,
-    string ExchangeBUrl);
+    string ExchangeBUrl,
+    decimal? Volume24hUsdA = null,
+    decimal? Volume24hUsdB = null,
+    decimal? OpenInterestUsdA = null,
+    decimal? OpenInterestUsdB = null);
