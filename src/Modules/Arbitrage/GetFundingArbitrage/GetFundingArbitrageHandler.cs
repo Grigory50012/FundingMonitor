@@ -40,6 +40,9 @@ public sealed class GetFundingArbitrageHandler
             ArbitragePair.Matches(opportunity.Symbol, opportunity.ExchangeA, opportunity.ExchangeB,
                 query.Symbol, query.Exchanges));
 
+        // Equal rates earn nothing: such pairs are never an entry, whatever the other filters.
+        filtered = filtered.Where(opportunity => opportunity.AprSpread is not 0m);
+
         if (query.MinAprPercent is { } minAprPercent)
             filtered = filtered.Where(opportunity => opportunity.AprSpread >= minAprPercent);
 

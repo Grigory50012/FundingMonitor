@@ -179,7 +179,26 @@ public sealed class ArbitrageModuleTests
         Assert.Equal(["Binance", "Bybit"], new[] { pair.ExchangeA, pair.ExchangeB });
         // The weaker leg decides; OKX with unknown volume never passes the filter.
         Assert.Empty(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null, MinVolume24hUsd: 1_000_001m), token));
-        Assert.Equal(3, (await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).Count);
+        // Bybit–OKX have equal rates and are hidden anyway.
+        Assert.Equal(2, (await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).Count);
+    }
+
+    [Fact]
+    public async Task HandleAsync_PairWithZeroAprSpread_IsHidden()
+    {
+        var current = new StubCurrentRatesModule(
+        [
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0m, 0m, true),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, 0m, 0m, true),
+            TestCurrentRate.Create("OKX", "BTC-USDT", 99m, 0.0001m, 10.95m, true)
+        ]);
+        var handler = CreateHandler(current, new FundingArbitrageOptions());
+
+        var result = await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken);
+
+        // Binance–Bybit earns nothing; both pairs with OKX stay.
+        Assert.Equal(2, result.Count);
+        Assert.All(result, opportunity => Assert.Contains("OKX", new[] { opportunity.ExchangeA, opportunity.ExchangeB }));
     }
 
     [Fact]
@@ -260,7 +279,8 @@ public sealed class ArbitrageModuleTests
         var mixed = query with { Exchanges = [ExchangeId.Parse("Binance"), ExchangeId.Parse("OKX")] };
         Assert.Empty(await handler.HandleAsync(mixed, token));
         Assert.Single(await handler.HandleAsync(mixed with { SameFundingIntervalOnly = false }, token));
-        Assert.Equal(4, (await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).Count);
+        // Bybit–OKX (APR 1 and 1) earns nothing and is hidden: 3 of the 4 pairs remain.
+        Assert.Equal(3, (await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).Count);
     }
 
     [Fact]

@@ -38,7 +38,8 @@ public sealed class GetArbitrageTests : IDisposable
         const string filters = "?symbol=BTC&exchanges=Binance,Bybit&minAprPercent=1&sameFundingIntervalOnly=true";
         var all = await client.GetFromJsonAsync<FundingArbitrageDto[]>(endpoint, token);
         Assert.NotNull(all);
-        Assert.Equal(3, all.Length);
+        // Binance and OKX both earn 2.19% APR: that pair earns nothing and is hidden.
+        Assert.Equal(2, all.Length);
         var filtered = await client.GetFromJsonAsync<FundingArbitrageDto[]>(
             endpoint + filters + "&maxAdversePriceSpreadPercent=2", token);
         Assert.NotNull(filtered);
