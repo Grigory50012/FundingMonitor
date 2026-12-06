@@ -1,0 +1,99 @@
+using FundingMonitor.Arbitrage.FundingHistory;
+using Xunit;
+
+namespace FundingMonitor.Arbitrage.UnitTests;
+
+public sealed class HistoricalSpreadCalculatorTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 6, 10, 40, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset LastPayment = new(2026, 12, 6, 8, 0, 0, TimeSpan.Zero);
+
+    private static FundingPoint[] Payments(int intervalHours, int count, Func<int, decimal> rate, DateTimeOffset? last = null) =>
+        Enumerable.Range(0, count)
+            .Select(index => new FundingPoint((last ?? LastPayment).AddHours(-(count - 1 - index) * intervalHours), rate(count - 1 - index)))
+            .ToArray();
+
+    [Fact]
+    public void Windows_SumPaymentsOfEachLegAndAnnualize()
+    {
+        // 8 days of 8h payments: short receives 0.03% per payment, long pays 0.01%.
+        var shortLeg = Payments(8, 24, _ => 0.0003m);
+        var longLeg = Payments(8, 24, _ => 0.0001m);
+
+        var stats = HistoricalSpreadCalculator.Calculate(shortLeg, longLeg, Now, 8, 8)!;
+
+        // 3 payments a day: (0.03 − 0.01) × 3 × 365 = 21.9% per year in every window.
+        Assert.Equal(21.9m, stats.Apr1d);
+        Assert.Equal(21.9m, stats.Apr3d);
+        Assert.Equal(21.9m, stats.Apr7d);
+        Assert.Equal(100m, stats.PositiveShare7d);
+        Assert.Equal(7m, stats.HistoryDays);
+    }
+
+    [Fact]
+    public void DifferentIntervals_AreComparedByActualPayments()
+    {
+        // Short pays every 8h (+0.08%), long every hour (+0.01%): the same 0.24% a day each.
+        var shortLeg = Payments(8, 24, _ => 0.0008m);
+        var longLeg = Payments(1, 24 * 8, _ => 0.0001m);
+
+        // 40 minutes after the common payment, so both windows hold whole days of payments.
+        var stats = HistoricalSpreadCalculator.Calculate(shortLeg, longLeg, LastPayment.AddMinutes(40), 8, 1)!;
+
+        Assert.Equal(0m, stats.Apr1d);
+        Assert.Equal(0m, stats.Apr7d);
+        Assert.Equal(0m, stats.PositiveShare7d);
+    }
+
+    [Fact]
+    public void RecentSpike_ShowsInShortWindowsOnly()
+    {
+        // Spread was negative for a week and turned strongly positive in the last 16 hours.
+        var shortLeg = Payments(8, 24, ago => ago < 2 ? 0.01m : 0m);
+        var longLeg = Payments(8, 24, _ => 0.0002m);
+
+        var stats = HistoricalSpreadCalculator.Calculate(shortLeg, longLeg, Now, 8, 8)!;
+
+        // 1 day: (2 × 1% − 3 × 0.02%) × 365 = 708.1%; 7 days: (2% − 21 × 0.02%) × 365 / 7 = 82.4%.
+        Assert.Equal(708.1m, stats.Apr1d);
+        Assert.Equal(82.4m, Math.Round(stats.Apr7d!.Value, 1));
+        Assert.True(stats.Apr7d < stats.Apr3d && stats.Apr3d < stats.Apr1d);
+        // Positive since the 00:00 payment: 10h40m of 168h.
+        Assert.Equal(Math.Round(100m * (10m + 40m / 60m) / 168m, 1), stats.PositiveShare7d);
+    }
+
+    [Fact]
+    public void ShortHistory_ReportsCoveredDays()
+    {
+        // A new listing: 1.5 days of 4h payments on one leg.
+        var shortLeg = Payments(4, 9, _ => 0.0005m);
+        var longLeg = Payments(4, 24 * 2, _ => 0.0001m);
+
+        var stats = HistoricalSpreadCalculator.Calculate(shortLeg, longLeg, Now, 4, 4)!;
+
+        // 8 gaps × 4h + one interval before the oldest payment + 2h40m since the last payment.
+        Assert.Equal(Math.Round((9 * 4 + 2 + 40 / 60m) / 24m, 2), stats.HistoryDays);
+        Assert.NotNull(stats.Apr7d);
+    }
+
+    [Fact]
+    public void MissingLeg_ReturnsNoStatistics()
+    {
+        Assert.Null(HistoricalSpreadCalculator.Calculate(Payments(8, 3, _ => 0.0001m), [], Now, 8, 8));
+    }
+
+    [Fact]
+    public void Intervals_IgnoreHolesAndFollowIntervalChanges()
+    {
+        var points = new[]
+        {
+            new FundingPoint(LastPayment.AddHours(-40), 0m),
+            new FundingPoint(LastPayment.AddHours(-36), 0m), // 4h
+            new FundingPoint(LastPayment.AddHours(-12), 0m), // 24h hole
+            new FundingPoint(LastPayment.AddHours(-11), 0m), // switched to 1h
+        };
+
+        Assert.Equal(new decimal?[] { 4m, 4m, 4m, 1m }, HistoricalSpreadCalculator.Intervals(points, 8));
+        Assert.Equal(new decimal?[] { 8m }, HistoricalSpreadCalculator.Intervals([points[0]], 8));
+    }
+}

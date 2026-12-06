@@ -12,6 +12,8 @@ flowchart LR
     HTTP[HTTP client] --> H[GetHistory]
     H --> DB
     R[CleanupHistoricalRates] -->|удаление старых выплат| DB
+    A[Arbitrage] --> P[GetFundingPayments / HistoricalRates.Contracts]
+    P --> DB
 ```
 
 | Каталог | Главное содержимое |
@@ -19,9 +21,10 @@ flowchart LR
 | `GetHistory` | HTTP-выдача истории с фильтрами |
 | `CollectHistoricalRates` | Воркеры RabbitMQ, топология и health check, сохранение выплат, retry и DLQ |
 | `CleanupHistoricalRates` | Расписание и удаление старых выплат |
+| `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период |
 | `Persistence` | Общие DbContext, запрос чтения, миграции и `IHistoricalRatesRepository` для чтения и записи |
 
-Три среза находятся в одном проекте `FundingMonitor.HistoricalRates`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentRates.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
+Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentRates.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
 
 ## Topology и workers
 

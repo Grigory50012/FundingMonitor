@@ -25,4 +25,9 @@ public sealed record FundingArbitrageDto(
     string ExchangeAUrl,
     string ExchangeBUrl,
     DateTimeOffset NextFundingTimeA,
-    DateTimeOffset NextFundingTimeB);
+    DateTimeOffset NextFundingTimeB,
+    decimal? SpreadApr1d = null,
+    decimal? SpreadApr3d = null,
+    decimal? SpreadApr7d = null,
+    decimal? PositiveShare7d = null,
+    decimal? HistoryDays = null);

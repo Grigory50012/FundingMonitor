@@ -35,10 +35,12 @@ public sealed class ProjectReferenceRulesTests
             "FundingMonitor.SharedKernel"
         ];
         allowed["FundingMonitor.CurrentRates.Contracts"] = ["FundingMonitor.SharedKernel"];
+        allowed["FundingMonitor.HistoricalRates.Contracts"] = ["FundingMonitor.SharedKernel"];
         allowed["FundingMonitor.HistoricalRates"] =
         [
             "FundingMonitor.SharedKernel", "FundingMonitor.ExchangeIntegration.Contracts",
-            "FundingMonitor.CurrentRates.Contracts", "FundingMonitor.Messaging"
+            "FundingMonitor.CurrentRates.Contracts", "FundingMonitor.HistoricalRates.Contracts",
+            "FundingMonitor.Messaging"
         ];
         allowed["FundingMonitor.CurrentRates"] =
         [
@@ -50,7 +52,8 @@ public sealed class ProjectReferenceRulesTests
         allowed["FundingMonitor.Arbitrage"] =
         [
             "FundingMonitor.SharedKernel",
-            "FundingMonitor.CurrentRates.Contracts"
+            "FundingMonitor.CurrentRates.Contracts",
+            "FundingMonitor.HistoricalRates.Contracts"
         ];
 
         foreach (var (project, expected) in allowed)

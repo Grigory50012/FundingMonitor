@@ -1,0 +1,18 @@
+using FundingMonitor.HistoricalRates.Contracts;
+using FundingMonitor.HistoricalRates.Persistence;
+
+namespace FundingMonitor.HistoricalRates.GetFundingPayments;
+
+internal sealed class HistoricalRatesReader(IHistoricalRatesRepository repository) : IHistoricalRatesModule
+{
+    public async Task<IReadOnlyList<FundingPaymentView>> GetPaymentsAsync(
+        DateTimeOffset since,
+        DateTimeOffset until,
+        CancellationToken cancellationToken)
+    {
+        var payments = await repository.GetPaymentsAsync(since, until, cancellationToken);
+        return payments
+            .Select(payment => new FundingPaymentView(payment.Exchange, payment.Symbol, payment.FundingTime, payment.FundingRate))
+            .ToArray();
+    }
+}

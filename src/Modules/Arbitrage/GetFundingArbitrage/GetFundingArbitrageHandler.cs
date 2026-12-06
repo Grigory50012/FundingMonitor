@@ -1,3 +1,4 @@
+using FundingMonitor.Arbitrage.FundingHistory;
 using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
@@ -5,10 +6,17 @@ namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 public sealed class GetFundingArbitrageHandler
 {
     private readonly FundingArbitrageDetector _detector;
+    private readonly FundingHistoryCache? _history;
+    private readonly TimeProvider _timeProvider;
 
-    internal GetFundingArbitrageHandler(FundingArbitrageDetector detector)
+    internal GetFundingArbitrageHandler(
+        FundingArbitrageDetector detector,
+        FundingHistoryCache? history = null,
+        TimeProvider? timeProvider = null)
     {
         _detector = detector;
+        _history = history;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     internal async Task<IReadOnlyList<FundingArbitrageDto>> HandleAsync(
@@ -16,7 +24,10 @@ public sealed class GetFundingArbitrageHandler
         CancellationToken cancellationToken)
     {
         var opportunities = await _detector.DetectAsync(cancellationToken);
-        return ApplyFilters(opportunities, query).Select(ToDto).ToList().AsReadOnly();
+        var filtered = ApplyFilters(opportunities, query).ToList();
+        var history = _history is null ? null : await _history.GetAsync(cancellationToken);
+        var now = _timeProvider.GetUtcNow();
+        return filtered.Select(opportunity => ToDto(opportunity, Stats(opportunity, history, now))).ToList().AsReadOnly();
     }
 
     private static IEnumerable<FundingArbitrageOpportunity> ApplyFilters(
@@ -43,7 +54,26 @@ public sealed class GetFundingArbitrageHandler
         return filtered.OrderByDescending(opportunity => opportunity.AprSpread);
     }
 
-    private static FundingArbitrageDto ToDto(FundingArbitrageOpportunity opportunity) => new(
+    private static HistoricalSpreadStats? Stats(
+        FundingArbitrageOpportunity opportunity,
+        IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]>? history,
+        DateTimeOffset now)
+    {
+        if (history is null || opportunity.ShortExchange is not { } shortExchange || opportunity.LongExchange is not { } longExchange)
+            return null;
+        if (!history.TryGetValue((shortExchange, opportunity.Symbol), out var shortPayments) ||
+            !history.TryGetValue((longExchange, opportunity.Symbol), out var longPayments))
+            return null;
+        var shortIsA = shortExchange == opportunity.ExchangeA;
+        return HistoricalSpreadCalculator.Calculate(
+            shortPayments,
+            longPayments,
+            now,
+            shortIsA ? opportunity.FundingIntervalHoursA : opportunity.FundingIntervalHoursB,
+            shortIsA ? opportunity.FundingIntervalHoursB : opportunity.FundingIntervalHoursA);
+    }
+
+    private static FundingArbitrageDto ToDto(FundingArbitrageOpportunity opportunity, HistoricalSpreadStats? stats) => new(
         opportunity.Symbol.Value,
         opportunity.ExchangeA.Value,
         opportunity.ExchangeB.Value,
@@ -68,5 +98,12 @@ public sealed class GetFundingArbitrageHandler
         ExchangeCatalog.GetTradeUrl(opportunity.ExchangeA, opportunity.Symbol),
         ExchangeCatalog.GetTradeUrl(opportunity.ExchangeB, opportunity.Symbol),
         opportunity.NextFundingTimeA,
-        opportunity.NextFundingTimeB);
+        opportunity.NextFundingTimeB,
+        Round(stats?.Apr1d),
+        Round(stats?.Apr3d),
+        Round(stats?.Apr7d),
+        stats?.PositiveShare7d,
+        stats?.HistoryDays);
+
+    private static decimal? Round(decimal? value) => value is { } number ? Math.Round(number, 4) : null;
 }

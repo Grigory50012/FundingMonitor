@@ -7,6 +7,11 @@ public interface IHistoricalRatesRepository
         HistoricalRatesQuery query,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
+        DateTimeOffset since,
+        DateTimeOffset until,
+        CancellationToken cancellationToken);
+
     Task StoreHistoryAsync(
         IReadOnlyCollection<HistoricalFundingRate> rates,
         CancellationToken cancellationToken);

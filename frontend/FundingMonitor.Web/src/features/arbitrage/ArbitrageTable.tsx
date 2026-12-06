@@ -20,7 +20,7 @@ interface ArbitrageTableProps {
   onArbitrageClick?: (row: ArbitrageRow) => void;
 }
 
-type SortColumn = "aprSpread" | "priceSpreadPercent" | "symbol";
+type SortColumn = "aprSpread" | "spreadApr3d" | "priceSpreadPercent" | "symbol";
 type SortDirection = "asc" | "desc" | null;
 
 interface SortConfig {
@@ -180,6 +180,56 @@ function aprTitle(row: FundingArbitrageDto) {
   ].join("\n");
 }
 
+const HISTORY_WINDOWS = [
+  { key: "spreadApr1d", days: 1, label: "1д", long: "1 день" },
+  { key: "spreadApr3d", days: 3, label: "3д", long: "3 дня" },
+  { key: "spreadApr7d", days: 7, label: "7д", long: "7 дней" },
+] as const;
+
+/**
+ * Spread APR over past payments (1/3/7 days) and how much of the last week it was
+ * positive: shows whether the current APR is a trend or a one-minute spike.
+ */
+function HistoryApr({ row }: { row: FundingArbitrageDto }) {
+  const values = HISTORY_WINDOWS.map((window) => {
+    const value = row[window.key] ?? null;
+    // History shorter than the window: the value covers fewer days and reads low.
+    const partial = value != null && row.historyDays != null && row.historyDays < window.days - 0.05;
+    return { ...window, value, partial };
+  });
+  const [day, threeDays, week] = values;
+  if (values.every(({ value }) => value == null)) return <span style={{ color: "var(--tg-text-tertiary)" }}>—</span>;
+
+  const color = (value: number | null) => value == null || value === 0 ? "var(--tg-text-tertiary)"
+    : value > 0 ? "var(--tg-positive)" : "var(--tg-negative)";
+  const short = (item: (typeof values)[number]) => item.value == null ? "—"
+    : `${signedPercent(item.value, 0)}${item.partial ? "*" : ""}`;
+  const title = [
+    "Спред APR по прошлым выплатам (Short − Long):",
+    ...values.map((item) => `${item.long}: ${item.value == null ? "нет данных" : signedPercent(item.value)}${item.partial ? "*" : ""}`),
+    row.positiveShare7d != null && `В плюсе ${formatPercent(row.positiveShare7d, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} времени за 7 дней`,
+    values.some(({ partial }) => partial) && row.historyDays != null &&
+      `* История есть только за ${formatPercent(row.historyDays, { minimumFractionDigits: 0, maximumFractionDigits: 1 }).replace("%", "")} дн. — значение неполное`,
+  ].filter(Boolean).join("\n");
+
+  return (
+    <div title={title}>
+      <p className="panel-value" style={{ color: color(threeDays.value), opacity: threeDays.partial ? 0.6 : 1 }}>
+        {threeDays.value == null ? "—" : `${signedPercent(threeDays.value, 1)}${threeDays.partial ? "*" : ""}`}
+      </p>
+      <p className="panel-caption whitespace-nowrap" style={{ color: "var(--tg-text-tertiary)" }}>
+        1д <span style={{ color: color(day.value) }}>{short(day)}</span>
+        {" · "}7д <span style={{ color: color(week.value) }}>{short(week)}</span>
+      </p>
+      {row.positiveShare7d != null && (
+        <p className="panel-caption whitespace-nowrap" style={{ color: "var(--tg-text-tertiary)" }}>
+          в плюсе {formatPercent(row.positiveShare7d, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function DailyIncome({ row }: { row: FundingArbitrageDto }) {
   const daily = dailyFundingPercent(row.aprSpread);
   return daily == null ? "—" : formatPercent(daily, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
@@ -235,6 +285,11 @@ function PairRows({ row, symbolCell, priceFormat, now, onClick }: {
         <td className="px-4 py-3 text-center panel-value border-l align-middle" rowSpan={2} style={cellBorder} title={title}>
           <AprValue row={view} />
         </td>
+        {"fundingRateA" in view && (
+          <td className="px-2 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>
+            <HistoryApr row={view} />
+          </td>
+        )}
       </tr>
       <tr className="border-t transition-colors cursor-pointer" onClick={handleClick} style={cellBorder}>
         <ExchangeCell leg={second} />
@@ -286,7 +341,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     (value) => {
       if (!value || typeof value !== "object") return false;
       const sort = value as SortConfig;
-      return ["aprSpread", "priceSpreadPercent", "symbol"].includes(sort.column) &&
+      return ["aprSpread", "spreadApr3d", "priceSpreadPercent", "symbol"].includes(sort.column) &&
         [null, "asc", "desc"].includes(sort.direction);
     },
   );
@@ -329,8 +384,11 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     const { column, direction } = sortConfig;
     const multiplier = direction === "asc" ? 1 : -1;
     if (column === "symbol") return a.symbol.localeCompare(b.symbol) * multiplier;
-    const valueA = column === "aprSpread" ? a.aprSpread : a.priceSpreadPercent;
-    const valueB = column === "aprSpread" ? b.aprSpread : b.priceSpreadPercent;
+    const value = (row: ArbitrageRow) => column === "aprSpread" ? row.aprSpread
+      : column === "spreadApr3d" ? ("spreadApr3d" in row ? row.spreadApr3d ?? null : null)
+      : row.priceSpreadPercent;
+    const valueA = value(a);
+    const valueB = value(b);
     if (valueA === null) return valueB === null ? 0 : 1;
     if (valueB === null) return -1;
     return (valueA - valueB) * multiplier;
@@ -397,8 +455,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   return (
     <div className="h-full flex flex-col">
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable]">
-        <table className={`w-full table-fixed panel-text border-separate border-spacing-0 ${futures ? "[&_td]:px-1 [&_th]:px-1 [&_td_div]:flex-wrap [&_th_div]:flex-wrap [&_th_button]:flex-wrap" : "min-w-[1000px]"} [&_tbody_td]:border-b [&_tbody_td]:border-[var(--tg-border)] [&_td]:break-words`}>
-          <colgroup>{(futures ? [16, 29, 21, 21, 13] : [12, 17, 12, 13, 14, 11, 12, 9]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
+        <table className={`w-full table-fixed panel-text border-separate border-spacing-0 ${futures ? "[&_td]:px-1 [&_th]:px-1 [&_td_div]:flex-wrap [&_th_div]:flex-wrap [&_th_button]:flex-wrap" : "min-w-[1100px]"} [&_tbody_td]:border-b [&_tbody_td]:border-[var(--tg-border)] [&_td]:break-words`}>
+          <colgroup>{(futures ? [16, 29, 21, 21, 13] : [9, 15, 11, 12, 13, 10, 9, 10, 11]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
           <thead style={{ backgroundColor: "var(--tg-bg-secondary)" }}>
             <tr>
               <th className={headerClass} style={headerStyle}>Символ</th>
@@ -435,6 +493,20 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   <SortIcon active={sortConfig.column === "aprSpread"} direction={sortConfig.direction} />
                 </button>
               </th>
+              {!futures && (
+                <th
+                  scope="col"
+                  aria-sort={ariaSort("spreadApr3d")}
+                  className={`${headerClass} px-2`}
+                  style={headerStyle}
+                >
+                  <button type="button" className="mx-auto flex items-center gap-2" onClick={() => handleSort("spreadApr3d")}
+                    title="Спред APR по прошлым выплатам за 3 дня (под ним 1 и 7 дней) и доля времени за неделю, когда спред был в плюсе. Показывает, держится ли выгода или это минутный всплеск">
+                    APR 3д
+                    <SortIcon active={sortConfig.column === "spreadApr3d"} direction={sortConfig.direction} />
+                  </button>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>

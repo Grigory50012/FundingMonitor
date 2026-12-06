@@ -1,5 +1,7 @@
 using FundingMonitor.HistoricalRates.CleanupHistoricalRates;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
+using FundingMonitor.HistoricalRates.Contracts;
+using FundingMonitor.HistoricalRates.GetFundingPayments;
 using FundingMonitor.HistoricalRates.GetHistory;
 using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +20,7 @@ public static class HistoricalRatesModule
             services.TryAddSingleton(TimeProvider.System);
             services.AddHistoricalRatesPersistence(configuration);
             services.AddScoped<IHistoricalRatesRepository, HistoricalRatesRepository>();
+            services.AddScoped<IHistoricalRatesModule, HistoricalRatesReader>();
 
             services.AddControllers().AddApplicationPart(typeof(HistoryController).Assembly);
 

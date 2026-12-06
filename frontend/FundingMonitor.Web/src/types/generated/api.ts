@@ -286,6 +286,16 @@ export interface components {
             nextFundingTimeA: string;
             /** Format: date-time */
             nextFundingTimeB: string;
+            /** Format: double */
+            spreadApr1d?: null | number;
+            /** Format: double */
+            spreadApr3d?: null | number;
+            /** Format: double */
+            spreadApr7d?: null | number;
+            /** Format: double */
+            positiveShare7d?: null | number;
+            /** Format: double */
+            historyDays?: null | number;
         };
         FundingRateDto: {
             exchange: string;
