@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { getCurrentRates } from "../../features/current-rates/api/getCurrentRates";
@@ -25,6 +26,7 @@ export const EMPTY_ARBITRAGE_FILTERS = {
   symbol: "",
   minAprPercent: "",
   maxAdversePriceSpreadPercent: "",
+  minVolume24hUsd: "",
   sameFundingIntervalOnly: false,
 };
 
@@ -47,7 +49,7 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
   const mainFilters: FilterState = savedFilters.exchanges.length === 2 ? savedFilters : {
     ...savedFilters, exchanges: ["Binance", "Bybit"],
   };
-  const [arbitrageFilters, setArbitrageFilters] = useLocalStorage(
+  const [savedArbitrageFilters, setArbitrageFilters] = useLocalStorage(
     STORAGE_KEYS.arbitrageFilters,
     EMPTY_ARBITRAGE_FILTERS,
     (value) => {
@@ -60,6 +62,8 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
         typeof filters.sameFundingIntervalOnly === "boolean";
     },
   );
+  // Filters saved before a filter was added lack its key: it gets the default.
+  const arbitrageFilters = { ...EMPTY_ARBITRAGE_FILTERS, ...savedArbitrageFilters };
   const [arbitrageAutoRefresh, setArbitrageAutoRefresh] = useState(true);
   const history = useHistoryRates({
     symbol: toUsdtSymbol(mainFilters.symbol),
@@ -70,14 +74,17 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
 
   const minAprPercent = parsePercent(arbitrageFilters.minAprPercent);
   const maxAdversePriceSpreadPercent = parsePercent(arbitrageFilters.maxAdversePriceSpreadPercent);
+  const minVolume24hUsd = parseUsdAmount(arbitrageFilters.minVolume24hUsd);
   const arbitrageFiltersValid =
     (!arbitrageFilters.minAprPercent.trim() || minAprPercent !== undefined) &&
-    (!arbitrageFilters.maxAdversePriceSpreadPercent.trim() || maxAdversePriceSpreadPercent !== undefined);
+    (!arbitrageFilters.maxAdversePriceSpreadPercent.trim() || maxAdversePriceSpreadPercent !== undefined) &&
+    (!arbitrageFilters.minVolume24hUsd.trim() || minVolume24hUsd !== undefined);
 
   const arbitrage = useArbitrageRates({
     symbol: arbitrageFilters.symbol || undefined,
     minAprPercent,
     maxAdversePriceSpreadPercent,
+    minVolume24hUsd,
     sameFundingIntervalOnly: arbitrageFilters.sameFundingIntervalOnly,
     exchanges:
       arbitrageFilters.exchanges.length > 0

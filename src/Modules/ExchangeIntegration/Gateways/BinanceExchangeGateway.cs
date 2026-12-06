@@ -7,17 +7,17 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 internal sealed partial class BinanceExchangeGateway : BaseExchangeGateway
 {
     private readonly BinanceRestClient _client;
-    private readonly BinanceOpenInterestCache _openInterest;
+    private readonly BinanceLiquidityCache _liquidity;
 
     public BinanceExchangeGateway(
         BinanceRestClient client,
-        BinanceOpenInterestCache openInterest,
+        BinanceLiquidityCache liquidity,
         TimeProvider timeProvider,
         ILogger<BinanceExchangeGateway> logger)
         : base(timeProvider, logger)
     {
         _client = client;
-        _openInterest = openInterest;
+        _liquidity = liquidity;
     }
 
     public override ExchangeId Exchange => ExchangeId.Parse("Binance");

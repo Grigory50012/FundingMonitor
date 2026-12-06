@@ -18,18 +18,21 @@ public sealed class ArbitrageController(GetFundingArbitrageHandler fundingHandle
         [FromQuery] string? exchanges = null,
         [FromQuery] decimal? minAprPercent = null,
         [FromQuery] decimal? maxAdversePriceSpreadPercent = null,
-        [FromQuery] bool sameFundingIntervalOnly = false)
+        [FromQuery] bool sameFundingIntervalOnly = false,
+        [FromQuery] decimal? minVolume24hUsd = null)
     {
         if (minAprPercent < 0)
             ModelState.AddModelError(nameof(minAprPercent), "Minimum APR must be non-negative.");
         if (maxAdversePriceSpreadPercent < 0)
             ModelState.AddModelError(nameof(maxAdversePriceSpreadPercent), "Maximum adverse price spread must be non-negative.");
+        if (minVolume24hUsd < 0)
+            ModelState.AddModelError(nameof(minVolume24hUsd), "Minimum 24h volume must be non-negative.");
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
 
         var opportunities = await fundingHandler.HandleAsync(
             new GetFundingArbitrageQuery(symbol, ExchangeId.ParseList(exchanges), minAprPercent,
-                maxAdversePriceSpreadPercent, sameFundingIntervalOnly),
+                maxAdversePriceSpreadPercent, sameFundingIntervalOnly, minVolume24hUsd),
             HttpContext.RequestAborted);
         return Ok(opportunities);
     }
@@ -40,17 +43,20 @@ public sealed class ArbitrageController(GetFundingArbitrageHandler fundingHandle
         [FromQuery] string? symbol = null,
         [FromQuery] string? exchanges = null,
         [FromQuery] decimal? minPriceSpreadPercent = null,
-        [FromQuery] decimal? maxAdverseAprPercent = null)
+        [FromQuery] decimal? maxAdverseAprPercent = null,
+        [FromQuery] decimal? minVolume24hUsd = null)
     {
         if (minPriceSpreadPercent < 0)
             ModelState.AddModelError(nameof(minPriceSpreadPercent), "Minimum price spread must be non-negative.");
         if (maxAdverseAprPercent < 0)
             ModelState.AddModelError(nameof(maxAdverseAprPercent), "Maximum adverse APR must be non-negative.");
+        if (minVolume24hUsd < 0)
+            ModelState.AddModelError(nameof(minVolume24hUsd), "Minimum 24h volume must be non-negative.");
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
 
         var query = new GetFuturesArbitrageQuery(symbol, ExchangeId.ParseList(exchanges),
-            minPriceSpreadPercent, maxAdverseAprPercent);
+            minPriceSpreadPercent, maxAdverseAprPercent, minVolume24hUsd);
         return Ok(await futuresHandler.HandleAsync(query, HttpContext.RequestAborted));
     }
 }

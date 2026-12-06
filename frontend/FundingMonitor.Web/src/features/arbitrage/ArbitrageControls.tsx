@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
 import { parsePercent } from "../../widgets/dashboard/useDashboardData";
+import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import { formatAge } from "./arbitrageTableModel";
 
+const UNITS = {
+  "%": { parse: parsePercent, error: "Введите число от 0" },
+  "$": { parse: parseUsdAmount, error: "Введите сумму, например 500K или 1,5M" },
+} as const;
+
 /**
- * Percent filter as a chip: a short visible name ("APR от"), a value that grows with
- * its text, and the accent once a value is set.
+ * Numeric filter as a chip: a short visible name ("APR от"), a value that grows with
+ * its text, and the accent once a value is set. "%" goes after the value, "$" before it.
  */
-export function PercentFilter({field, label, prefix, value, onChange}: {
+export function PercentFilter({field, label, prefix, value, onChange, unit = "%"}: {
   field: string;
   /** Full name, for the tooltip and screen readers. */
   label: string;
@@ -14,13 +20,15 @@ export function PercentFilter({field, label, prefix, value, onChange}: {
   prefix: string;
   value: string;
   onChange: (value: string) => void;
+  unit?: keyof typeof UNITS;
 }) {
   const filled = !!value.trim();
-  const invalid = filled && parsePercent(value) === undefined;
+  const invalid = filled && UNITS[unit].parse(value) === undefined;
   return (
-    <label className="dashboard-control relative cursor-text gap-1" title={invalid ? "Введите число от 0" : label}
+    <label className="dashboard-control relative cursor-text gap-1" title={invalid ? UNITS[unit].error : label}
       data-active={filled && !invalid} data-invalid={invalid}>
       <span className={filled ? "opacity-70" : "text-[var(--tg-text-secondary)]"}>{prefix}</span>
+      {filled && unit === "$" && <span className="-mr-1 opacity-70">$</span>}
       <input
         className="h-full min-w-0 bg-transparent text-center tabular-nums outline-none placeholder:text-[var(--tg-hint)]"
         style={{ width: `${Math.max(value.length, filled ? 1 : 5) + 0.5}ch` }}
@@ -32,8 +40,8 @@ export function PercentFilter({field, label, prefix, value, onChange}: {
         aria-describedby={invalid ? `${field}-error` : undefined}
         onChange={(event) => onChange(event.target.value)}
       />
-      {filled && <span className="opacity-70">%</span>}
-      {invalid && <span id={`${field}-error`} className="sr-only">Введите число от 0</span>}
+      {filled && unit === "%" && <span className="opacity-70">%</span>}
+      {invalid && <span id={`${field}-error`} className="sr-only">{UNITS[unit].error}</span>}
     </label>
   );
 }

@@ -33,7 +33,7 @@ public sealed class BinanceExchangeGatewayTests
     {
         await using var server = CreateServer();
         ConfigureCurrent(server);
-        var cache = new BinanceOpenInterestCache(TimeProvider.System, NullLogger<BinanceOpenInterestCache>.Instance);
+        var cache = new BinanceLiquidityCache(TimeProvider.System, NullLogger<BinanceLiquidityCache>.Instance);
         var gateway = CreateGateway(server, cache: cache);
 
         var first = await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
@@ -49,15 +49,32 @@ public sealed class BinanceExchangeGatewayTests
     }
 
     [Fact]
+    public async Task GetCurrentRatesAsync_Volume_IsReadAtMostOnceAMinute()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        var cache = new BinanceLiquidityCache(new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
+            NullLogger<BinanceLiquidityCache>.Instance);
+        var gateway = CreateGateway(server, cache: cache);
+
+        await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+        var second = await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        // ticker/24hr costs weight 40 of Binance's 2400 a minute; the second cycle uses the cached volume.
+        Assert.Single(server.Requests, path => path.StartsWith("/fapi/v1/ticker/24hr", StringComparison.Ordinal));
+        Assert.Equal(5000m, Assert.Single(second.Value!).Volume24hUsd);
+    }
+
+    [Fact]
     public void OpenInterestCache_RefreshesNeverReadSymbolsFirst_InBatches()
     {
-        var cache = new BinanceOpenInterestCache(TimeProvider.System, NullLogger<BinanceOpenInterestCache>.Instance);
-        var symbols = Enumerable.Range(0, BinanceOpenInterestCache.BatchSize + 5).Select(index => $"S{index:D3}USDT").ToArray();
+        var cache = new BinanceLiquidityCache(TimeProvider.System, NullLogger<BinanceLiquidityCache>.Instance);
+        var symbols = Enumerable.Range(0, BinanceLiquidityCache.BatchSize + 5).Select(index => $"S{index:D3}USDT").ToArray();
 
         var batch = cache.SelectBatch(symbols.Concat(symbols));
 
-        Assert.Equal(BinanceOpenInterestCache.BatchSize, batch.Count);
-        Assert.Equal(symbols.Take(BinanceOpenInterestCache.BatchSize), batch);
+        Assert.Equal(BinanceLiquidityCache.BatchSize, batch.Count);
+        Assert.Equal(symbols.Take(BinanceLiquidityCache.BatchSize), batch);
     }
 
     [Fact]
@@ -178,7 +195,7 @@ public sealed class BinanceExchangeGatewayTests
     }
 
     private static BinanceExchangeGateway CreateGateway(StubHttpServer server, ILogger<BinanceExchangeGateway>? logger = null,
-        BinanceOpenInterestCache? cache = null)
+        BinanceLiquidityCache? cache = null)
     {
         var address = server.BaseAddress.ToString().TrimEnd('/');
         var environment = BinanceEnvironment.CreateCustom(
@@ -195,7 +212,7 @@ public sealed class BinanceExchangeGatewayTests
 
         return new BinanceExchangeGateway(
             client,
-            cache ?? new BinanceOpenInterestCache(TimeProvider.System, NullLogger<BinanceOpenInterestCache>.Instance),
+            cache ?? new BinanceLiquidityCache(TimeProvider.System, NullLogger<BinanceLiquidityCache>.Instance),
             new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? NullLogger<BinanceExchangeGateway>.Instance);
     }

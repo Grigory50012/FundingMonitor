@@ -6,11 +6,12 @@ import { CompactFilter } from "../filters/CompactFilter";
 import { apiClient } from "../../shared/api/client";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { parsePercent } from "../../widgets/dashboard/useDashboardData";
+import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import type { ExchangeType } from "../../types";
 import type { components } from "../../types/generated/api";
 
 type Row = components["schemas"]["FuturesArbitrageDto"];
-const defaults = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "" };
+const defaults = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "", minVolume24hUsd: "" };
 const fields = [
   ["minPriceSpreadPercent", "Минимальный спред цены, %", "Спред цены от"],
   ["maxAdverseAprPercent", "Максимальный расход по APR, %", "Расход APR до"],
@@ -25,13 +26,17 @@ interface Props {
 }
 
 export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, onUpdatedAt, onHoverChange }: Props) {
-  const [filters, setFilters] = useLocalStorage("arbitrage.futures.filters", defaults);
+  const [saved, setFilters] = useLocalStorage("arbitrage.futures.filters", defaults);
+  // Filters saved before a filter was added lack its key: it gets the default.
+  const filters = { ...defaults, ...saved };
   const update = setFilters;
-  const valid = fields.every(([key]) => !filters[key].trim() || parsePercent(filters[key]) !== undefined);
+  const valid = fields.every(([key]) => !filters[key].trim() || parsePercent(filters[key]) !== undefined) &&
+    (!filters.minVolume24hUsd.trim() || parseUsdAmount(filters.minVolume24hUsd) !== undefined);
   const params = {
     symbol: filters.symbol || undefined, exchanges: filters.exchanges.join(",") || undefined,
     minPriceSpreadPercent: parsePercent(filters.minPriceSpreadPercent),
     maxAdverseAprPercent: parsePercent(filters.maxAdverseAprPercent),
+    minVolume24hUsd: parseUsdAmount(filters.minVolume24hUsd),
   };
   const query = useQuery({ queryKey: ["arbitrage", "futures", params], enabled: valid,
     queryFn: async ({ signal }) => (await apiClient.get<Row[]>("/Arbitrage/futures", { params, signal })).data,
@@ -43,6 +48,8 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, onUpdate
         selectedExchanges={filters.exchanges} onExchangesChange={exchanges => update({ ...filters, exchanges })} availableSymbols={availableSymbols}/>
       {fields.map(([key, label, prefix]) => <PercentFilter key={key} field={key} label={label} prefix={prefix} value={filters[key]}
         onChange={value => update({ ...filters, [key]: value })} />)}
+      <PercentFilter field="futuresMinVolume24hUsd" label="Минимальный объём торгов за 24 ч на каждой из двух бирж, $ (например 500K или 1M)"
+        prefix="Объём от" unit="$" value={filters.minVolume24hUsd} onChange={value => update({ ...filters, minVolume24hUsd: value })} />
       <ResetButton filters={filters} defaults={defaults} onReset={() => update(defaults)} />
     </div>
     {!valid ? <p>Введите число от 0</p> : query.isError ? <p role="alert">Не удалось загрузить арбитраж фьючерсов</p>

@@ -48,10 +48,10 @@ internal sealed partial class BinanceExchangeGateway
                         quote.Bid,
                         quote.Ask,
                         volumes.TryGetValue(item.Symbol, out var volume) ? volume : null,
-                        ToUsd(_openInterest.Get(item.Symbol), item.MarkPrice)));
+                        ToUsd(_liquidity.Get(item.Symbol), item.MarkPrice)));
                 }
 
-                _openInterest.StartRefresh(symbols, FetchOpenInterestAsync);
+                _liquidity.StartRefresh(symbols, FetchOpenInterestAsync);
                 return rates;
             },
             cancellationToken);
@@ -69,9 +69,9 @@ internal sealed partial class BinanceExchangeGateway
                 StringComparer.OrdinalIgnoreCase);
         }, cancellationToken);
 
-    /// <summary>24h volume in USDT (quote volume) for every symbol, one request.</summary>
+    /// <summary>24h volume in USDT (quote volume) for every symbol: one request of weight 40, cached for a minute.</summary>
     private Task<Dictionary<string, decimal>> GetVolumesAsync(CancellationToken cancellationToken) =>
-        GetOptionalAsync("GetVolumes", async () =>
+        _liquidity.GetVolumesAsync(() => GetOptionalAsync("GetVolumes", async () =>
         {
             var response = await _client.UsdFuturesApi.ExchangeData.GetTickersAsync(cancellationToken);
             EnsureSuccess(response);
@@ -79,7 +79,7 @@ internal sealed partial class BinanceExchangeGateway
             return tickers
                 .GroupBy(ticker => ticker.Symbol, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.First().QuoteVolume, StringComparer.OrdinalIgnoreCase);
-        }, cancellationToken);
+        }, cancellationToken), cancellationToken);
 
     private async Task<decimal?> FetchOpenInterestAsync(string symbol, CancellationToken cancellationToken)
     {

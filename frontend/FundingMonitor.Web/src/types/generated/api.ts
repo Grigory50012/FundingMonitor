@@ -19,6 +19,7 @@ export interface paths {
                     minAprPercent?: number;
                     maxAdversePriceSpreadPercent?: number;
                     sameFundingIntervalOnly?: boolean;
+                    minVolume24hUsd?: number;
                 };
                 header?: never;
                 path?: never;
@@ -59,6 +60,7 @@ export interface paths {
                     exchanges?: string;
                     minPriceSpreadPercent?: number;
                     maxAdverseAprPercent?: number;
+                    minVolume24hUsd?: number;
                 };
                 header?: never;
                 path?: never;

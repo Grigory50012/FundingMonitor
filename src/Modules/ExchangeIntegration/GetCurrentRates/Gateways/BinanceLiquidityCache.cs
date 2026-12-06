@@ -4,19 +4,23 @@ using Microsoft.Extensions.Logging;
 namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 /// <summary>
-/// Binance gives open interest one symbol per request, so it cannot be read with the other
-/// current data every cycle. This cache refreshes a batch of the oldest symbols in the
-/// background and keeps the last value (in coins) for each one.
+/// Binance liquidity data that is too heavy to read every 5-second cycle (request weight limit
+/// 2400 a minute per IP). Open interest comes one symbol per request: a batch of the oldest
+/// symbols is refreshed in the background and the last value (in coins) is kept. The 24h volume
+/// of all symbols costs weight 40, so it is read at most once a minute.
 /// </summary>
-internal sealed class BinanceOpenInterestCache(TimeProvider timeProvider, ILogger<BinanceOpenInterestCache> logger)
+internal sealed class BinanceLiquidityCache(TimeProvider timeProvider, ILogger<BinanceLiquidityCache> logger)
 {
-    /// <summary>Symbols refreshed per cycle: about 240 requests a minute at weight 1 with 10-second cycles.</summary>
-    internal const int BatchSize = 40;
+    /// <summary>Symbols refreshed per cycle: weight 20, about 240 a minute with 5-second cycles.</summary>
+    internal const int BatchSize = 20;
+    internal static readonly TimeSpan VolumeMaxAge = TimeSpan.FromMinutes(1);
     private const int Parallelism = 4;
 
     private readonly ConcurrentDictionary<string, (decimal Coins, DateTimeOffset UpdatedOnUtc)> _values =
         new(StringComparer.OrdinalIgnoreCase);
     private int _refreshing;
+    private readonly SemaphoreSlim _volumeLock = new(1, 1);
+    private (Dictionary<string, decimal> Values, DateTimeOffset FetchedOnUtc)? _volumes;
 
     /// <summary>Last known open interest in coins, or null when the symbol was not read yet.</summary>
     public decimal? Get(string symbol) => _values.TryGetValue(symbol, out var value) ? value.Coins : null;
@@ -54,6 +58,32 @@ internal sealed class BinanceOpenInterestCache(TimeProvider timeProvider, ILogge
                 Volatile.Write(ref _refreshing, 0);
             }
         });
+    }
+
+    /// <summary>
+    /// 24h volumes, read again only when the last read is older than <see cref="VolumeMaxAge"/>.
+    /// An empty result (a failed request) is not kept, so the next cycle retries.
+    /// </summary>
+    public async Task<Dictionary<string, decimal>> GetVolumesAsync(
+        Func<Task<Dictionary<string, decimal>>> fetch,
+        CancellationToken cancellationToken)
+    {
+        await _volumeLock.WaitAsync(cancellationToken);
+        try
+        {
+            var now = timeProvider.GetUtcNow();
+            if (_volumes is { } cached && now - cached.FetchedOnUtc < VolumeMaxAge)
+                return cached.Values;
+
+            var values = await fetch();
+            if (values.Count > 0)
+                _volumes = (values, now);
+            return values;
+        }
+        finally
+        {
+            _volumeLock.Release();
+        }
     }
 
     internal IReadOnlyList<string> SelectBatch(IEnumerable<string> symbols) =>

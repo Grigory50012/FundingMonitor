@@ -160,6 +160,26 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
+    public async Task HandleAsync_MinVolume_KeepsPairsWhereBothLegsTradeEnough()
+    {
+        var current = new StubCurrentRatesModule(
+        [
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true) with { Volume24hUsd = 5_000_000m },
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true) with { Volume24hUsd = 1_000_000m },
+            TestCurrentRate.Create("OKX", "BTC-USDT", 99m, -0.001m, -109.5m, true)
+        ]);
+        var handler = CreateHandler(current, new FundingArbitrageOptions());
+        var token = TestContext.Current.CancellationToken;
+
+        var pair = Assert.Single(await handler.HandleAsync(
+            new GetFundingArbitrageQuery(null, null, MinVolume24hUsd: 1_000_000m), token));
+        Assert.Equal(["Binance", "Bybit"], new[] { pair.ExchangeA, pair.ExchangeB });
+        // The weaker leg decides; OKX with unknown volume never passes the filter.
+        Assert.Empty(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null, MinVolume24hUsd: 1_000_001m), token));
+        Assert.Equal(3, (await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).Count);
+    }
+
+    [Fact]
     public async Task HandleAsync_InactiveRate_ReturnsEmpty()
     {
         var current = new StubCurrentRatesModule(
@@ -297,6 +317,7 @@ public sealed class ArbitrageModuleTests
         Assert.Empty(await handler.HandleAsync(query with { MinPriceSpreadPercent = 2.01m }, token));
         Assert.Empty(await handler.HandleAsync(query with { MaxAdverseAprPercent = 7.99m }, token));
         Assert.Empty(await handler.HandleAsync(query with { Exchanges = [ExchangeId.Parse("Bybit")] }, token));
+        Assert.Empty(await handler.HandleAsync(query with { MinVolume24hUsd = 1m }, token));
     }
 
     [Fact]

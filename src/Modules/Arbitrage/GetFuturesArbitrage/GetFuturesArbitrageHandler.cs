@@ -16,7 +16,8 @@ public sealed class GetFuturesArbitrageHandler
         var opportunities = new List<FuturesArbitrageDto>();
         foreach (var (a, b) in pairs)
         {
-            if (!ArbitragePair.Matches(a.Symbol, a.Exchange, b.Exchange, query.Symbol, query.Exchanges))
+            if (!ArbitragePair.Matches(a.Symbol, a.Exchange, b.Exchange, query.Symbol, query.Exchanges) ||
+                !ArbitragePair.HasVolume(a.Volume24hUsd, b.Volume24hUsd, query.MinVolume24hUsd))
                 continue;
 
             var spreadShortA = a.BidPrice!.Value - b.AskPrice!.Value;

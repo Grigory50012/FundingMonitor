@@ -7,4 +7,5 @@ internal sealed record GetFundingArbitrageQuery(
     IReadOnlyCollection<ExchangeId>? Exchanges,
     decimal? MinAprPercent = null,
     decimal? MaxAdversePriceSpreadPercent = null,
-    bool SameFundingIntervalOnly = false);
+    bool SameFundingIntervalOnly = false,
+    decimal? MinVolume24hUsd = null);

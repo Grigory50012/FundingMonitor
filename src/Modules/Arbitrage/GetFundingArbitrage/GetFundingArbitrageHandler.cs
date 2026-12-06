@@ -46,6 +46,10 @@ public sealed class GetFundingArbitrageHandler
         if (query.MaxAdversePriceSpreadPercent is { } maxAdverseSpreadPercent)
             filtered = filtered.Where(opportunity => opportunity.PriceSpreadPercent >= -maxAdverseSpreadPercent);
 
+        if (query.MinVolume24hUsd is not null)
+            filtered = filtered.Where(opportunity =>
+                ArbitragePair.HasVolume(opportunity.Volume24hUsdA, opportunity.Volume24hUsdB, query.MinVolume24hUsd));
+
         if (query.SameFundingIntervalOnly)
             filtered = filtered.Where(opportunity =>
                 opportunity.FundingIntervalHoursA is > 0 &&

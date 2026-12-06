@@ -9,6 +9,7 @@ export type GetArbitrageParams = {
   minAprPercent?: number;
   maxAdversePriceSpreadPercent?: number;
   sameFundingIntervalOnly?: boolean;
+  minVolume24hUsd?: number;
 };
 
 export async function getArbitrage(
@@ -26,6 +27,8 @@ export async function getArbitrage(
     queryParams.set("minAprPercent", String(params.minAprPercent));
   if (params?.maxAdversePriceSpreadPercent !== undefined)
     queryParams.set("maxAdversePriceSpreadPercent", String(params.maxAdversePriceSpreadPercent));
+  if (params?.minVolume24hUsd !== undefined)
+    queryParams.set("minVolume24hUsd", String(params.minVolume24hUsd));
   if (params?.sameFundingIntervalOnly)
     queryParams.set("sameFundingIntervalOnly", "true");
 

@@ -405,6 +405,9 @@ export function DashboardPage() {
               <PercentFilter key={field} field={field} label={label} prefix={prefix} value={arbitrageFilters[field]}
                 onChange={value => setArbitrageFilters({ ...arbitrageFilters, [field]: value })} />
             ))}
+            <PercentFilter field="minVolume24hUsd" label="Минимальный объём торгов за 24 ч на каждой из двух бирж, $ (например 500K или 1M)"
+              prefix="Объём от" unit="$" value={arbitrageFilters.minVolume24hUsd}
+              onChange={value => setArbitrageFilters({ ...arbitrageFilters, minVolume24hUsd: value })} />
             <button
               type="button"
               className="dashboard-control"
