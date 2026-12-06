@@ -119,7 +119,7 @@ function ExchangeCell({ leg, now, border = cellBorder }: { leg: Leg; now: number
   );
 }
 
-/** Entry price, with the leg's 24h volume and open interest under it (orange when the volume is low). */
+/** Entry price, with the leg's 24h volume and open interest under it; only a low volume is orange. */
 function PriceCell({ leg, format, border = cellBorder }: { leg: Leg; format: PriceFormat; border?: CellBorder }) {
   const liquidity = liquidityCaption(leg.volume24hUsd, leg.openInterestUsd);
   return (
@@ -128,11 +128,12 @@ function PriceCell({ leg, format, border = cellBorder }: { leg: Leg; format: Pri
       {liquidity && (
         <p
           className="panel-caption whitespace-nowrap"
-          style={{ color: liquidity.low ? "var(--tg-warning)" : "var(--tg-text-tertiary)" }}
+          style={{ color: "var(--tg-text-tertiary)" }}
           title={`${leg.exchange}: объём торгов за 24 ч и открытый интерес (сумма открытых позиций)${liquidity.low
             ? ". Объём меньше $1M: крупную позицию сложно открыть и закрыть без сдвига цены" : ""}`}
         >
-          {liquidity.text}
+          <span style={liquidity.low ? { color: "var(--tg-warning)" } : undefined}>{liquidity.volume}</span>
+          {liquidity.openInterest && ` · ${liquidity.openInterest}`}
         </p>
       )}
     </td>

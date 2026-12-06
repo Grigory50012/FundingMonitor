@@ -229,12 +229,14 @@ export function formatUsdCompact(value: number | null | undefined) {
 }
 
 /**
- * Caption under a leg's price: 24h volume and open interest. Low means a volume under
- * LOW_VOLUME_USD; null when the exchange gave neither.
+ * Caption under a leg's price: 24h volume and open interest, as separate parts so only the
+ * volume is highlighted when it is under LOW_VOLUME_USD. Null when the exchange gave neither.
  */
 export function liquidityCaption(volume24hUsd: number | null | undefined, openInterestUsd: number | null | undefined) {
   if (volume24hUsd == null && openInterestUsd == null) return null;
-  const parts = [`об. ${formatUsdCompact(volume24hUsd)}`];
-  if (openInterestUsd != null) parts.push(`OI ${formatUsdCompact(openInterestUsd)}`);
-  return { text: parts.join(" · "), low: volume24hUsd != null && volume24hUsd < LOW_VOLUME_USD };
+  return {
+    volume: `об. ${formatUsdCompact(volume24hUsd)}`,
+    openInterest: openInterestUsd == null ? null : `OI ${formatUsdCompact(openInterestUsd)}`,
+    low: volume24hUsd != null && volume24hUsd < LOW_VOLUME_USD,
+  };
 }

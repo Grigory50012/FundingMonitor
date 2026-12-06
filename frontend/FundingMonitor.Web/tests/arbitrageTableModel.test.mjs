@@ -171,8 +171,8 @@ test("USD amounts are compact, with a comma", () => {
 });
 
 test("liquidity caption: volume and open interest, low below $1M volume", () => {
-  assert.deepEqual(liquidityCaption(12_300_000, 4_500_000), { text: "об. $12,3M · OI $4,5M", low: false });
-  assert.deepEqual(liquidityCaption(400_000, null), { text: "об. $400K", low: true });
-  assert.deepEqual(liquidityCaption(null, 2_000_000), { text: "об. — · OI $2M", low: false });
+  assert.deepEqual(liquidityCaption(12_300_000, 4_500_000), { volume: "об. $12,3M", openInterest: "OI $4,5M", low: false });
+  assert.deepEqual(liquidityCaption(400_000, null), { volume: "об. $400K", openInterest: null, low: true });
+  assert.deepEqual(liquidityCaption(null, 2_000_000), { volume: "об. —", openInterest: "OI $2M", low: false });
   assert.equal(liquidityCaption(null, undefined), null);
 });
