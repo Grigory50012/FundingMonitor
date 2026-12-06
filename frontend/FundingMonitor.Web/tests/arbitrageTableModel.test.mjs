@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableM
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { orientShortFirst, dailyFundingPercent, fundingEffect } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 // 1000XEC from the API: Binance is A (long), Bybit is B (short).
 const row = {
@@ -65,4 +65,27 @@ test("rate effect: short receives positive rates, long receives negative ones", 
   assert.equal(fundingEffect(-0.025, "short"), -0.025);
   assert.equal(fundingEffect(-0.01726559, "long"), 0.01726559);
   assert.equal(fundingEffect(0.001, null), null);
+});
+
+test("time until the next payment", () => {
+  assert.equal(formatTimeUntil(33 * 60_000), "33м");
+  assert.equal(formatTimeUntil(32 * 60_000 + 1), "33м");
+  assert.equal(formatTimeUntil(125 * 60_000), "2ч 5м");
+  assert.equal(formatTimeUntil(4 * 3_600_000), "4ч");
+  assert.equal(formatTimeUntil(0), "сейчас");
+  assert.equal(formatTimeUntil(-5000), "сейчас");
+});
+
+test("APR breakdown: short receives its APR, long pays its APR", () => {
+  // 1000XEC: Short Bybit −2.5% / 8h, Long Binance −1.4519% / 4h.
+  const result = aprBreakdown(
+    { exchange: "Bybit", rate: -0.025, payments: 3, apr: -2737.5 },
+    { exchange: "Binance", rate: -0.014519, payments: 6, apr: -3179.661 },
+  );
+  assert.equal(result.short.receives, false);
+  assert.equal(result.short.effect, -2737.5);
+  assert.equal(result.long.receives, true);
+  assert.ok(Math.abs(result.long.effect - 3179.661) < 1e-9);
+  assert.ok(Math.abs(result.total - 442.161) < 1e-9);
+  assert.ok(Math.abs(result.daily - 442.161 / 365) < 1e-9);
 });

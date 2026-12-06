@@ -8,7 +8,7 @@ import { PriceValue } from "../../shared/ui/PriceValue";
 import { buildPriceFormats } from "../../shared/lib/priceFormat";
 import type { PriceFormat } from "../../shared/lib/priceFormat";
 import type { FundingArbitrageDto } from "../../types";
-import { calcFundingRate, dailyFundingPercent, fundingEffect, orientShortFirst } from "./arbitrageTableModel";
+import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatTimeUntil, fundingEffect, orientShortFirst } from "./arbitrageTableModel";
 
 export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
 
@@ -120,7 +120,7 @@ function PriceCell({ leg, format }: { leg: Leg; format: PriceFormat }) {
 }
 
 /** Rate coloured by its effect on the position: green when the leg receives funding, red when it pays. */
-function FundingCells({ leg }: { leg: Leg }) {
+function FundingCells({ leg, now }: { leg: Leg; now: number }) {
   if (!leg.funding) return null;
   const percent = calcFundingRate(leg.funding.rate);
   const effect = fundingEffect(percent, leg.role);
@@ -137,7 +137,12 @@ function FundingCells({ leg }: { leg: Leg }) {
         </p>
       </td>
       <td className="px-4 py-2 text-center border-l" style={cellBorder}>
-        {new Date(leg.funding.nextFundingTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        <p>{new Date(leg.funding.nextFundingTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+        <p className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
+          {Number.isFinite(Date.parse(leg.funding.nextFundingTime)) &&
+            (Date.parse(leg.funding.nextFundingTime) <= now ? "выплата сейчас"
+              : `через ${formatTimeUntil(Date.parse(leg.funding.nextFundingTime) - now)}`)}
+        </p>
       </td>
     </>
   );
@@ -150,6 +155,29 @@ function AprValue({ row }: { row: ArbitrageRow }) {
   const color = apr === null || apr === 0 ? "var(--tg-text-tertiary)"
     : apr > 0 ? "var(--tg-positive)" : "var(--tg-negative)";
   return <span style={{ color }}>{text}</span>;
+}
+
+function signedPercent(value: number, digits = 2) {
+  return `${value > 0 ? "+" : ""}${formatPercent(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+/** Breakdown of the pair's APR for the tooltip; the row must be short-first. */
+function aprTitle(row: FundingArbitrageDto) {
+  if (row.shortExchange == null || row.aprSpread == null) return undefined;
+  const breakdown = aprBreakdown(
+    { exchange: row.exchangeA, rate: row.fundingRateA, payments: row.paymentsA, apr: row.aprA },
+    { exchange: row.exchangeB, rate: row.fundingRateB, payments: row.paymentsB, apr: row.aprB },
+  );
+  const leg = (role: string, value: typeof breakdown.short) =>
+    `${role} ${value.exchange}: ${formatFundingRate(calcFundingRate(value.rate))} × ${value.payments} вып./день × 365 → ` +
+    `${value.receives ? "получает" : "платит"} ${formatPercent(Math.abs(value.effect))} годовых`;
+  return [
+    leg("Short", breakdown.short),
+    leg("Long", breakdown.long),
+    "",
+    `Итого: ${signedPercent(breakdown.total)} APR ≈ ${signedPercent(breakdown.daily, 3)} в сутки`,
+    "При текущих ставках, без комиссий и спреда цены",
+  ].join("\n");
 }
 
 function DailyIncome({ row }: { row: FundingArbitrageDto }) {
@@ -177,13 +205,15 @@ function PriceSpread({ item, format }: { item: ArbitrageRow; format: PriceFormat
 }
 
 /** The two table rows of one pair: Short first, then Long. */
-function PairRows({ row, symbolCell, priceFormat, onClick }: {
+function PairRows({ row, symbolCell, priceFormat, now, onClick }: {
   row: ArbitrageRow;
   symbolCell: React.ReactNode;
   priceFormat: PriceFormat;
+  now: number;
   onClick?: (row: ArbitrageRow) => void;
 }) {
   const view = orientShortFirst(row);
+  const title = "fundingRateA" in view ? aprTitle(view) : undefined;
   const first = getLeg(view, "A");
   const second = getLeg(view, "B");
   const handleClick = () => onClick?.(row);
@@ -196,20 +226,20 @@ function PairRows({ row, symbolCell, priceFormat, onClick }: {
         <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>
           <PriceSpread item={view} format={priceFormat} />
         </td>
-        <FundingCells leg={first} />
+        <FundingCells leg={first} now={now} />
         {"fundingRateA" in view && (
-          <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>
+          <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder} title={title}>
             <DailyIncome row={view} />
           </td>
         )}
-        <td className="px-4 py-3 text-center panel-value border-l align-middle" rowSpan={2} style={cellBorder}>
+        <td className="px-4 py-3 text-center panel-value border-l align-middle" rowSpan={2} style={cellBorder} title={title}>
           <AprValue row={view} />
         </td>
       </tr>
       <tr className="border-t transition-colors cursor-pointer" onClick={handleClick} style={cellBorder}>
         <ExchangeCell leg={second} />
         <PriceCell leg={second} format={priceFormat} />
-        <FundingCells leg={second} />
+        <FundingCells leg={second} now={now} />
       </tr>
     </>
   );
@@ -267,6 +297,12 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     (value) => typeof value === "number" && [25, 50, 100].includes(value));
   const [previousFiltersKey, setPreviousFiltersKey] = useState(filtersKey);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Countdowns to the next payment tick on their own, also without auto-refresh.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Numeric columns start with the best values on top: desc → asc → off.
   const handleSort = (column: SortColumn) => {
@@ -410,6 +446,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   <PairRows
                     row={group.best}
                     priceFormat={priceFormat}
+                    now={now}
                     onClick={onArbitrageClick}
                     symbolCell={
                       <div className="flex items-center justify-center gap-1">
@@ -441,6 +478,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                       key={`${item.symbol}-${item.exchangeA}-${item.exchangeB}`}
                       row={item}
                       priceFormat={priceFormat}
+                      now={now}
                       onClick={onArbitrageClick}
                       symbolCell={null}
                     />

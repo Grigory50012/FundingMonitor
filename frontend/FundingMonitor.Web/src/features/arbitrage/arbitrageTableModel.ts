@@ -41,3 +41,29 @@ export function fundingEffect(rate: number, role: "short" | "long" | null) {
 }
 
 export const calcFundingRate = (rate: number): number => rate * 100;
+
+/** "33м", "2ч 5м", "4ч"; "сейчас" once the time has come. */
+export function formatTimeUntil(ms: number) {
+  if (ms <= 0) return "сейчас";
+  const minutes = Math.ceil(ms / 60_000);
+  if (minutes < 60) return `${minutes}м`;
+  const rest = minutes % 60;
+  return rest ? `${Math.floor(minutes / 60)}ч ${rest}м` : `${minutes / 60}ч`;
+}
+
+type FundingLeg = { exchange: string; rate: number; payments: number; apr: number };
+
+/**
+ * Where the pair's APR comes from: the short leg receives its APR, the long leg
+ * pays its APR, so the total is aprShort − aprLong (rates as fractions, APR in percent).
+ */
+export function aprBreakdown(short: FundingLeg, long: FundingLeg) {
+  const shortEffect = short.apr;
+  const longEffect = -long.apr;
+  return {
+    short: { ...short, effect: shortEffect, receives: shortEffect >= 0 },
+    long: { ...long, effect: longEffect, receives: longEffect >= 0 },
+    total: shortEffect + longEffect,
+    daily: (shortEffect + longEffect) / 365,
+  };
+}
