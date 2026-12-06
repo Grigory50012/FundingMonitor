@@ -76,9 +76,15 @@ export function RefreshControl({updatedAt, autoRefresh, setAutoRefresh, paused}:
   );
 }
 
+/** Whether any filter differs from its default; key order and extra saved keys do not matter. */
+function filtersChanged<T extends object>(filters: T, defaults: T) {
+  return (Object.keys(defaults) as (keyof T)[]).some((key) =>
+    JSON.stringify(filters[key] ?? defaults[key]) !== JSON.stringify(defaults[key]));
+}
+
 /** Shown only when some filter is set. */
-export function ResetButton({visible, onReset}: {visible: boolean; onReset: () => void}) {
-  if (!visible) return null;
+export function ResetButton<T extends object>({filters, defaults, onReset}: {filters: T; defaults: T; onReset: () => void}) {
+  if (!filtersChanged(filters, defaults)) return null;
   return (
     <button
       type="button"

@@ -134,11 +134,21 @@ function ExchangeSelect({ selected, onChange }: { selected: ExchangeType[]; onCh
   const close = React.useCallback(() => setOpen(false), []);
   useDismiss(ref, open, close);
 
+  // Older saved filters may list every exchange: that is no filter, so "Сбросить" should not show.
+  useEffect(() => {
+    if (selected.length === EXCHANGES.length) onChange([]);
+  }, [selected.length, onChange]);
+
   // None or all selected means no filter.
   const active = selected.length > 0 && selected.length < EXCHANGES.length;
   const label = active ? EXCHANGES.filter((exchange) => selected.includes(exchange)).join(", ") : "Все биржи";
-  const toggle = (exchange: ExchangeType) =>
-    onChange(selected.includes(exchange) ? selected.filter((item) => item !== exchange) : [...selected, exchange]);
+  // Without a filter every exchange is shown as checked; unchecking one narrows the list.
+  // A list that becomes all or nothing is stored as no filter.
+  const checked = active ? selected : EXCHANGES;
+  const toggle = (exchange: ExchangeType) => {
+    const next = checked.includes(exchange) ? checked.filter((item) => item !== exchange) : [...checked, exchange];
+    onChange(next.length === 0 || next.length === EXCHANGES.length ? [] : next);
+  };
 
   return (
     <div className="relative" ref={ref}>
@@ -154,13 +164,13 @@ function ExchangeSelect({ selected, onChange }: { selected: ExchangeType[]; onCh
       {open && (
         <div className="popover w-44">
           {EXCHANGES.map((exchange) => (
-            <button key={exchange} type="button" role="menuitemcheckbox" aria-checked={selected.includes(exchange)}
+            <button key={exchange} type="button" role="menuitemcheckbox" aria-checked={checked.includes(exchange)}
               className="popover-item" onClick={() => toggle(exchange)}>
               {exchange}
-              {selected.includes(exchange) && <Check />}
+              {checked.includes(exchange) && <Check />}
             </button>
           ))}
-          {selected.length > 0 && <>
+          {active && <>
             <div className="mx-1 my-1 h-px bg-[var(--tg-border)]" />
             <button type="button" className="popover-item text-[var(--tg-text-secondary)]" onClick={() => onChange([])}>
               Все биржи

@@ -418,7 +418,8 @@ export function DashboardPage() {
               = Равные интервалы
             </button>
             <ResetButton
-              visible={JSON.stringify(arbitrageFilters) !== JSON.stringify(EMPTY_ARBITRAGE_FILTERS)}
+              filters={arbitrageFilters}
+              defaults={EMPTY_ARBITRAGE_FILTERS}
               onReset={() => setArbitrageFilters(EMPTY_ARBITRAGE_FILTERS)}
             />
           </div>

@@ -43,7 +43,7 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, onUpdate
         selectedExchanges={filters.exchanges} onExchangesChange={exchanges => update({ ...filters, exchanges })} availableSymbols={availableSymbols}/>
       {fields.map(([key, label, prefix]) => <PercentFilter key={key} field={key} label={label} prefix={prefix} value={filters[key]}
         onChange={value => update({ ...filters, [key]: value })} />)}
-      <ResetButton visible={JSON.stringify(filters) !== JSON.stringify(defaults)} onReset={() => update(defaults)} />
+      <ResetButton filters={filters} defaults={defaults} onReset={() => update(defaults)} />
     </div>
     {!valid ? <p>Введите число от 0</p> : query.isError ? <p role="alert">Не удалось загрузить арбитраж фьючерсов</p>
       : <div className="flex-1 min-h-0" onMouseEnter={() => onHoverChange(true)} onMouseLeave={() => onHoverChange(false)}><ArbitrageTable futures data={query.data ?? []} filtersKey={JSON.stringify(params)} isLoading={query.isPending}
