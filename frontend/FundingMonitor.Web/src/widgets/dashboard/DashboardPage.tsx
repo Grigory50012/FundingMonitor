@@ -1,5 +1,5 @@
 import { filterHistoryByExchange } from "../../features/historical-rates/historyChartModel";
-import { PercentFilter, ArbitrageActions, RefreshStatus } from "../../features/arbitrage/ArbitrageControls";
+import { PercentFilter, RefreshControl, ResetButton } from "../../features/arbitrage/ArbitrageControls";
 import { useMemo, useState } from "react";
 import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
 import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/ArbitrageTable";
@@ -67,6 +67,7 @@ function getIntervalChanges(payments: number[], gaps: number[], periodStart: num
 export function DashboardPage() {
   const [mode, setMode] = useState<"funding" | "futures">("funding");
   const [tableHovered, setTableHovered] = useState(false);
+  const [futuresUpdatedAt, setFuturesUpdatedAt] = useState(0);
   const {
     mainFilters,
     setMainFilters,
@@ -335,7 +336,10 @@ export function DashboardPage() {
 
         {/* Fits the screen, so the table scrolls inside a fully visible panel instead of competing with the page scroll. */}
         <Panel className="relative mt-3 p-6 flex flex-col h-[clamp(480px,calc(100dvh-1.5rem),900px)]">
-          <div className="mb-3 flex gap-2" role="tablist" aria-label="Вид арбитража">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="panel-title text-base font-semibold text-[var(--tg-text)]">Арбитраж</h2>
+  <div className="flex rounded-lg border border-[var(--tg-border)] p-0.5" role="tablist" aria-label="Вид арбитража">
             {(["funding", "futures"] as const).map(value => (
               <button key={value} type="button" role="tab" id={"tab-" + value} aria-controls="arbitrage-results" aria-selected={mode === value}
                 tabIndex={mode === value ? 0 : -1}
@@ -346,19 +350,23 @@ export function DashboardPage() {
                   setMode(next);
                   document.getElementById("tab-" + next)?.focus();
                 }}
-                className="dashboard-control aria-selected:bg-[var(--tg-button)] aria-selected:text-[var(--tg-button-text)]"
+                className="rounded-md px-3 py-1 text-sm text-[var(--tg-text-secondary)] transition-colors hover:text-[var(--tg-text)] aria-selected:bg-[var(--tg-button)] aria-selected:text-[var(--tg-button-text)]"
                 onClick={() => setMode(value)}>
-                {value === "funding" ? "Арбитраж фандинга" : "Арбитраж фьючерсов"}
+                {value === "funding" ? "Фандинг" : "Фьючерсы"}
               </button>
             ))}
           </div>
-          <div role="tabpanel" id="arbitrage-results" aria-labelledby={"tab-" + mode} className="flex min-h-0 flex-1 flex-col">
-          {mode === "futures" ? <FuturesPanel availableSymbols={availableCoins} autoRefresh={arbitrageAutoRefresh}
-            setAutoRefresh={setArbitrageAutoRefresh} onSelect={selectOpportunity} /> : <>
-          <div className="mb-4 flex flex-wrap items-start gap-2 text-xs">
-            <div className="relative flex min-h-7 items-center gap-2">
-              
-              <div className="group">
+            </div>
+            <div className="flex items-center gap-3">
+              <RefreshControl
+                updatedAt={mode === "funding" ? arbitrage.updatedAt : futuresUpdatedAt}
+                autoRefresh={arbitrageAutoRefresh}
+                setAutoRefresh={setArbitrageAutoRefresh}
+                paused={tableHovered}
+              />
+              {/* The legend describes the funding table. */}
+              {mode === "funding" && (
+              <div className="group relative">
                 <button
                   type="button"
                   aria-label="Пояснения к таблице арбитража"
@@ -370,7 +378,7 @@ export function DashboardPage() {
                 <div
                   id="arbitrage-table-help"
                   role="tooltip"
-                  className="pointer-events-none absolute top-full left-0 z-[60] w-[46rem] max-w-[calc(100vw-4rem)] pt-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                  className="pointer-events-none absolute top-full right-0 z-[60] w-[46rem] max-w-[calc(100vw-4rem)] pt-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
                 >
                   <div className="grid max-h-[75vh] gap-x-5 overflow-y-auto rounded-xl border border-[var(--tg-border)] bg-[var(--tg-bg-secondary)] p-3 panel-text leading-snug text-[var(--tg-text)] shadow-lg md:grid-cols-2">
                     <div className="space-y-1">
@@ -402,7 +410,13 @@ export function DashboardPage() {
                   </div>
                 </div>
               </div>
+              )}
             </div>
+          </div>
+          <div role="tabpanel" id="arbitrage-results" aria-labelledby={"tab-" + mode} className="flex min-h-0 flex-1 flex-col">
+          {mode === "futures" ? <FuturesPanel availableSymbols={availableCoins} autoRefresh={arbitrageAutoRefresh && !tableHovered}
+            onSelect={selectOpportunity} onUpdatedAt={setFuturesUpdatedAt} onHoverChange={setTableHovered} /> : <>
+          <div className="mb-4 flex flex-wrap items-start gap-2 text-xs">
             <CompactFilter
               selectedExchanges={arbitrageFilters.exchanges}
               onExchangesChange={(exchanges) =>
@@ -440,7 +454,10 @@ export function DashboardPage() {
               </span>
               <span>Равные интервалы</span>
             </label>
-            <ArbitrageActions autoRefresh={arbitrageAutoRefresh} setAutoRefresh={setArbitrageAutoRefresh} onReset={() => setArbitrageFilters(EMPTY_ARBITRAGE_FILTERS)} />
+            <ResetButton
+              visible={JSON.stringify(arbitrageFilters) !== JSON.stringify(EMPTY_ARBITRAGE_FILTERS)}
+              onReset={() => setArbitrageFilters(EMPTY_ARBITRAGE_FILTERS)}
+            />
           </div>
           <div className="flex-1 min-h-0" hidden={!arbitrageFiltersValid}
             onMouseEnter={() => setTableHovered(true)} onMouseLeave={() => setTableHovered(false)}>
@@ -450,7 +467,6 @@ export function DashboardPage() {
                 isLoading={arbitrage.isLoading}
                 onArbitrageClick={selectOpportunity}
                 selected={direction && mainFilters.symbol ? { symbol: mainFilters.symbol, ...direction } : null}
-                status={<RefreshStatus updatedAt={arbitrage.updatedAt} autoRefresh={arbitrageAutoRefresh} paused={tableHovered} />}
               />
           </div>
           </>}

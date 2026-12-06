@@ -20,8 +20,6 @@ interface ArbitrageTableProps {
   onArbitrageClick?: (row: ArbitrageRow) => void;
   /** Pair open in the history panel; its rows are highlighted. */
   selected?: { symbol: string; short: string; long: string } | null;
-  /** Shown next to the coin count, e.g. when the data was last updated. */
-  status?: React.ReactNode;
 }
 
 type SortColumn = "aprSpread" | "spreadApr3d" | "priceSpreadPercent" | "symbol";
@@ -412,7 +410,6 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   isLoading = false,
   onArbitrageClick,
   selected = null,
-  status,
 }) => {
   const priceFormats = useMemo(() => buildPriceFormats(data.flatMap((item) =>
     [item.bidPriceA, item.askPriceA, item.bidPriceB, item.askPriceB]
@@ -644,13 +641,9 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
             })}
         </table>
       </div>
-      {/* Three fixed columns: the live "updated N s ago" text must not shift the page size picker. */}
+      {/* Three fixed columns: the page size picker stays centred whatever the counts. */}
       <nav aria-label="Страницы арбитражных возможностей" className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--tg-border)] pt-3 panel-text text-[var(--tg-text-secondary)]">
-        <span className="flex min-w-0 items-center gap-2 justify-self-start tabular-nums">
-          <span>{pagination.start}–{pagination.end} из {groupedData.length} монет</span>
-          {status && <span aria-hidden="true">·</span>}
-          {status}
-        </span>
+        <span className="justify-self-start tabular-nums">{pagination.start}–{pagination.end} из {groupedData.length} монет</span>
         <label className="flex items-center gap-2">
           <span>На странице</span>
           <select

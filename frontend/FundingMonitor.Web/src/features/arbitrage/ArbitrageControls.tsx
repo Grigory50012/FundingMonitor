@@ -30,46 +30,54 @@ export function PercentFilter({field, label, placeholder, value, compact = false
   );
 }
 
-/** How fresh the table is; while the cursor is over the table, updates wait so rows do not jump. */
-export function RefreshStatus({updatedAt, autoRefresh, paused}: {updatedAt: number; autoRefresh: boolean; paused: boolean}) {
+/**
+ * How fresh the table is, with a pause/resume button. While the cursor is over the
+ * table, updates wait so rows do not jump.
+ */
+export function RefreshControl({updatedAt, autoRefresh, setAutoRefresh, paused}: {
+  updatedAt: number;
+  autoRefresh: boolean;
+  setAutoRefresh: (value: boolean) => void;
+  paused: boolean;
+}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(id);
   }, []);
-  if (!updatedAt) return null;
   const age = Math.max(0, now - updatedAt);
+  const ageText = !updatedAt ? "" : `обновлено ${age < 2_000 ? "только что" : `${formatAge(age)} назад`}`;
+  const state = !autoRefresh ? "остановлено" : paused ? "пауза" : "";
   return (
-    <span className="whitespace-nowrap text-xs tabular-nums text-[var(--tg-text-tertiary)]" aria-live="off"
-      title={paused ? "Пока курсор над таблицей, строки не обновляются и не перескакивают. Уведите курсор, чтобы продолжить" : undefined}>
-      {autoRefresh && paused ? "пауза · " : ""}обновлено {age < 2_000 ? "только что" : `${formatAge(age)} назад`}
-    </span>
+    <div className="flex items-center gap-2 text-xs tabular-nums text-[var(--tg-text-tertiary)]">
+      <span className="whitespace-nowrap" aria-live="off"
+        title={autoRefresh && paused ? "Пока курсор над таблицей, строки не обновляются и не перескакивают" : undefined}>
+        {[state, ageText].filter(Boolean).join(" · ")}
+      </span>
+      <button
+        type="button"
+        className="dashboard-control size-7 justify-center px-0"
+        aria-pressed={!autoRefresh}
+        aria-label={autoRefresh ? "Остановить автообновление" : "Возобновить автообновление"}
+        title={autoRefresh ? "Остановить автообновление (каждые 5 секунд)" : "Возобновить автообновление"}
+        onClick={() => setAutoRefresh(!autoRefresh)}
+      >
+        {autoRefresh ? "⏸\uFE0E" : "▶\uFE0E"}
+      </button>
+    </div>
   );
 }
 
-export function ArbitrageActions({autoRefresh, setAutoRefresh, onReset}: {autoRefresh: boolean; setAutoRefresh: (value: boolean) => void; onReset: () => void}) {
+/** Shown only when some filter is set. */
+export function ResetButton({visible, onReset}: {visible: boolean; onReset: () => void}) {
+  if (!visible) return null;
   return (
-<div className="ml-auto flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                className="dashboard-control text-[var(--tg-text-secondary)] hover:text-[var(--tg-text)]"
-                onClick={onReset}
-              >
-                Сбросить
-              </button>
-              <label className="dashboard-control cursor-pointer" title="Обновлять арбитражные возможности каждые 5 секунд">
-                <input
-                  className="peer sr-only"
-                  type="checkbox"
-                  role="switch"
-                  checked={autoRefresh}
-                  onChange={(event) => setAutoRefresh(event.target.checked)}
-                />
-                <span aria-hidden="true" className="flex h-4 w-7 shrink-0 items-center rounded-full bg-[var(--tg-hint)] p-0.5 transition-colors peer-checked:bg-[var(--tg-button)] peer-checked:[&>span]:translate-x-3">
-                  <span className="size-3 rounded-full bg-white transition-transform" />
-                </span>
-                <span>Автообновление</span>
-              </label>
-            </div>
+    <button
+      type="button"
+      className="dashboard-control ml-auto text-[var(--tg-text-secondary)] hover:text-[var(--tg-text)]"
+      onClick={onReset}
+    >
+      ✕ Сбросить
+    </button>
   );
 }
