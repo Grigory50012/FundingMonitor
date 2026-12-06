@@ -40,7 +40,7 @@ export function RefreshStatus({updatedAt, autoRefresh, paused}: {updatedAt: numb
   if (!updatedAt) return null;
   const age = Math.max(0, now - updatedAt);
   return (
-    <span className="whitespace-nowrap text-xs text-[var(--tg-text-tertiary)]" aria-live="off"
+    <span className="whitespace-nowrap text-xs tabular-nums text-[var(--tg-text-tertiary)]" aria-live="off"
       title={paused ? "Пока курсор над таблицей, строки не обновляются и не перескакивают. Уведите курсор, чтобы продолжить" : undefined}>
       {autoRefresh && paused ? "пауза · " : ""}обновлено {age < 2_000 ? "только что" : `${formatAge(age)} назад`}
     </span>

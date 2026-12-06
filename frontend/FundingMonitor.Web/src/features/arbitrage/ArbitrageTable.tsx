@@ -617,8 +617,9 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
             })}
         </table>
       </div>
-      <nav aria-label="Страницы арбитражных возможностей" className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--tg-border)] pt-3 panel-text text-[var(--tg-text-secondary)]">
-        <span className="flex items-center gap-2">
+      {/* Three fixed columns: the live "updated N s ago" text must not shift the page size picker. */}
+      <nav aria-label="Страницы арбитражных возможностей" className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--tg-border)] pt-3 panel-text text-[var(--tg-text-secondary)]">
+        <span className="flex min-w-0 items-center gap-2 justify-self-start tabular-nums">
           <span>{pagination.start}–{pagination.end} из {groupedData.length} монет</span>
           {status && <span aria-hidden="true">·</span>}
           {status}
@@ -633,7 +634,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
             {[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 justify-self-end">
           <button type="button" className="dashboard-control disabled:opacity-40" disabled={pagination.page === 1} onClick={() => setPage(1)} aria-label="Первая страница">«</button>
           <button type="button" className="dashboard-control disabled:opacity-40" disabled={pagination.page === 1} onClick={() => setPage(pagination.page - 1)}>Назад</button>
           <span className="px-2" aria-live="polite">{pagination.page} / {pagination.pageCount}</span>
