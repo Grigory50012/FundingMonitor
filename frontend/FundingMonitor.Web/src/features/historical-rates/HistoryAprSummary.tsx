@@ -1,16 +1,23 @@
-import { formatPercent } from "../../shared/lib/format";
+import { formatNumber, formatPercent } from "../../shared/lib/format";
 import { getHistorySeriesPresentation, orderHistoryExchanges, type HistoryDirection } from "./historySeriesPresentation";
-import { PERIODS, type AprPeriodStatsDto, type ExchangeType } from "../../types";
+import { PERIODS, type ExchangeType } from "../../types";
+import type { HistoryAprStat } from "./aprStats";
 import { TIME_RANGES, type TimeRangeType } from "../../types/history";
 
 interface Props {
   direction: HistoryDirection;
   exchanges: ExchangeType[];
-  data: AprPeriodStatsDto[];
+  data: HistoryAprStat[];
   isLoading: boolean;
-  error: string | null;
+  error?: string | null;
   selectedPeriod: TimeRangeType;
   onPeriodChange: (period: TimeRangeType) => void;
+}
+
+function partialNote(stat: HistoryAprStat | undefined) {
+  return stat?.partial
+    ? `История есть только за ${formatNumber(Math.round(stat.coveredDays * 10) / 10)} дн. из ${stat.days} — APR занижен`
+    : undefined;
 }
 
 const columnHighlight = "color-mix(in srgb, var(--tg-button) 9%, transparent)";
@@ -55,15 +62,20 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
               return (
                 <span key={label}
                   className={`whitespace-nowrap px-1 text-right transition-colors duration-150 md:py-1 ${stat ? "cursor-help" : ""} ${lastRow ? "rounded-b" : ""}`}
-                  style={days === selectedDays ? { backgroundColor: columnHighlight } : undefined}
+                  style={{
+                    backgroundColor: days === selectedDays ? columnHighlight : undefined,
+                    color: stat?.partial ? "var(--tg-text-tertiary)" : undefined,
+                  }}
                   title={stat && [
                   `${exchange} · ${label}`,
+                  partialNote(stat),
                   `Сумма ставок: ${formatPercent(stat.totalFundingRatePercent, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`,
                   `Количество выплат: ${stat.paymentsCount}`,
                   `Средняя ставка за выплату: ${formatPercent(stat.avgFundingRatePercent, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`,
-                ].join("\n")}>
+                ].filter(Boolean).join("\n")}>
                   <span className="text-[var(--tg-text-secondary)] md:hidden">APR · {label} </span>
                   {stat ? formatPercent(stat.apr) : "—"}
+                  {stat?.partial && <sup aria-hidden="true">*</sup>}
                 </span>
               );
             })}
@@ -80,13 +92,16 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
             const short = data.find(item => item.period === label && item.exchange === direction.short);
             const long = data.find(item => item.period === label && item.exchange === direction.long);
             const delta = short && long ? short.apr - long.apr : null;
+            const note = [short, long].filter((stat) => stat?.partial).map((stat) => `${stat!.exchange}: ${partialNote(stat)}`).join("; ") || undefined;
             const color = delta === null || delta === 0 ? "var(--tg-text-tertiary)"
               : delta > 0 ? "var(--tg-positive)" : "var(--tg-negative)";
             return (
-              <span key={label} className="rounded-b whitespace-nowrap px-1 text-right font-semibold transition-colors duration-150 md:py-1"
+              <span key={label} className={`rounded-b whitespace-nowrap px-1 text-right font-semibold transition-colors duration-150 md:py-1 ${note ? "cursor-help" : ""}`}
+                title={note && `Неполные данные: ${note}`}
                 style={{ color, backgroundColor: days === selectedDays ? columnHighlight : undefined }}>
                 <span className="md:hidden">{label} </span>
                 {delta === null ? "—" : `${delta > 0 ? "+" : ""}${formatPercent(delta)}`}
+                {note && <sup aria-hidden="true">*</sup>}
               </span>
             );
           })}

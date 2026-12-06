@@ -3,7 +3,6 @@ import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { getCurrentRates } from "../../features/current-rates/api/getCurrentRates";
 import { useHistoryRates } from "../../features/historical-rates/useHistoryRates";
-import { useAprStats } from "../../features/historical-rates/useAprStats";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { toUsdtSymbol } from "../../shared/lib/symbols";
 import type { ExchangeType } from "../../types";
@@ -68,10 +67,6 @@ export function useDashboardData(fundingActive = true) {
     limit: 1000,
   });
 
-  const aprHistory = useAprStats({
-    symbol: mainFilters.symbol,
-    selectedExchanges: mainFilters.exchanges,
-  });
   const minAprPercent = parsePercent(arbitrageFilters.minAprPercent);
   const maxAdversePriceSpreadPercent = parsePercent(arbitrageFilters.maxAdversePriceSpreadPercent);
   const arbitrageFiltersValid =
@@ -143,7 +138,6 @@ export function useDashboardData(fundingActive = true) {
     arbitrageAutoRefresh,
     setArbitrageAutoRefresh,
     history,
-    aprHistory,
     arbitrage,
     historyOpportunities: historyOpportunities.data,
     availableCoins,

@@ -5,6 +5,7 @@ import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
 import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/ArbitrageTable";
 import { CompactFilter } from "../../features/filters/CompactFilter";
 import { HistoryAprSummary } from "../../features/historical-rates/HistoryAprSummary";
+import { calculateAprStats } from "../../features/historical-rates/aprStats";
 import { HistoryChartPanel as HistoryPanel } from "../../features/historical-rates/HistoryChartPanel";
 import { HISTORY_ROLE_COLORS } from "../../features/historical-rates/historySeriesPresentation";
 import { Panel } from "../../shared/ui/Panel";
@@ -72,7 +73,6 @@ export function DashboardPage() {
     arbitrageAutoRefresh,
     setArbitrageAutoRefresh,
     history,
-    aprHistory,
     arbitrage,
     historyOpportunities,
     availableCoins,
@@ -95,6 +95,13 @@ export function DashboardPage() {
   const chartHistory = useMemo(() => filterHistoryByTimeRange(
     filterHistoryByExchange(history.data, mainFilters.exchanges), timeRange,
   ), [history.data, mainFilters.exchanges, timeRange]);
+
+  // APR is computed from the same history as the chart, over rolling windows.
+  // Recomputed when the history changes and once a minute as the windows slide.
+  const aprMinute = Math.floor(Date.now() / 60_000);
+  const aprStats = useMemo(() => calculateAprStats(
+    filterHistoryByExchange(history.data, mainFilters.exchanges), PERIODS, aprMinute * 60_000,
+  ), [history.data, mainFilters.exchanges, aprMinute]);
 
   const direction = mainFilters.direction;
   const historySymbol = toUsdtSymbol(mainFilters.symbol).toUpperCase();
@@ -236,7 +243,8 @@ export function DashboardPage() {
               exchanges={mainFilters.exchanges}
               selectedPeriod={timeRange}
               onPeriodChange={setTimeRange}
-              {...aprHistory}
+              data={aprStats}
+              isLoading={history.isLoading}
             />
           </section>
         </div>
