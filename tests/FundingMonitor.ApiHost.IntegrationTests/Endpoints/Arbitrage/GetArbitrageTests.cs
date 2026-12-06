@@ -67,17 +67,18 @@ public sealed class GetArbitrageTests : IDisposable
         var parameters = paths.GetProperty("/api/v1/Arbitrage/funding")
             .GetProperty("get").GetProperty("parameters").EnumerateArray()
             .Select(parameter => parameter.GetProperty("name").GetString());
-        foreach (var name in new[] { "symbol", "exchanges", "minAprPercent", "maxAdversePriceSpreadPercent", "sameFundingIntervalOnly" })
+        foreach (var name in new[] { "symbol", "exchanges", "minAprPercent", "maxAdversePriceSpreadPercent", "sameFundingIntervalOnly", "minVolume24hUsd" })
             Assert.Contains(name, parameters);
 
         var futuresParameters = paths.GetProperty("/api/v1/Arbitrage/futures")
             .GetProperty("get").GetProperty("parameters").EnumerateArray()
             .Select(parameter => parameter.GetProperty("name").GetString()).Order().ToArray();
-        Assert.Equal(new[] { "exchanges", "maxAdverseAprPercent", "minPriceSpreadPercent", "symbol" }, futuresParameters);
+        Assert.Equal(new[] { "exchanges", "maxAdverseAprPercent", "minPriceSpreadPercent", "minVolume24hUsd", "symbol" }, futuresParameters);
 
         var properties = document.RootElement.GetProperty("components").GetProperty("schemas")
             .GetProperty(nameof(FundingArbitrageDto)).GetProperty("properties");
-        foreach (var name in new[] { "bidPriceA", "askPriceA", "bidPriceB", "askPriceB", "nextFundingTimeA", "nextFundingTimeB" })
+        foreach (var name in new[] { "bidPriceA", "askPriceA", "bidPriceB", "askPriceB", "nextFundingTimeA", "nextFundingTimeB",
+            "volume24hUsdA", "openInterestUsdB", "fundingRateCapA", "fundingRateFloorB" })
             Assert.True(properties.TryGetProperty(name, out _), name);
     }
 
@@ -85,6 +86,7 @@ public sealed class GetArbitrageTests : IDisposable
     [InlineData("minAprPercent=-1")]
     [InlineData("maxAdversePriceSpreadPercent=abc")]
     [InlineData("sameFundingIntervalOnly=abc")]
+    [InlineData("minVolume24hUsd=-1")]
     public async Task InvalidFilterReturnsBadRequest(string query)
     {
         using var client = _factory.CreateClient();
@@ -116,6 +118,7 @@ public sealed class GetArbitrageTests : IDisposable
     [Theory]
     [InlineData("minPriceSpreadPercent=-1")]
     [InlineData("maxAdverseAprPercent=-1")]
+    [InlineData("minVolume24hUsd=-1")]
     [InlineData("exchanges=Unknown")]
     public async Task InvalidFuturesFilterReturnsBadRequest(string query)
     {
