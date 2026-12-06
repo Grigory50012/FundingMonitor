@@ -20,6 +20,7 @@ export function useArbitrageRates(params: GetArbitrageParams, enabled: boolean, 
     isLoading: enabled && query.isLoading,
     error: query.error ? getApiErrorMessage(query.error, "Не удалось обновить арбитражные данные") : null,
     filtersKey: JSON.stringify(filters),
+    updatedAt: query.dataUpdatedAt,
     refresh: query.refetch,
   };
 }

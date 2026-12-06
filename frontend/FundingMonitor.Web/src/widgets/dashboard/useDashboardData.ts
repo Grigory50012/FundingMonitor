@@ -140,6 +140,7 @@ export function useDashboardData(fundingActive = true) {
     history,
     arbitrage,
     historyOpportunities: historyOpportunities.data,
+    historyOpportunitiesUpdatedAt: historyOpportunities.updatedAt,
     availableCoins,
     timeRange,
     setTimeRange,

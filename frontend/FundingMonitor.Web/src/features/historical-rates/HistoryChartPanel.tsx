@@ -23,7 +23,20 @@ interface HistoryPanelProps {
   direction: HistoryDirection;
   timeRange?: TimeRangeType;
   intervalHoursByExchange?: Partial<Record<ExchangeType, number>>;
+  /** Live funding rates of the selected pair (rate in percent per payment). */
+  currentRates?: CurrentFundingRate[];
+  /** When the live rates were fetched (ms); older than 3 minutes is shown as stale. */
+  currentUpdatedAt?: number;
 }
+
+export type CurrentFundingRate = {
+  exchange: ExchangeType;
+  rate: number;
+  intervalHours: number | null;
+  nextFundingTime: number | null;
+};
+
+const STALE_CURRENT_MS = 3 * 60_000;
 
 const hourFormatter = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 const dayFormatter = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
@@ -33,7 +46,8 @@ const tickStepHours: Record<TimeRangeType, number> = {
 };
 
 type HistoryPoint = { ts: number; rate: number };
-type HoverSeries = { exchange: ExchangeType; points: HistoryPoint[]; intervalHours?: number };
+type CurrentPoint = HistoryPoint & { intervalHours: number | null; nextFundingTime: number | null };
+type HoverSeries = { exchange: ExchangeType; points: HistoryPoint[]; intervalHours?: number; current?: CurrentPoint };
 
 function findPayment(points: HistoryPoint[], ts: number) {
   let lo = 0;
@@ -49,9 +63,9 @@ function findPayment(points: HistoryPoint[], ts: number) {
 function findNearestPaymentTime(series: HoverSeries[], ts: number) {
   let nearest: number | undefined;
   let nearestDistance = Infinity;
-  for (const { points } of series) {
+  for (const { points, current } of series) {
     const index = findPayment(points, ts);
-    for (const point of [points[index], points[index + 1]]) {
+    for (const point of [points[index], points[index + 1], current]) {
       if (!point) continue;
       const distance = Math.abs(point.ts - ts);
       if (distance < nearestDistance || (distance === nearestDistance && nearest != null && point.ts < nearest)) {
@@ -74,12 +88,21 @@ function formatApr(value: number) {
   return formatHoverPercent(value, Math.abs(value) > 1000 ? 0 : 2);
 }
 
-function HistoryHover({ series, direction, from, to, rateDomain }: {
+function formatDuration(ms: number) {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes}м`;
+  const rest = minutes % 60;
+  return rest ? `${Math.floor(minutes / 60)}ч ${rest}м` : `${minutes / 60}ч`;
+}
+
+function HistoryHover({ series, direction, from, to, rateDomain, currentUpdatedAt, currentStale }: {
   series: HoverSeries[];
   direction: HistoryDirection;
   from: number;
   to: number;
   rateDomain: [number, number];
+  currentUpdatedAt?: number;
+  currentStale: boolean;
 }) {
   const plot = usePlotArea();
   const [cursor, setCursor] = React.useState<{ x: number; y: number } | null>(null);
@@ -99,13 +122,22 @@ function HistoryHover({ series, direction, from, to, rateDomain }: {
   });
 
   if (!plot || plot.width <= 0 || plot.height <= 0) return null;
-  const rows = series.map(({ points, exchange, intervalHours }) => {
+  const atNow = ts != null && series.some(({ current }) => current?.ts === ts);
+  const rows = series.map(({ points, exchange, intervalHours, current }) => {
+    if (atNow && current) {
+      const interval = current.intervalHours ?? undefined;
+      const apr = interval != null && interval > 0 ? current.rate * (24 / interval) * 365 : undefined;
+      return {
+        exchange, point: { ts: current.ts, rate: current.rate }, interval, apr,
+        next: current.nextFundingTime, isCurrent: true, ...getHistorySeriesPresentation(exchange, direction),
+      };
+    }
     const index = ts == null ? -1 : findPayment(points, ts);
     const point = points[index];
     const interval = !point || points.length === 1 ? intervalHours
       : (index > 0 ? point.ts - points[index - 1].ts : points[1].ts - point.ts) / 3_600_000;
     const apr = point && interval != null && interval > 0 ? point.rate * (24 / interval) * 365 : undefined;
-    return { exchange, point, interval, apr, ...getHistorySeriesPresentation(exchange, direction) };
+    return { exchange, point, interval, apr, next: null, isCurrent: false, ...getHistorySeriesPresentation(exchange, direction) };
   }).sort((a, b) => Number(b.exchange === direction?.short) - Number(a.exchange === direction?.short));
   const plotMiddleRate = (rateDomain[0] + rateDomain[1]) / 2;
   const placeTooltipAtBottom = rows.some(({ point }) => point != null && point.rate > plotMiddleRate);
@@ -132,8 +164,8 @@ function HistoryHover({ series, direction, from, to, rateDomain }: {
       {ts != null && (
         <g pointerEvents="none">
           <line x1={cursorX} x2={cursorX} y1={0} y2={plot.height} stroke="rgba(255,255,255,0.3)" strokeWidth={1} />
-          {rows.map(({ exchange, point, color }) => point && (
-            <circle key={exchange} r={4} fill={color} stroke="#fff" strokeWidth={1}
+          {rows.map(({ exchange, point, color, isCurrent }) => point && (
+            <circle key={exchange} r={4} fill={isCurrent ? "var(--tg-bg-secondary)" : color} stroke={isCurrent ? color : "#fff"} strokeWidth={isCurrent ? 2 : 1}
               cx={(point.ts - from) / (to - from) * plot.width}
               cy={(rateDomain[1] - point.rate) / (rateDomain[1] - rateDomain[0]) * plot.height}
             />
@@ -142,9 +174,14 @@ function HistoryHover({ series, direction, from, to, rateDomain }: {
             <div ref={tooltipRef}
               className={`absolute ${placeTooltipAtBottom ? "bottom-2" : "top-2"} max-w-full overflow-hidden rounded-md border border-white/12 p-2 text-xs tabular-nums`}
               style={{ maxHeight: "calc(100% - 8px)", backgroundColor: "#262626", color: "var(--tg-text)", boxShadow: "0 4px 12px rgb(0 0 0 / 40%)" }}>
-              <div className="mb-1">{dayFormatter.format(ts).replace(/\.$/, "")}, {hourFormatter.format(ts)}</div>
+              <div className="mb-1">
+                {atNow ? `Сейчас, ${hourFormatter.format(ts)}` : `${dayFormatter.format(ts).replace(/\.$/, "")}, ${hourFormatter.format(ts)}`}
+                {atNow && currentStale && currentUpdatedAt != null && (
+                  <span className="ml-2 text-[11px] text-[var(--tg-text-secondary)]">данные на {hourFormatter.format(currentUpdatedAt)}</span>
+                )}
+              </div>
               <div className="grid grid-cols-[auto_auto_auto_auto] items-baseline gap-x-2 gap-y-1">
-                {rows.map(({ exchange, label, point, interval, apr, color }) => (
+                {rows.map(({ exchange, label, point, interval, apr, color, isCurrent, next }) => (
                   <React.Fragment key={exchange}>
                     <span className="whitespace-nowrap" style={{ color }}>{label}</span>
                     {point ? (
@@ -152,7 +189,10 @@ function HistoryHover({ series, direction, from, to, rateDomain }: {
                         <span className="text-right">{formatHoverPercent(point.rate, 4)}</span>
                         <span className="whitespace-nowrap text-right">{apr == null ? "—" : formatApr(apr)}</span>
                         <span className="whitespace-nowrap text-right text-[11px] text-[var(--tg-text-secondary)]">
-                          {point.ts !== ts && hourFormatter.format(point.ts)}{interval != null && interval > 0 && ` · ${formatNumber(interval)}ч`}
+                          {isCurrent
+                            ? next != null && `след. ${hourFormatter.format(next)} (${formatDuration(next - ts)})`
+                            : point.ts !== ts && hourFormatter.format(point.ts)}
+                          {interval != null && interval > 0 && ` · ${formatNumber(interval)}ч`}
                         </span>
                       </>
                     ) : <span className="col-span-3 text-right text-[var(--tg-text-secondary)]">нет данных</span>}
@@ -216,18 +256,28 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   direction,
   timeRange = "1m",
   intervalHoursByExchange,
+  currentRates,
+  currentUpdatedAt,
 }) => {
   const [chartWidth, setChartWidth] = React.useState(0);
+  // Re-render once a minute so "now" and the live-rate segment move forward.
+  const [, setMinuteTick] = React.useState(0);
+  React.useEffect(() => {
+    const id = window.setInterval(() => setMinuteTick((tick) => tick + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const to = Date.now();
   const periodDays = TIME_RANGES.find((range) => range.value === timeRange)?.days ?? 30;
   const from = to - periodDays * 24 * 60 * 60 * 1000;
+  // A little room right of "now" so the live-rate point is not clipped by the plot edge.
+  const domainEnd = to + (to - from) * 0.015;
   // The plot excludes the 50 px Y axis and the 20 px right margin.
   const plotWidth = Math.max(0, chartWidth - 70);
   const shortPeriod = periodDays <= 3;
   const stepHours = timeRange === "3d" && plotWidth < 360 ? 12 : tickStepHours[timeRange];
   const ticks = shortPeriod
-    ? getUtcTicks(from, to, stepHours, plotWidth)
-    : getTimeTicks(from, to, stepHours, plotWidth);
+    ? getUtcTicks(from, domainEnd, stepHours, plotWidth)
+    : getTimeTicks(from, domainEnd, stepHours, plotWidth);
   const zone = new Date(from).getTimezoneOffset() === new Date(to).getTimezoneOffset()
     ? zoneFormatter.formatToParts(to).find((part) => part.type === "timeZoneName")?.value.replace("GMT", "UTC")
     : zoneFormatter.resolvedOptions().timeZone;
@@ -241,10 +291,17 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
       .map(({ ts, rate }) => ({ ts: Math.round(ts / 60_000) * 60_000, rate }))
       .sort((a, b) => a.ts - b.ts),
   );
+  const currentStale = currentUpdatedAt == null || to - currentUpdatedAt > STALE_CURRENT_MS;
+  const currents: (CurrentPoint | undefined)[] = allExchanges.map((exchange) => {
+    const live = currentRates?.find((item) => item.exchange === exchange);
+    return live && Number.isFinite(live.rate)
+      ? { ts: to, rate: live.rate, intervalHours: live.intervalHours, nextFundingTime: live.nextFundingTime }
+      : undefined;
+  });
   const pointsInPeriod = Math.max(0, ...series.map((points) => points.length));
   let minRate = 0;
   let maxRate = 0;
-  for (const points of series) {
+  for (const points of [...series, currents.filter((point) => point != null)]) {
     for (const { rate } of points) {
       minRate = Math.min(minRate, rate);
       maxRate = Math.max(maxRate, rate);
@@ -281,7 +338,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
               dataKey="ts"
               type="number"
               scale="time"
-              domain={[from, to]}
+              domain={[from, domainEnd]}
               allowDataOverflow
               ticks={ticks}
               stroke="#9CA3AF"
@@ -323,6 +380,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
               width={50}
             />
             <ReferenceLine y={0} stroke="rgba(255, 255, 255, 0.25)" strokeDasharray="4 4" />
+            <ReferenceLine x={to} stroke="rgba(255, 255, 255, 0.15)" />
             {allExchanges.map((exchange, index) => (
               <Line
                 key={exchange}
@@ -336,16 +394,44 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
                 animationDuration={500}
               />
             ))}
+            {allExchanges.map((exchange, index) => {
+              const current = currents[index];
+              if (!current) return null;
+              const last = series[index].at(-1);
+              const data = last ? [last, { ts: current.ts, rate: current.rate }] : [{ ts: current.ts, rate: current.rate }];
+              const color = getHistorySeriesPresentation(exchange, direction).color;
+              return (
+                <Line
+                  key={`${exchange}-current`}
+                  type="linear"
+                  dataKey="rate"
+                  data={data}
+                  stroke={color}
+                  strokeWidth={exchange === direction?.short ? 3.5 : 2}
+                  strokeDasharray="4 3"
+                  strokeOpacity={currentStale ? 0.35 : 0.7}
+                  dot={({ cx, cy, index: pointIndex }) => pointIndex === data.length - 1
+                    ? <circle key="current" cx={cx} cy={cy} r={4} fill="var(--tg-bg-secondary)" stroke={color}
+                        strokeWidth={2} strokeOpacity={currentStale ? 0.35 : 1} />
+                    : <g key={`point-${pointIndex}`} />}
+                  activeDot={false}
+                  isAnimationActive={false}
+                />
+              );
+            })}
             <HistoryHover
               series={series.map((points, index) => ({
                 points,
                 exchange: allExchanges[index],
                 intervalHours: intervalHoursByExchange?.[allExchanges[index]],
+                current: currents[index],
               }))}
               direction={direction}
               from={from}
-              to={to}
+              to={domainEnd}
               rateDomain={rateDomain}
+              currentUpdatedAt={currentUpdatedAt}
+              currentStale={currentStale}
             />
           </LineChart>
         </ResponsiveContainer>

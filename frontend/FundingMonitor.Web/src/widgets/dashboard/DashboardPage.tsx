@@ -6,7 +6,7 @@ import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/Arbi
 import { CompactFilter } from "../../features/filters/CompactFilter";
 import { HistoryAprSummary } from "../../features/historical-rates/HistoryAprSummary";
 import { calculateAprStats } from "../../features/historical-rates/aprStats";
-import { HistoryChartPanel as HistoryPanel } from "../../features/historical-rates/HistoryChartPanel";
+import { HistoryChartPanel as HistoryPanel, type CurrentFundingRate } from "../../features/historical-rates/HistoryChartPanel";
 import { HISTORY_ROLE_COLORS } from "../../features/historical-rates/historySeriesPresentation";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
@@ -75,6 +75,7 @@ export function DashboardPage() {
     history,
     arbitrage,
     historyOpportunities,
+    historyOpportunitiesUpdatedAt,
     availableCoins,
     timeRange,
     setTimeRange,
@@ -142,6 +143,22 @@ export function DashboardPage() {
       intervalChanges: changes.join("; "),
     };
   }) : [];
+  // Live rate per exchange: the rate of an exchange is the same in every pair, so
+  // any row of the selected coin that contains it will do (even if the pair's
+  // direction flipped or it is filtered out of the main table).
+  const currentRates: CurrentFundingRate[] = mainFilters.exchanges.flatMap((exchange) => {
+    const row = historyOpportunities.find((item) => sameName(item.symbol, historySymbol) &&
+      (sameName(item.exchangeA, exchange) || sameName(item.exchangeB, exchange)));
+    if (!row) return [];
+    const isA = sameName(row.exchangeA, exchange);
+    const nextFundingTime = Date.parse(isA ? row.nextFundingTimeA : row.nextFundingTimeB);
+    return [{
+      exchange,
+      rate: (isA ? row.fundingRateA : row.fundingRateB) * 100,
+      intervalHours: isA ? row.fundingIntervalHoursA : row.fundingIntervalHoursB,
+      nextFundingTime: Number.isFinite(nextFundingTime) ? nextFundingTime : null,
+    }];
+  });
   const shortInterval = historyLegs[0]?.intervalHours;
   const longInterval = historyLegs[1]?.intervalHours;
   const differentIntervals = shortInterval != null && longInterval != null && shortInterval !== longInterval;
@@ -235,6 +252,8 @@ export function DashboardPage() {
                   intervalHoursByExchange={Object.fromEntries(historyLegs
                     .filter(({ intervalHours }) => intervalHours != null)
                     .map(({ exchange, intervalHours }) => [exchange, intervalHours]))}
+                  currentRates={currentRates}
+                  currentUpdatedAt={historyOpportunitiesUpdatedAt || undefined}
                 />
               )}
             </div>
