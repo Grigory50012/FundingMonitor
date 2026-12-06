@@ -35,7 +35,6 @@
 | --- | --- | --- |
 | GET | `/api/v1/FundingRates` | `symbol?`, `exchanges?` |
 | GET | `/api/v1/History` | `symbol`, `exchanges?`, `from?`, `to?`, `limit?` |
-| GET | `/api/v1/History/apr-stats` | `symbol`, `exchanges?` |
 | GET | `/api/v1/Arbitrage/funding` | `symbol?`, `exchanges?`, `minAprPercent?`, `maxAdversePriceSpreadPercent?`, `sameFundingIntervalOnly?` |
 | GET | `/api/v1/Arbitrage/futures` | `symbol?`, `exchanges?`, `minPriceSpreadPercent?`, `maxAdverseAprPercent?` |
 | GET | `/api/v1/exchanges/health` | none |

@@ -70,7 +70,7 @@ npm run generate:api-types
 
 - Независимый сбор текущих funding rates и лучших bid/ask по каждой бирже. Интервал в конфигурации ApiHost составляет 5 секунд.
 - Исторический сбор через независимые RabbitMQ queues Binance, Bybit и OKX.
-- REST API для текущих ставок, истории, APR statistics, arbitrage и health бирж.
+- REST API для текущих ставок, истории, arbitrage и health бирж.
 - React/Vite dashboard с фильтрами по символу и биржам.
 - APR analytics по периодам 1, 2, 3, 7, 14, 21 и 30 дней.
 - Модульный монолит с `ExchangeIntegration`, `CurrentRates`, `HistoricalRates` и `Arbitrage`. Межмодульные зависимости проходят через `Contracts`. Сценарий выдачи арбитража собран в одном проекте.
@@ -107,7 +107,6 @@ npm run generate:api-types
 | --- | --- | --- |
 | GET | `/api/v1/FundingRates` | Текущие funding rates |
 | GET | `/api/v1/History` | История funding rates |
-| GET | `/api/v1/History/apr-stats` | APR statistics |
 | GET | `/api/v1/Arbitrage/funding` | Funding arbitrage opportunities |
 | GET | `/api/v1/Arbitrage/futures` | Futures arbitrage opportunities |
 | GET | `/api/v1/exchanges/health` | Health status бирж |

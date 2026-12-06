@@ -21,7 +21,6 @@ interface CurrentRatesTableProps {
 
 ## Поведение
 
-- Общий список бирж и сортировку задаёт `useDashboardData` через `fundingExchangeOrder.ts`. Порядок совпадает с APR-таблицей: по умолчанию Binance, Bybit, OKX; сортировка любой из таблиц переставляет обе.
 - Поддерживает сортировку по `markPrice`, `fundingRate`, `nextFundingTime`, `apr` через `onSortChange`.
 - Если данных биржи нет, сохраняет её строку с прочерками, чтобы не сдвигать строки относительно истории.
 - Общий класс `funding-rates-table` задаёт высоту заголовка 36 px и строк 64 px (переменная `--funding-row-height` в `index.css`).

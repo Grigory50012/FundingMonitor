@@ -1,8 +1,15 @@
-import type { AprPeriodStatsDto, ExchangeType } from "../../types";
+import type { ExchangeType } from "../../types";
 
 export type AprPeriod = { label: string; days: number };
 
-export type HistoryAprStat = AprPeriodStatsDto & {
+export type HistoryAprStat = {
+  exchange: ExchangeType;
+  period: string;
+  days: number;
+  apr: number;
+  totalFundingRatePercent: number;
+  paymentsCount: number;
+  avgFundingRatePercent: number;
   /** History does not reach back to the start of the window, so the APR is understated. */
   partial: boolean;
   /** Days of history actually available inside the window. */

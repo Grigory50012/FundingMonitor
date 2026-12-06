@@ -1,6 +1,6 @@
 # HistoricalRates
 
-`HistoricalRates` получает задания из RabbitMQ, запрашивает историю funding rates через `ExchangeIntegration`, сохраняет её идемпотентным upsert и предоставляет HTTP API истории и APR statistics. Модуль владеет schema `historical_rates` и не читает таблицы `CurrentRates`.
+`HistoricalRates` получает задания из RabbitMQ, запрашивает историю funding rates через `ExchangeIntegration`, сохраняет её идемпотентным upsert и предоставляет HTTP API истории. Модуль владеет schema `historical_rates` и не читает таблицы `CurrentRates`.
 
 ## Сценарии и границы
 
@@ -9,23 +9,19 @@ flowchart LR
     MQ[RabbitMQ / FundingRateChangedIntegrationEvent] --> C[CollectHistoricalRates]
     C --> EI[ExchangeIntegration.Contracts]
     C -->|upsert| DB[(historical_rates)]
-    C -->|инвалидация кэша| A[GetAprStats]
     HTTP[HTTP client] --> H[GetHistory]
-    HTTP --> A
     H --> DB
-    A --> DB
     R[CleanupHistoricalRates] -->|удаление старых выплат| DB
 ```
 
 | Каталог | Главное содержимое |
 | --- | --- |
 | `GetHistory` | HTTP-выдача истории с фильтрами |
-| `GetAprStats` | HTTP-выдача APR, расчёт, кэш и инвалидация |
 | `CollectHistoricalRates` | Воркеры RabbitMQ, топология и health check, сохранение выплат, retry и DLQ |
 | `CleanupHistoricalRates` | Расписание и удаление старых выплат |
 | `Persistence` | Общие DbContext, запрос чтения, миграции и `IHistoricalRatesRepository` для чтения и записи |
 
-Четыре среза находятся в одном проекте `FundingMonitor.HistoricalRates`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentRates.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
+Три среза находятся в одном проекте `FundingMonitor.HistoricalRates`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentRates.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
 
 ## Topology и workers
 
@@ -129,41 +125,9 @@ sequenceDiagram
 
 `symbol` обязателен. `exchanges` ограничивает выборку указанными биржами. Границы `from` и `to` включительные. `limit` по умолчанию равен 1000 и ограничивается сверху тем же значением. Результат сортируется от новых выплат к старым.
 
-## APR statistics
+## APR по периодам
 
-В срезе `GetAprStats` контроллер нормализует символ, применяет фильтр бирж и преобразует результат `AprStatsService` в HTTP-ответ. Сервис расчёта, его настройки и инвалидация кэша находятся рядом с контроллером.
-
-```mermaid
-sequenceDiagram
-    participant User as HTTP client
-    participant C as AprStatsController
-    participant S as AprStatsService
-    participant Cache as IMemoryCache
-    participant DB as historical_rates
-    User->>C: GET /api/v1/History/apr-stats?symbol=...
-    C->>S: GetAprStatsAsync(symbol, exchanges?)
-    S->>Cache: Ключ symbol + отсортированный список exchanges
-    alt Cache miss
-        S->>DB: История до MaxHistoryDays, limit 10000
-        DB-->>S: Выплаты по биржам
-        S->>S: Периоды 1,2,3,7,14,21,30 дней
-        S->>Cache: Сохранить результат на 5 минут
-    end
-    S-->>C: AprPeriodStats[]
-    C-->>User: AprPeriodStatsDto[]
-```
-
-Расчёт выполняется на backend отдельно для каждой биржи. `AprStats:Periods` задаёт полный список периодов. При отсутствии настройки используются 1, 2, 3, 7, 14, 21 и 30 дней. Для периода `days` берутся выплаты последних доступных календарных дат, после чего:
-
-```text
-TotalFundingRatePercent = Sum(FundingRate) × 100
-Apr = TotalFundingRatePercent × 365 / days
-AvgFundingRatePercent = TotalFundingRatePercent / PaymentsCount
-```
-
-Если доступно меньше календарных дней, знаменатель APR всё равно равен запрошенному `days`; это закреплённая legacy formula. Историческая запись не содержит funding interval, поэтому расчёт не использует `FundingIntervalHours`. Кэш живёт в памяти одного процесса и по умолчанию действует 5 минут.
-
-После успешного сохранения непустой истории `HistoricalRatesCollector` инвалидирует APR выбранного символа для всех наборов бирж через `AprStatsCacheInvalidation`. Expiration token также защищает от повторного сохранения устаревшего результата запроса, начатого до записи. Служебные токены используют тот же ограниченный `IMemoryCache`, занимают по одной записи и истекают через 10 минут; вытеснение токена инвалидирует зависимые результаты. При ошибке записи кэш сохраняется. Инвалидация действует внутри текущего общего процесса API и сборщика; для нескольких реплик потребуется межпроцессная инвалидация.
+Backend не рассчитывает исторический APR. Frontend получает выплаты через `GET /api/v1/History` (отдельный запрос на каждую биржу) и считает APR за скользящие окна 1, 2, 3, 7, 14, 21 и 30 дней: `Sum(FundingRate) × 100 × 365 / days` по выплатам в интервале `(now − days, now]`. Подробности — в [ADR 0007](../../adr/0007-apr-calculation-methodology.md).
 
 ## Очистка истории
 
@@ -176,7 +140,6 @@ AvgFundingRatePercent = TotalFundingRatePercent / PaymentsCount
 - [Сбор истории](../../../src/Modules/HistoricalRates/CollectHistoricalRates/HistoricalRatesCollector.cs)
 - [Repository и upsert](../../../src/Modules/HistoricalRates/Persistence/HistoricalRatesRepository.cs)
 - [Выдача истории](../../../src/Modules/HistoricalRates/GetHistory/HistoryController.cs)
-- [HTTP-обработчик APR](../../../src/Modules/HistoricalRates/GetAprStats/AprStatsController.cs) и [расчёт APR](../../../src/Modules/HistoricalRates/GetAprStats/AprStatsService.cs)
 - [Очистка истории](../../../src/Modules/HistoricalRates/CleanupHistoricalRates/HistoricalRatesCleanupService.cs) и [тесты расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoricalRatesCleanupTests.cs)
 - [Unit tests](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoricalMessageProcessorTests.cs) и [integration tests](../../../tests/FundingMonitor.HistoricalRates.IntegrationTests/Persistence/HistoricalPersistenceTests.cs)
 
