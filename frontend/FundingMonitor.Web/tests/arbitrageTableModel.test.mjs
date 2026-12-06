@@ -138,11 +138,15 @@ test("a calm pair shows only green signs", () => {
   assert.deepEqual(keys(signalRow), ["=:good", "▲:good", "7д+:good", "⇄:good"]);
 });
 
-test("risky pair: red signs first, with payback, spike and new listing", () => {
+test("risky pair: signs keep their fixed order, with payback, spike and new listing", () => {
   const risky = { ...signalRow, priceSpreadPercent: -1.2, aprSpread: 219, fundingRateB: 0.0001,
     fundingIntervalHoursB: 4, spreadApr3d: -30, positiveStreakDays: 0, historyDays: 1.5 };
   // 219% APR = 0.6% a day, so −1.2% takes 2 days of funding.
-  assert.deepEqual(keys(risky), ["≠:bad", "▼:bad", "◷2д:bad", "0д:bad", "ϟ:bad", "NEW:bad"]);
+  assert.deepEqual(keys(risky), ["≠:bad", "▼:bad", "0д:bad", "◷2д:bad", "ϟ:bad", "NEW:bad"]);
+});
+
+test("order does not depend on colour: a red sign stays in its place", () => {
+  assert.deepEqual(keys({ ...signalRow, priceSpreadPercent: -0.1 }), ["=:good", "▼:bad", "7д+:good", "⇄:good"]);
 });
 
 test("streak tones and missing data", () => {

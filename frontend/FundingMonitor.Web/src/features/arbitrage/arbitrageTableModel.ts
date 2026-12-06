@@ -134,7 +134,10 @@ type SignalRow = {
   historyDays?: number | null;
 };
 
-const TONE_ORDER: Record<SignalTone, number> = { bad: 0, warn: 1, good: 2 };
+/** Every sign has a fixed place, so signs do not jump between rows. */
+export const SIGNAL_ORDER = ["intervals", "price", "streak", "payback", "spike", "both", "new"] as const;
+/** Signs most pairs have: they get fixed slots on the first line, kept empty when absent. */
+export const PRIMARY_SIGNALS: readonly string[] = ["intervals", "price", "streak"];
 const pct = (value: number, digits = 2) => `${value > 0 ? "+" : ""}${value.toFixed(digits).replace(".", ",")}%`;
 
 /** "1 д 10 ч", "5 ч", "7+ д". */
@@ -148,7 +151,7 @@ function formatDays(days: number) {
 }
 
 /**
- * Road-sign style hints about a funding pair, worst first: what makes it easier
+ * Road-sign style hints about a funding pair, in the fixed SIGNAL_ORDER: what makes it easier
  * or harder to trade. The row must be short-first (A = Short, B = Long).
  */
 export function pairSignals(row: SignalRow): PairSignal[] {
@@ -203,5 +206,6 @@ export function pairSignals(row: SignalRow): PairSignal[] {
       title: `Истории выплат всего ${formatDays(row.historyDays)}: возможно, новый листинг, статистике рано доверять` });
   }
 
-  return signals.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+  return signals.sort((a, b) =>
+    SIGNAL_ORDER.indexOf(a.key as (typeof SIGNAL_ORDER)[number]) - SIGNAL_ORDER.indexOf(b.key as (typeof SIGNAL_ORDER)[number]));
 }
