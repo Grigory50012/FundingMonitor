@@ -419,7 +419,7 @@ export function DashboardPage() {
                   sameFundingIntervalOnly: event.target.checked,
                 })}
               />
-              <span aria-hidden="true" className="flex h-4 w-7 shrink-0 items-center rounded-full bg-[var(--tg-hint)] p-0.5 transition-colors peer-checked:bg-[var(--tg-button)] peer-checked:[&>span]:translate-x-3">
+              <span aria-hidden="true" className="flex h-4 w-7 shrink-0 items-center rounded-full bg-[var(--tg-hint)] p-0.5 transition-colors peer-checked:bg-[var(--accent)] peer-checked:[&>span]:translate-x-3">
                 <span className="size-3 rounded-full bg-white transition-transform" />
               </span>
               <span>Равные интервалы</span>

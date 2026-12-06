@@ -330,7 +330,7 @@ function PairRows({ row, symbolCell, priceFormat, now, selected, onClick }: {
     >
       <tr className="border-t cursor-pointer" onClick={handleClick} style={cellBorder}>
         <td className="px-4 py-3 text-center align-middle" rowSpan={2}
-          style={selected ? { ...cellBorder, boxShadow: "inset 3px 0 0 var(--tg-button)" } : cellBorder}>
+          style={selected ? { ...cellBorder, boxShadow: "inset 3px 0 0 var(--accent)" } : cellBorder}>
           {symbolCell}
           <PairSignals row={view} />
         </td>
@@ -372,7 +372,7 @@ function SortIcon({ active, direction }: { active: boolean; direction: SortDirec
     );
   }
   return (
-    <svg className="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg className="w-4 h-4 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={direction === "asc" ? "M5 15l7-7 7 7" : "M19 9l-7 7-7-7"} />
     </svg>
   );

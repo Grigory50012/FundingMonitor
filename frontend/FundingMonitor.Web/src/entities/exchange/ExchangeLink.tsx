@@ -18,7 +18,7 @@ export function ExchangeLink({ exchange, url, className = "" }: Props) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={(event) => event.stopPropagation()}
-      className={`${classes} transition-[filter] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-[var(--tg-button)]`}
+      className={`${classes} transition-[filter] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-[var(--accent)]`}
       style={tone}
       title={`Открыть ${exchange}`}
     >

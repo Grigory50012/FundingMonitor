@@ -38,7 +38,7 @@ export function PriceValue({ value, format, showPlus = false, className }: Price
       <button
         ref={buttonRef}
         type="button"
-        className={`cursor-copy rounded-sm text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tg-button)] ${className ?? ""}`}
+        className={`cursor-copy rounded-sm text-inherit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${className ?? ""}`}
         aria-label={`Скопировать ${showPlus ? "спред" : "цену"} ${fullValue}`}
         aria-describedby={tooltip ? tooltipId : undefined}
         onMouseEnter={showTooltip}

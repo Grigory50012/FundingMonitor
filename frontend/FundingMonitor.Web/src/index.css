@@ -70,7 +70,7 @@
   }
 
   .segmented-item:focus-visible {
-    outline: 2px solid var(--tg-button);
+    outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
 
@@ -87,16 +87,16 @@
   }
 
   .icon-button:focus-visible {
-    outline: 2px solid var(--tg-button);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 
   .dashboard-control:focus-within {
-    border-color: var(--tg-button);
+    border-color: var(--accent);
   }
 
   button.dashboard-control:focus-visible {
-    outline: 2px solid var(--tg-button);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 }
@@ -124,6 +124,9 @@
   --tg-link: #0088CC;
   --tg-link-visited: #0088CC;
   --tg-button: #0088CC;
+  /* The one attention colour: "you turned on or chose this" (active filter, sort, selected pair, checked item, focus).
+     View/period switches stay neutral; green/red are only for money and risk. */
+  --accent: #0088CC;
   --tg-button-text: #FFFFFF;
   --tg-border: #2F2F2F;
   --tg-overlay: #000000cc;

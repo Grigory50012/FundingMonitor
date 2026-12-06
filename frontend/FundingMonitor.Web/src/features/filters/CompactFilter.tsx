@@ -112,7 +112,7 @@ export const CompactFilter: React.FC<CompactFilterProps> = ({
         <div
           className="dashboard-control w-48"
           style={{
-            borderColor: isSymbolOpen ? "var(--tg-button)" : undefined,
+            borderColor: isSymbolOpen ? "var(--accent)" : undefined,
           }}
         >
           <input
@@ -181,7 +181,7 @@ export const CompactFilter: React.FC<CompactFilterProps> = ({
                     backgroundColor:
                       symbolInput.trim().toLowerCase() ===
                       symbol.toLowerCase()
-                        ? "rgba(0, 136, 204, 0.15)"
+                        ? "color-mix(in srgb, var(--accent) 15%, transparent)"
                         : "transparent",
                   }}
                 >
@@ -203,7 +203,7 @@ export const CompactFilter: React.FC<CompactFilterProps> = ({
           onClick={() => setIsExchangeOpen(!isExchangeOpen)}
           className="dashboard-control min-w-32"
           style={{
-            borderColor: isExchangeOpen ? "var(--tg-button)" : undefined,
+            borderColor: isExchangeOpen ? "var(--accent)" : undefined,
           }}
         >
           <svg
@@ -262,7 +262,7 @@ export const CompactFilter: React.FC<CompactFilterProps> = ({
                   <button
                     onClick={selectAllExchanges}
                     className="flex-1 text-xs px-2 py-1.5 rounded-lg transition-colors"
-                    style={{ color: "var(--tg-link)" }}
+                    style={{ color: "var(--accent)" }}
                   >
                     {"Все"}
                   </button>
@@ -283,7 +283,7 @@ export const CompactFilter: React.FC<CompactFilterProps> = ({
                     className="w-full px-2.5 py-1.5 rounded-lg text-left transition-all flex items-center justify-between mb-1 last:mb-0"
                     style={{
                       backgroundColor: selectedExchanges.includes(exchange)
-                        ? "rgba(0, 136, 204, 0.15)"
+                        ? "color-mix(in srgb, var(--accent) 15%, transparent)"
                         : "transparent",
                     }}
                   >
@@ -291,7 +291,7 @@ export const CompactFilter: React.FC<CompactFilterProps> = ({
                       className="text-xs font-medium"
                       style={{
                         color: selectedExchanges.includes(exchange)
-                          ? "var(--tg-link)"
+                          ? "var(--accent)"
                           : "var(--tg-text)",
                       }}
                     >
@@ -302,7 +302,7 @@ export const CompactFilter: React.FC<CompactFilterProps> = ({
                         className="w-4 h-4"
                         fill="currentColor"
                         viewBox="0 0 20 20"
-                        style={{ color: "var(--tg-link)" }}
+                        style={{ color: "var(--accent)" }}
                       >
                         <path
                           fillRule="evenodd"
