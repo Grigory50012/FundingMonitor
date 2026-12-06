@@ -15,6 +15,10 @@ internal sealed record CurrentFundingRate
     public decimal? Volume24hUsd { get; init; }
     /// <summary>Open positions, USD.</summary>
     public decimal? OpenInterestUsd { get; init; }
+    /// <summary>Highest funding rate per payment the exchange allows (fraction).</summary>
+    public decimal? FundingRateCap { get; init; }
+    /// <summary>Lowest funding rate per payment the exchange allows (fraction, negative).</summary>
+    public decimal? FundingRateFloor { get; init; }
     public required decimal IndexPrice { get; init; }
     public required decimal? FundingRate { get; init; }
     public required int? FundingIntervalHours { get; init; }

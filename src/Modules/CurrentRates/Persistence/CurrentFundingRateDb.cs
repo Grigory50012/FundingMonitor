@@ -12,6 +12,8 @@ internal sealed class CurrentFundingRateDb
     public decimal? AskPrice { get; set; }
     public decimal? Volume24hUsd { get; set; }
     public decimal? OpenInterestUsd { get; set; }
+    public decimal? FundingRateCap { get; set; }
+    public decimal? FundingRateFloor { get; set; }
     public decimal IndexPrice { get; set; }
     public decimal? FundingRate { get; set; }
     public int? FundingIntervalHours { get; set; }

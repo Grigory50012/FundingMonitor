@@ -37,4 +37,8 @@ public sealed record FundingArbitrageDto(
     decimal? Volume24hUsdA = null,
     decimal? Volume24hUsdB = null,
     decimal? OpenInterestUsdA = null,
-    decimal? OpenInterestUsdB = null);
+    decimal? OpenInterestUsdB = null,
+    decimal? FundingRateCapA = null,
+    decimal? FundingRateCapB = null,
+    decimal? FundingRateFloorA = null,
+    decimal? FundingRateFloorB = null);

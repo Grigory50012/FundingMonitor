@@ -9,7 +9,7 @@ import { buildPriceFormats } from "../../shared/lib/priceFormat";
 import type { PriceFormat } from "../../shared/lib/priceFormat";
 import type { FundingArbitrageDto } from "../../types";
 import { ExchangeLink } from "../../entities/exchange/ExchangeLink";
-import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, isSelectedPair, liquidityCaption, morePairsLabel, orientShortFirst, pairSignals, PRIMARY_SIGNALS, staleAge, zoneLabel, type PairSignal, type SignalTone } from "./arbitrageTableModel";
+import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, atRateLimit, formatRateLimit, isSelectedPair, liquidityCaption, morePairsLabel, orientShortFirst, pairSignals, PRIMARY_SIGNALS, staleAge, zoneLabel, type PairSignal, type SignalTone } from "./arbitrageTableModel";
 
 export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
 
@@ -48,7 +48,8 @@ type Leg = {
   lastSeenOnUtc?: string | null;
   volume24hUsd?: number | null;
   openInterestUsd?: number | null;
-  funding: { rate: number; intervalHours: number | null; payments: number; nextFundingTime: string } | null;
+  funding: { rate: number; intervalHours: number | null; payments: number; nextFundingTime: string;
+    cap?: number | null; floor?: number | null } | null;
 };
 
 function getLeg(row: ArbitrageRow, leg: "A" | "B"): Leg {
@@ -68,6 +69,8 @@ function getLeg(row: ArbitrageRow, leg: "A" | "B"): Leg {
       intervalHours: leg === "A" ? row.fundingIntervalHoursA : row.fundingIntervalHoursB,
       payments: leg === "A" ? row.paymentsA : row.paymentsB,
       nextFundingTime: leg === "A" ? row.nextFundingTimeA : row.nextFundingTimeB,
+      cap: leg === "A" ? row.fundingRateCapA : row.fundingRateCapB,
+      floor: leg === "A" ? row.fundingRateFloorA : row.fundingRateFloorB,
     } : null,
   };
 }
@@ -150,8 +153,12 @@ function FundingCells({ leg, now, border = cellBorder }: { leg: Leg; now: number
   const effect = fundingEffect(percent, leg.role);
   const color = effect == null || effect === 0 ? "var(--tg-text-tertiary)"
     : effect > 0 ? "var(--tg-positive)" : "var(--tg-negative)";
-  const title = effect == null || effect === 0 ? undefined
-    : `${leg.role === "short" ? "Short" : "Long"} ${effect > 0 ? "получает" : "платит"} ${formatFundingRate(Math.abs(percent))} за выплату`;
+  const limit = formatRateLimit(leg.funding.cap, leg.funding.floor);
+  const title = [
+    effect == null || effect === 0 ? null
+      : `${leg.role === "short" ? "Short" : "Long"} ${effect > 0 ? "получает" : "платит"} ${formatFundingRate(Math.abs(percent))} за выплату`,
+    limit && `Лимит ставки на ${leg.exchange}: ${limit} за выплату${atRateLimit(leg.funding.rate, leg.funding.cap, leg.funding.floor) ? " — ставка у лимита" : ""}`,
+  ].filter(Boolean).join("\n") || undefined;
   return (
     <>
       <td className="px-4 py-2 text-center" style={border} title={title}>

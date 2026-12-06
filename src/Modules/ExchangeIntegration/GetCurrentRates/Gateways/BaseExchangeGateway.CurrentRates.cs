@@ -15,7 +15,9 @@ internal abstract partial class BaseExchangeGateway
         decimal? bidPrice,
         decimal? askPrice,
         decimal? volume24hUsd = null,
-        decimal? openInterestUsd = null)
+        decimal? openInterestUsd = null,
+        decimal? fundingRateCap = null,
+        decimal? fundingRateFloor = null)
     {
         var validQuote = bidPrice is > 0m && askPrice is > 0m && bidPrice <= askPrice;
         return new(
@@ -30,7 +32,10 @@ internal abstract partial class BaseExchangeGateway
             validQuote ? bidPrice : null,
             validQuote ? askPrice : null,
             volume24hUsd is >= 0m ? volume24hUsd : null,
-            openInterestUsd is >= 0m ? openInterestUsd : null);
+            openInterestUsd is >= 0m ? openInterestUsd : null,
+            // Limits of the funding rate per payment: a positive cap and a negative floor.
+            fundingRateCap is > 0m ? fundingRateCap : null,
+            fundingRateFloor is < 0m ? fundingRateFloor : null);
     }
 
     /// <summary>Converts an amount in coins to USD at the given price; null when either is unknown.</summary>

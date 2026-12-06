@@ -114,7 +114,11 @@ public sealed class GetFundingArbitrageHandler
         opportunity.Volume24hUsdA,
         opportunity.Volume24hUsdB,
         opportunity.OpenInterestUsdA,
-        opportunity.OpenInterestUsdB);
+        opportunity.OpenInterestUsdB,
+        opportunity.FundingRateCapA,
+        opportunity.FundingRateCapB,
+        opportunity.FundingRateFloorA,
+        opportunity.FundingRateFloorB);
 
     private static decimal? Round(decimal? value) => value is { } number ? Math.Round(number, 4) : null;
 }

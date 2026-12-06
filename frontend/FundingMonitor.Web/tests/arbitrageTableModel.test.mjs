@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableM
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals, formatUsdCompact, liquidityCaption } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals, formatUsdCompact, liquidityCaption, formatRateLimit, atRateLimit } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 // 1000XEC from the API: Binance is A (long), Bybit is B (short).
 const row = {
@@ -177,4 +177,39 @@ test("liquidity caption: volume and open interest; orange below $1M, red below $
   assert.deepEqual(liquidityCaption(99_999, 50_000), { volume: "об. $100K", openInterest: "OI $50K", tone: "bad" });
   assert.deepEqual(liquidityCaption(null, 2_000_000), { volume: "об. —", openInterest: "OI $2M", tone: null });
   assert.equal(liquidityCaption(null, undefined), null);
+});
+
+test("rate limits read as ±cap or floor…cap", () => {
+  assert.equal(formatRateLimit(0.02, -0.02), "±2%");
+  assert.equal(formatRateLimit(0.00333, -0.00333), "±0,333%");
+  assert.equal(formatRateLimit(0.02, -0.015), "−1,5%…+2%");
+  assert.equal(formatRateLimit(null, undefined), null);
+});
+
+test("a rate is at the limit from 95% of it, on its own side", () => {
+  assert.equal(atRateLimit(0.019, 0.02, -0.02), true);
+  assert.equal(atRateLimit(0.0189, 0.02, -0.02), false);
+  assert.equal(atRateLimit(-0.0143, 0.02, -0.015), true);
+  assert.equal(atRateLimit(0.019, null, -0.02), false);
+  assert.equal(atRateLimit(0, 0.02, -0.02), false);
+});
+
+test("MAX sign: green when the receiving leg is at the limit, red when a paying leg is", () => {
+  const limits = { shortExchange: "Bybit", longExchange: "Binance", fundingRateCapA: 0.02, fundingRateFloorA: -0.02, fundingRateCapB: 0.01, fundingRateFloorB: -0.01 };
+  const receiving = pairSignals({ ...signalRow, ...limits, fundingRateA: 0.02, fundingRateB: 0 });
+  assert.deepEqual(receiving.filter((s) => s.key === "limit").map((s) => s.tone), ["good"]);
+  assert.match(receiving.find((s) => s.key === "limit").title, /Short Bybit: ставка \+2,0000% у лимита биржи ±2%/);
+  // Long pays a positive rate at its cap.
+  const paying = pairSignals({ ...signalRow, ...limits, fundingRateA: 0.03, fundingRateB: 0.0099 });
+  assert.deepEqual(paying.filter((s) => s.key === "limit").map((s) => s.tone), ["bad"]);
+  assert.deepEqual(keys({ ...signalRow, ...limits }).filter((k) => k.startsWith("MAX")), []);
+  // The sign sits between the spike and "both legs receive".
+  assert.deepEqual(keys({ ...signalRow, ...limits, fundingRateA: 0.02, fundingRateB: -0.01 }), ["=:good", "▲:good", "7д+:good", "MAX:good", "⇄:good"]);
+});
+
+test("short-first orientation swaps liquidity and limits with the leg", () => {
+  const withLimits = { ...row, fundingRateCapA: 0.02, fundingRateCapB: 0.03, volume24hUsdA: 1, volume24hUsdB: 2 };
+  const oriented = orientShortFirst(withLimits);
+  assert.equal(oriented.fundingRateCapA, 0.03);
+  assert.equal(oriented.volume24hUsdA, 2);
 });

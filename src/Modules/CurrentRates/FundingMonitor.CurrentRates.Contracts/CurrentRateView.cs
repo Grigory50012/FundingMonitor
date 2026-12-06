@@ -17,4 +17,6 @@ public sealed record CurrentRateView(
     decimal? BidPrice = null,
     decimal? AskPrice = null,
     decimal? Volume24hUsd = null,
-    decimal? OpenInterestUsd = null);
+    decimal? OpenInterestUsd = null,
+    decimal? FundingRateCap = null,
+    decimal? FundingRateFloor = null);

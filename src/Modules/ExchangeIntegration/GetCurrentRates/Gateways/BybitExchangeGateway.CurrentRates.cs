@@ -31,7 +31,10 @@ internal sealed partial class BybitExchangeGateway
                         item.BestBidPrice,
                         item.BestAskPrice,
                         item.Turnover24h,
-                        item.OpenInterestValue))
+                        item.OpenInterestValue,
+                        // Bybit gives one cap for both directions.
+                        item.FundingCap,
+                        -item.FundingCap))
                     .ToArray();
             },
             cancellationToken);

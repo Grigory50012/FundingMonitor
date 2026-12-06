@@ -312,6 +312,14 @@ export interface components {
             openInterestUsdA?: null | number;
             /** Format: double */
             openInterestUsdB?: null | number;
+            /** Format: double */
+            fundingRateCapA?: null | number;
+            /** Format: double */
+            fundingRateCapB?: null | number;
+            /** Format: double */
+            fundingRateFloorA?: null | number;
+            /** Format: double */
+            fundingRateFloorB?: null | number;
         };
         FundingRateDto: {
             exchange: string;

@@ -1,6 +1,7 @@
 const SWAPPED_FIELDS = [
   "exchange", "exchangeUrl", "bidPrice", "askPrice", "fundingRate", "apr",
   "fundingIntervalHours", "payments", "nextFundingTime", "lastSeenOnUtc",
+  "volume24hUsd", "openInterestUsd", "fundingRateCap", "fundingRateFloor",
 ] as const;
 
 function legKey(field: (typeof SWAPPED_FIELDS)[number], leg: "A" | "B") {
@@ -132,10 +133,51 @@ type SignalRow = {
   spreadApr3d?: number | null;
   positiveStreakDays?: number | null;
   historyDays?: number | null;
+  shortExchange?: string | null;
+  longExchange?: string | null;
+  fundingRateCapA?: number | null;
+  fundingRateFloorA?: number | null;
+  fundingRateCapB?: number | null;
+  fundingRateFloorB?: number | null;
 };
 
+/** A rate this close to the exchange's limit (share of the limit) counts as at the limit. */
+export const AT_LIMIT_SHARE = 0.95;
+
+/** "±2%" or "−1,5%…+2%": the exchange's limits of the rate per payment; null when unknown. */
+export function formatRateLimit(cap: number | null | undefined, floor: number | null | undefined) {
+  if (cap == null && floor == null) return null;
+  const pctOf = (value: number) => `${(Math.abs(value) * 100).toFixed(4).replace(/\.?0+$/, "").replace(".", ",")}%`;
+  if (cap != null && floor != null && Math.abs(cap + floor) < 1e-12) return `±${pctOf(cap)}`;
+  return `${floor != null ? `−${pctOf(floor)}` : "…"}…${cap != null ? `+${pctOf(cap)}` : "…"}`;
+}
+
+/** Whether a rate has reached the limit on its side: the cap when positive, the floor when negative. */
+export function atRateLimit(rate: number, cap: number | null | undefined, floor: number | null | undefined) {
+  if (rate > 0) return cap != null && rate >= cap * AT_LIMIT_SHARE;
+  if (rate < 0) return floor != null && rate <= floor * AT_LIMIT_SHARE;
+  return false;
+}
+
+/**
+ * "MAX" sign when a leg's rate is at the exchange's limit. Green when the leg receives
+ * (its income is at the maximum and usually stays there while the market is skewed),
+ * red when it pays the maximum. The row must be short-first (A = Short, B = Long).
+ */
+function rateLimitSignal(row: SignalRow): PairSignal | null {
+  const legs = [
+    { role: "Short", exchange: row.shortExchange, rate: row.fundingRateA, cap: row.fundingRateCapA, floor: row.fundingRateFloorA, receives: row.fundingRateA > 0 },
+    { role: "Long", exchange: row.longExchange, rate: row.fundingRateB, cap: row.fundingRateCapB, floor: row.fundingRateFloorB, receives: row.fundingRateB < 0 },
+  ].filter((leg) => atRateLimit(leg.rate, leg.cap, leg.floor));
+  if (!legs.length) return null;
+  const lines = legs.map((leg) => `${leg.role}${leg.exchange ? ` ${leg.exchange}` : ""}: ставка ${pct(leg.rate * 100, 4)} у лимита биржи ${formatRateLimit(leg.cap, leg.floor)} — ${leg.receives
+    ? "нога получает максимум; пока перекос рынка держится, ставка обычно остаётся у лимита, но расти ей некуда"
+    : "нога платит максимум; пока перекос рынка держится, ставка обычно остаётся у лимита"}`);
+  return { key: "limit", text: "MAX", tone: legs.some((leg) => !leg.receives) ? "bad" : "good", title: lines.join("\n") };
+}
+
 /** Every sign has a fixed place, so signs do not jump between rows. */
-export const SIGNAL_ORDER = ["intervals", "price", "streak", "payback", "spike", "both", "new"] as const;
+export const SIGNAL_ORDER = ["intervals", "price", "streak", "payback", "spike", "limit", "both", "new"] as const;
 /** Signs most pairs have: they get fixed slots on the first line, kept empty when absent. */
 export const PRIMARY_SIGNALS: readonly string[] = ["intervals", "price", "streak"];
 const pct = (value: number, digits = 2) => `${value > 0 ? "+" : ""}${value.toFixed(digits).replace(".", ",")}%`;
@@ -196,6 +238,9 @@ export function pairSignals(row: SignalRow): PairSignal[] {
     signals.push({ key: "spike", text: "ϟ", tone: "bad",
       title: `Всплеск: текущий APR ${pct(apr, 0)} намного выше, чем по выплатам за 3 дня (${pct(past, 0)}). Такие ставки часто быстро сбрасываются` });
   }
+
+  const limit = rateLimitSignal(row);
+  if (limit) signals.push(limit);
 
   if (row.fundingRateA > 0 && row.fundingRateB < 0) {
     signals.push({ key: "both", text: "⇄", tone: "good", title: "Обе ноги получают фандинг: Short при положительной ставке, Long при отрицательной" });

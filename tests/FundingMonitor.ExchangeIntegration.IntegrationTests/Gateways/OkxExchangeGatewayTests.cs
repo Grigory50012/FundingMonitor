@@ -22,6 +22,8 @@ public sealed class OkxExchangeGatewayTests
         // volCcy24h is in coins: 5 BTC at the last price of 100.
         Assert.Equal(500m, rate.Volume24hUsd);
         Assert.Equal(1000m, rate.OpenInterestUsd);
+        Assert.Equal(0.01m, rate.FundingRateCap);
+        Assert.Equal(-0.01m, rate.FundingRateFloor);
         Assert.Contains("/api/v5/public/funding-rate?instId=ANY", server.Requests);
     }
 

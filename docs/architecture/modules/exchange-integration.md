@@ -67,6 +67,8 @@ Binance параллельно получает mark prices, интервалы 
 | OKX | `volCcy24h` swap-тикеров (в монетах; в SDK это `QuoteVolume`) × последняя цена | один пакетный запрос `public/open-interest`, поле `oiUsd` |
 | Binance | `quoteVolume` одного пакетного запроса `ticker/24hr` (вес 40), кэшируется в `BinanceLiquidityCache` на минуту | `openInterest` отдаётся только по одному символу, поэтому его читает фоновый `BinanceLiquidityCache` (singleton): за цикл 20 давно не обновлявшихся символов, 4 запроса параллельно, вес 1. Значение в монетах умножается на mark price. После старта API полный обход занимает около 2,5 минуты, до этого OI у Binance пустой |
 
+Лимиты ставки за выплату (`FundingRateCap`, `FundingRateFloor`, доли) берутся из уже выполняемых запросов: Binance — `adjustedFundingRateCap/Floor` из `fundingInfo`, Bybit — `fundingCap` из linear tickers (одно значение на обе стороны, нижний лимит = −cap), OKX — `maxFundingRate`/`minFundingRate` из `funding-rate`. Лишнего веса запросов нет.
+
 При сбое необязательного запроса котировок, объёма или открытого интереса снимок возвращается без этих полей.
 
 ### Лимит запросов Binance

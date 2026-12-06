@@ -26,6 +26,8 @@ public sealed class BinanceExchangeGatewayTests
         Assert.Contains("/fapi/v1/ticker/bookTicker", server.Requests);
         Assert.Contains("/fapi/v1/ticker/24hr", server.Requests);
         Assert.Equal(5000m, rate.Volume24hUsd);
+        Assert.Equal(0.01m, rate.FundingRateCap);
+        Assert.Equal(-0.01m, rate.FundingRateFloor);
     }
 
     [Fact]

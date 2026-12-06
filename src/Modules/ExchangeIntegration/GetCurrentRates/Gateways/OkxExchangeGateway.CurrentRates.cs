@@ -50,7 +50,9 @@ internal sealed partial class OkxExchangeGateway
                         ticker?.BestAskPrice,
                         // For swaps OKX gives the 24h volume in coins (volCcy24h), which the SDK names QuoteVolume.
                         ToUsd(ticker?.QuoteVolume, ticker?.LastPrice ?? markPrice),
-                        openInterest.TryGetValue(rate.Symbol, out var usd) ? usd : null));
+                        openInterest.TryGetValue(rate.Symbol, out var usd) ? usd : null,
+                        rate.MaxFundingRate,
+                        rate.MinFundingRate));
                 }
 
                 return rates;

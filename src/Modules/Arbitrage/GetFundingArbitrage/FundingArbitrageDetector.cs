@@ -40,7 +40,11 @@ internal sealed class FundingArbitrageDetector(ArbitrageQuotes quotes)
                 Volume24hUsdA = rateA.Volume24hUsd,
                 Volume24hUsdB = rateB.Volume24hUsd,
                 OpenInterestUsdA = rateA.OpenInterestUsd,
-                OpenInterestUsdB = rateB.OpenInterestUsd
+                OpenInterestUsdB = rateB.OpenInterestUsd,
+                FundingRateCapA = rateA.FundingRateCap,
+                FundingRateCapB = rateB.FundingRateCap,
+                FundingRateFloorA = rateA.FundingRateFloor,
+                FundingRateFloorB = rateB.FundingRateFloor
             });
         }
 

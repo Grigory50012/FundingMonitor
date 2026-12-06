@@ -34,6 +34,10 @@ internal sealed record FundingArbitrageOpportunity
     public decimal? Volume24hUsdB { get; init; }
     public decimal? OpenInterestUsdA { get; init; }
     public decimal? OpenInterestUsdB { get; init; }
+    public decimal? FundingRateCapA { get; init; }
+    public decimal? FundingRateCapB { get; init; }
+    public decimal? FundingRateFloorA { get; init; }
+    public decimal? FundingRateFloorB { get; init; }
     public ExchangeId? ShortExchange => HasKnownIntervals
         ? (AprA > AprB || (AprA == AprB && string.CompareOrdinal(ExchangeA.Value, ExchangeB.Value) < 0)
             ? ExchangeA : ExchangeB)
