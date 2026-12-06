@@ -3,15 +3,17 @@ namespace FundingMonitor.Arbitrage.FundingHistory;
 internal readonly record struct FundingPoint(DateTimeOffset Time, decimal Rate);
 
 /// <summary>
-/// Spread APR of a Short/Long pair over past windows and how much of the last
-/// 7 days the spread was positive. APR values are percent per year.
+/// Spread APR of a Short/Long pair over past windows, how much of the last
+/// 7 days the spread was positive and for how many days in a row it has been
+/// positive up to now. APR values are percent per year.
 /// </summary>
 internal sealed record HistoricalSpreadStats(
     decimal? Apr1d,
     decimal? Apr3d,
     decimal? Apr7d,
     decimal? PositiveShare7d,
-    decimal HistoryDays);
+    decimal HistoryDays,
+    decimal? PositiveStreakDays = null);
 
 internal static class HistoricalSpreadCalculator
 {
@@ -39,12 +41,14 @@ internal static class HistoricalSpreadCalculator
             Coverage(shortPayments, shortIntervals, now),
             Coverage(longPayments, longIntervals, now));
 
+        var segments = Segments(shortPayments, shortIntervals, longPayments, longIntervals, now - MaxDays * Day, now);
         return new HistoricalSpreadStats(
             WindowApr(shortPayments, longPayments, now, 1),
             WindowApr(shortPayments, longPayments, now, 3),
             WindowApr(shortPayments, longPayments, now, MaxDays),
-            PositiveShare(shortPayments, shortIntervals, longPayments, longIntervals, now - MaxDays * Day, now),
-            Math.Min(MaxDays, Math.Round(historyDays, 2)));
+            PositiveShare(segments),
+            Math.Min(MaxDays, Math.Round(historyDays, 2)),
+            PositiveStreak(segments, now));
     }
 
     /// <summary>(Σshort − Σlong) over (now − days, now], annualized; null when a leg has no payment there.</summary>
@@ -103,11 +107,14 @@ internal static class HistoricalSpreadCalculator
         return (decimal)(now - start).TotalDays;
     }
 
+    /// <summary>A stretch of time with the same latest settled payments; Spread is null when a leg is unknown.</summary>
+    private readonly record struct Segment(DateTimeOffset Start, DateTimeOffset End, decimal? Spread);
+
     /// <summary>
-    /// Share of time in [from, now] when the spread of the latest settled payments
-    /// (each annualized with its own interval) was positive, in percent.
+    /// Splits [from, now] at every payment: in each segment the spread is that of the latest
+    /// settled payments of both legs, each annualized with its own interval.
     /// </summary>
-    private static decimal? PositiveShare(
+    private static List<Segment> Segments(
         IReadOnlyList<FundingPoint> shortPayments,
         decimal?[] shortIntervals,
         IReadOnlyList<FundingPoint> longPayments,
@@ -123,30 +130,60 @@ internal static class HistoricalSpreadCalculator
             .Order()
             .ToArray();
 
+        var segments = new List<Segment>(times.Length);
         var shortIndex = -1;
         var longIndex = -1;
-        var positive = TimeSpan.Zero;
-        var total = TimeSpan.Zero;
         for (var index = 0; index < times.Length; index++)
         {
             var time = times[index];
             var end = index + 1 < times.Length ? times[index + 1] : now;
             while (shortIndex + 1 < shortPayments.Count && shortPayments[shortIndex + 1].Time <= time) shortIndex++;
             while (longIndex + 1 < longPayments.Count && longPayments[longIndex + 1].Time <= time) longIndex++;
-            if (shortIndex < 0 || longIndex < 0 || end <= time)
+            if (end <= time)
                 continue;
 
-            var shortApr = Annualize(shortPayments[shortIndex].Rate, shortIntervals[shortIndex]);
-            var longApr = Annualize(longPayments[longIndex].Rate, longIntervals[longIndex]);
-            if (shortApr is null || longApr is null)
-                continue;
+            decimal? spread = null;
+            if (shortIndex >= 0 && longIndex >= 0 &&
+                Annualize(shortPayments[shortIndex].Rate, shortIntervals[shortIndex]) is { } shortApr &&
+                Annualize(longPayments[longIndex].Rate, longIntervals[longIndex]) is { } longApr)
+                spread = shortApr - longApr;
+            segments.Add(new Segment(time, end, spread));
+        }
 
-            total += end - time;
-            if (shortApr.Value - longApr.Value > 0m)
-                positive += end - time;
+        return segments;
+    }
+
+    /// <summary>Share of the known time when the spread was positive, in percent.</summary>
+    private static decimal? PositiveShare(IReadOnlyList<Segment> segments)
+    {
+        var positive = TimeSpan.Zero;
+        var total = TimeSpan.Zero;
+        foreach (var segment in segments.Where(segment => segment.Spread is not null))
+        {
+            total += segment.End - segment.Start;
+            if (segment.Spread > 0m)
+                positive += segment.End - segment.Start;
         }
 
         return total > TimeSpan.Zero ? Math.Round(100m * (decimal)(positive / total), 1) : null;
+    }
+
+    /// <summary>
+    /// Days the spread has stayed positive up to now: since the end of the last non-positive
+    /// (or unknown) stretch. 0 when it is not positive now; capped at 7 days.
+    /// </summary>
+    private static decimal? PositiveStreak(IReadOnlyList<Segment> segments, DateTimeOffset now)
+    {
+        if (segments.Count == 0 || segments[^1].Spread is null)
+            return null;
+        var start = segments[0].Start;
+        foreach (var segment in segments)
+        {
+            if (segment.Spread is not > 0m)
+                start = segment.End;
+        }
+
+        return Math.Min(MaxDays, Math.Round((decimal)(now - start).TotalDays, 2));
     }
 
     private static decimal? Annualize(decimal rate, decimal? intervalHours) =>

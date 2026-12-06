@@ -300,6 +300,8 @@ export interface components {
             lastSeenOnUtcA?: null | string;
             /** Format: date-time */
             lastSeenOnUtcB?: null | string;
+            /** Format: double */
+            positiveStreakDays?: null | number;
         };
         FundingRateDto: {
             exchange: string;

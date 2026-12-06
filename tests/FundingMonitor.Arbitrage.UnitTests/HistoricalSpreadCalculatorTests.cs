@@ -28,6 +28,7 @@ public sealed class HistoricalSpreadCalculatorTests
         Assert.Equal(21.9m, stats.Apr7d);
         Assert.Equal(100m, stats.PositiveShare7d);
         Assert.Equal(7m, stats.HistoryDays);
+        Assert.Equal(7m, stats.PositiveStreakDays);
     }
 
     [Fact]
@@ -60,6 +61,20 @@ public sealed class HistoricalSpreadCalculatorTests
         Assert.True(stats.Apr7d < stats.Apr3d && stats.Apr3d < stats.Apr1d);
         // Positive since the 00:00 payment: 10h40m of 168h.
         Assert.Equal(Math.Round(100m * (10m + 40m / 60m) / 168m, 1), stats.PositiveShare7d);
+        Assert.Equal(Math.Round((10m + 40m / 60m) / 24m, 2), stats.PositiveStreakDays);
+    }
+
+    [Fact]
+    public void PositiveStreak_IsZeroWhenSpreadTurnedNegative()
+    {
+        // Positive all week, the latest short payment went negative.
+        var shortLeg = Payments(8, 24, ago => ago == 0 ? -0.001m : 0.0005m);
+        var longLeg = Payments(8, 24, _ => 0.0001m);
+
+        var stats = HistoricalSpreadCalculator.Calculate(shortLeg, longLeg, Now, 8, 8)!;
+
+        Assert.Equal(0m, stats.PositiveStreakDays);
+        Assert.True(stats.PositiveShare7d > 90m);
     }
 
     [Fact]
@@ -74,6 +89,8 @@ public sealed class HistoricalSpreadCalculatorTests
         // 8 gaps × 4h + one interval before the oldest payment + 2h40m since the last payment.
         Assert.Equal(Math.Round((9 * 4 + 2 + 40 / 60m) / 24m, 2), stats.HistoryDays);
         Assert.NotNull(stats.Apr7d);
+        // Positive since both legs have payments: from the oldest short payment (32h40m ago).
+        Assert.Equal(Math.Round((8 * 4 + 2 + 40 / 60m) / 24m, 2), stats.PositiveStreakDays);
     }
 
     [Fact]

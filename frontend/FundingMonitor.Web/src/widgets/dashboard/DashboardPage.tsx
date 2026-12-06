@@ -377,6 +377,14 @@ export function DashboardPage() {
                     <p><strong className="text-[var(--tg-negative)]">Short</strong> — биржа для шорта.</p>
                     <p><strong>APR</strong> — годовая доходность пары по текущим ставкам: APR Short − APR Long, с учётом частоты выплат.</p>
                     <p><strong>APR 3д</strong> — тот же спред по фактическим выплатам за прошлые дни.</p>
+                    <p className="pt-1 font-semibold">Знаки под символом</p>
+                    <p><span className="text-[var(--tg-positive)]">=</span> / <span className="text-[var(--tg-negative)]">≠</span> — одинаковые / разные интервалы выплат</p>
+                    <p><span className="text-[var(--tg-positive)]">▲</span> / <span className="text-[var(--tg-negative)]">▼</span> — спред цены в плюс / в минус</p>
+                    <p><span className="text-[var(--tg-negative)]">◷2д</span> — сколько дней фандинга съедает минус по цене</p>
+                    <p><span className="text-[var(--tg-positive)]">5д</span> — дней подряд спред по выплатам в плюсе (<span className="text-[var(--tg-warning)]">1–3</span>, <span className="text-[var(--tg-negative)]">0</span>)</p>
+                    <p><span className="text-[var(--tg-negative)]">ϟ</span> — всплеск: APR сейчас намного выше, чем за 3 дня</p>
+                    <p><span className="text-[var(--tg-positive)]">⇄</span> — обе ноги получают фандинг</p>
+                    <p><span className="text-[var(--tg-negative)]">NEW</span> — истории меньше 3 дней</p>
                     <p><strong>Спред цены</strong> — разница между bid на Short и ask на Long в процентах и долларах.</p>
                   </div>
                 </div>

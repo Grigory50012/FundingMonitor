@@ -105,7 +105,8 @@ public sealed class GetFundingArbitrageHandler
         stats?.PositiveShare7d,
         stats?.HistoryDays,
         opportunity.LastSeenOnUtcA,
-        opportunity.LastSeenOnUtcB);
+        opportunity.LastSeenOnUtcB,
+        stats?.PositiveStreakDays);
 
     private static decimal? Round(decimal? value) => value is { } number ? Math.Round(number, 4) : null;
 }

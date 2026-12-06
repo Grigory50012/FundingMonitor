@@ -8,7 +8,7 @@ import { PriceValue } from "../../shared/ui/PriceValue";
 import { buildPriceFormats } from "../../shared/lib/priceFormat";
 import type { PriceFormat } from "../../shared/lib/priceFormat";
 import type { FundingArbitrageDto } from "../../types";
-import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, isSelectedPair, morePairsLabel, orientShortFirst, staleAge, zoneLabel } from "./arbitrageTableModel";
+import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, isSelectedPair, morePairsLabel, orientShortFirst, pairSignals, staleAge, zoneLabel, type SignalTone } from "./arbitrageTableModel";
 
 export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
 
@@ -277,18 +277,25 @@ function PriceSpread({ item, format }: { item: ArbitrageRow; format: PriceFormat
 }
 
 /** The two table rows of one pair: Short first, then Long. */
-/** Short and long pay at different intervals: between payments one leg is not hedged by the other. */
-function IntervalMismatch({ row }: { row: ArbitrageRow }) {
-  if (!("fundingIntervalHoursA" in row)) return null;
-  const { fundingIntervalHoursA: first, fundingIntervalHoursB: second } = row;
-  if (first == null || second == null || first === second) return null;
+const SIGNAL_COLORS: Record<SignalTone, string> = {
+  good: "var(--tg-positive)",
+  warn: "var(--tg-warning)",
+  bad: "var(--tg-negative)",
+};
+
+/** Road-sign hints under the symbol: red ones make the pair harder to trade, green ones easier. */
+function PairSignals({ row }: { row: ArbitrageRow }) {
+  if (!("fundingRateA" in row)) return null;
+  const signals = pairSignals(row);
+  if (signals.length === 0) return null;
   return (
-    <p
-      className="panel-caption mt-1 whitespace-nowrap"
-      style={{ color: "var(--tg-text-tertiary)" }}
-      title={`Short платит раз в ${first} ч, Long — раз в ${second} ч. Выплаты не совпадают по времени: между ними фандинг одной ноги не перекрыт другой, а APR пары меняется скачками`}
-    >
-      {first} ч / {second} ч
+    <p className="mt-1 flex flex-wrap justify-center gap-x-1.5 gap-y-0.5 panel-caption font-semibold leading-tight">
+      {signals.map((signal) => (
+        <span key={signal.key} className="cursor-help whitespace-nowrap" style={{ color: SIGNAL_COLORS[signal.tone] }}
+          title={signal.title} aria-label={signal.title}>
+          {signal.text}
+        </span>
+      ))}
     </p>
   );
 }
@@ -316,7 +323,7 @@ function PairRows({ row, symbolCell, priceFormat, now, selected, onClick }: {
         <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2}
           style={selected ? { ...cellBorder, boxShadow: "inset 3px 0 0 var(--tg-button)" } : cellBorder}>
           {symbolCell}
-          <IntervalMismatch row={view} />
+          <PairSignals row={view} />
         </td>
         <ExchangeCell leg={first} now={now} />
         <PriceCell leg={first} format={priceFormat} />

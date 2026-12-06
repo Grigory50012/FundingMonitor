@@ -118,3 +118,88 @@ export function isSelectedPair(row: PairKey, selected: SelectedPair | null | und
     row.shortExchange.toLowerCase() === selected.short.toLowerCase() &&
     row.longExchange.toLowerCase() === selected.long.toLowerCase();
 }
+
+export type SignalTone = "good" | "warn" | "bad";
+export type PairSignal = { key: string; text: string; tone: SignalTone; title: string };
+
+type SignalRow = {
+  priceSpreadPercent: number;
+  aprSpread: number | null;
+  fundingRateA: number;
+  fundingRateB: number;
+  fundingIntervalHoursA?: number | null;
+  fundingIntervalHoursB?: number | null;
+  spreadApr3d?: number | null;
+  positiveStreakDays?: number | null;
+  historyDays?: number | null;
+};
+
+const TONE_ORDER: Record<SignalTone, number> = { bad: 0, warn: 1, good: 2 };
+const pct = (value: number, digits = 2) => `${value > 0 ? "+" : ""}${value.toFixed(digits).replace(".", ",")}%`;
+
+/** "1 д 10 ч", "5 ч", "7+ д". */
+function formatDays(days: number) {
+  if (days >= 7) return "7+ д";
+  const hours = Math.floor(days * 24);
+  const whole = Math.floor(hours / 24);
+  const rest = hours % 24;
+  if (!whole) return `${rest} ч`;
+  return rest ? `${whole} д ${rest} ч` : `${whole} д`;
+}
+
+/**
+ * Road-sign style hints about a funding pair, worst first: what makes it easier
+ * or harder to trade. The row must be short-first (A = Short, B = Long).
+ */
+export function pairSignals(row: SignalRow): PairSignal[] {
+  const signals: PairSignal[] = [];
+  const { fundingIntervalHoursA: shortHours, fundingIntervalHoursB: longHours } = row;
+
+  if (shortHours != null && longHours != null) {
+    signals.push(shortHours === longHours
+      ? { key: "intervals", text: "=", tone: "good", title: `Одинаковые интервалы выплат (${shortHours} ч): выплаты приходят одновременно, ноги перекрывают друг друга` }
+      : { key: "intervals", text: "≠", tone: "bad", title: `Разные интервалы: Short платит раз в ${shortHours} ч, Long — раз в ${longHours} ч. Между выплатами одна нога не перекрыта другой, сложнее считать и вести. Новичкам лучше избегать` });
+  }
+
+  const price = row.priceSpreadPercent;
+  if (price > 0) {
+    signals.push({ key: "price", text: "▲", tone: "good", title: `Спред цены ${pct(price, 3)}: вход по выгодной цене, разница цен работает на вас` });
+  } else if (price < 0) {
+    signals.push({ key: "price", text: "▼", tone: "bad", title: `Спред цены ${pct(price, 3)}: на входе теряется часть дохода` });
+    const daily = row.aprSpread == null ? 0 : row.aprSpread / 365;
+    const paybackDays = daily > 0 ? -price / daily : null;
+    if (paybackDays != null && paybackDays > 1) {
+      const shown = paybackDays >= 10 ? Math.round(paybackDays).toString() : paybackDays.toFixed(1).replace(".", ",").replace(",0", "");
+      signals.push({ key: "payback", text: `◷${shown}д`, tone: "bad",
+        title: `Потеря на спреде цены (${pct(price, 3)}) равна ${shown} дн. фандинга при текущих ставках (${pct(daily, 3)} в сутки). Только вход, без выхода и комиссий` });
+    }
+  }
+
+  const streak = row.positiveStreakDays;
+  if (streak != null) {
+    const tone: SignalTone = streak >= 3 ? "good" : streak >= 1 ? "warn" : "bad";
+    const text = streak >= 7 ? "7д+" : `${Math.floor(streak)}д`;
+    const title = streak > 0
+      ? `Спред по прошедшим выплатам держится в плюсе ${formatDays(streak)} подряд`
+      : "Спред по последним прошедшим выплатам в минусе: текущий APR пока не подтверждён выплатами";
+    signals.push({ key: "streak", text, tone, title });
+  }
+
+  const apr = row.aprSpread;
+  const past = row.spreadApr3d;
+  if (apr != null && past != null && apr > 3 * past && apr - past > 100) {
+    signals.push({ key: "spike", text: "ϟ", tone: "bad",
+      title: `Всплеск: текущий APR ${pct(apr, 0)} намного выше, чем по выплатам за 3 дня (${pct(past, 0)}). Такие ставки часто быстро сбрасываются` });
+  }
+
+  if (row.fundingRateA > 0 && row.fundingRateB < 0) {
+    signals.push({ key: "both", text: "⇄", tone: "good", title: "Обе ноги получают фандинг: Short при положительной ставке, Long при отрицательной" });
+  }
+
+  if (row.historyDays != null && row.historyDays < 3) {
+    signals.push({ key: "new", text: "NEW", tone: "bad",
+      title: `Истории выплат всего ${formatDays(row.historyDays)}: возможно, новый листинг, статистике рано доверять` });
+  }
+
+  return signals.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]);
+}

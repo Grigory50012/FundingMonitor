@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableM
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 // 1000XEC from the API: Binance is A (long), Bybit is B (short).
 const row = {
@@ -126,4 +126,34 @@ test("selected pair matches symbol and direction, not just the exchanges", () =>
   assert.equal(isSelectedPair({ ...row, shortExchange: "Binance", longExchange: "Bybit" }, selected), false);
   assert.equal(isSelectedPair({ ...row, symbol: "XEC-USDT" }, selected), false);
   assert.equal(isSelectedPair(row, null), false);
+});
+
+const signalRow = {
+  priceSpreadPercent: 0.1, aprSpread: 200, fundingRateA: 0.001, fundingRateB: -0.0005,
+  fundingIntervalHoursA: 8, fundingIntervalHoursB: 8, spreadApr3d: 150, positiveStreakDays: 7, historyDays: 7,
+};
+const keys = (row) => pairSignals(row).map(({ text, tone }) => `${text}:${tone}`);
+
+test("a calm pair shows only green signs", () => {
+  assert.deepEqual(keys(signalRow), ["=:good", "▲:good", "7д+:good", "⇄:good"]);
+});
+
+test("risky pair: red signs first, with payback, spike and new listing", () => {
+  const risky = { ...signalRow, priceSpreadPercent: -1.2, aprSpread: 219, fundingRateB: 0.0001,
+    fundingIntervalHoursB: 4, spreadApr3d: -30, positiveStreakDays: 0, historyDays: 1.5 };
+  // 219% APR = 0.6% a day, so −1.2% takes 2 days of funding.
+  assert.deepEqual(keys(risky), ["≠:bad", "▼:bad", "◷2д:bad", "0д:bad", "ϟ:bad", "NEW:bad"]);
+});
+
+test("streak tones and missing data", () => {
+  assert.deepEqual(keys({ ...signalRow, positiveStreakDays: 1.5 }).filter((k) => k.endsWith("warn")), ["1д:warn"]);
+  assert.deepEqual(keys({ ...signalRow, positiveStreakDays: 3.2 }).filter((k) => k.startsWith("3д")), ["3д:good"]);
+  const bare = { priceSpreadPercent: 0, aprSpread: null, fundingRateA: -0.001, fundingRateB: 0.001 };
+  assert.deepEqual(keys(bare), []);
+});
+
+test("small adverse price spread is not a payback warning; spike needs both ratio and size", () => {
+  assert.deepEqual(keys({ ...signalRow, priceSpreadPercent: -0.2 }).filter((k) => k.startsWith("◷")), []);
+  assert.deepEqual(keys({ ...signalRow, aprSpread: 120, spreadApr3d: 30 }).filter((k) => k.startsWith("ϟ")), []);
+  assert.deepEqual(keys({ ...signalRow, aprSpread: 400, spreadApr3d: 100 }).filter((k) => k.startsWith("ϟ")), ["ϟ:bad"]);
 });
