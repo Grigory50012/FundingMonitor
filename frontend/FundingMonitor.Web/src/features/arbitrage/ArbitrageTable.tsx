@@ -8,7 +8,7 @@ import { PriceValue } from "../../shared/ui/PriceValue";
 import { buildPriceFormats } from "../../shared/lib/priceFormat";
 import type { PriceFormat } from "../../shared/lib/priceFormat";
 import type { FundingArbitrageDto } from "../../types";
-import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, orientShortFirst, staleAge } from "./arbitrageTableModel";
+import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, isSelectedPair, morePairsLabel, orientShortFirst, staleAge, zoneLabel } from "./arbitrageTableModel";
 
 export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
 
@@ -18,6 +18,10 @@ interface ArbitrageTableProps {
   filtersKey?: string;
   isLoading?: boolean;
   onArbitrageClick?: (row: ArbitrageRow) => void;
+  /** Pair open in the history panel; its rows are highlighted. */
+  selected?: { symbol: string; short: string; long: string } | null;
+  /** Shown next to the coin count, e.g. when the data was last updated. */
+  status?: React.ReactNode;
 }
 
 type SortColumn = "aprSpread" | "spreadApr3d" | "priceSpreadPercent" | "symbol";
@@ -273,11 +277,28 @@ function PriceSpread({ item, format }: { item: ArbitrageRow; format: PriceFormat
 }
 
 /** The two table rows of one pair: Short first, then Long. */
-function PairRows({ row, symbolCell, priceFormat, now, onClick }: {
+/** Short and long pay at different intervals: between payments one leg is not hedged by the other. */
+function IntervalMismatch({ row }: { row: ArbitrageRow }) {
+  if (!("fundingIntervalHoursA" in row)) return null;
+  const { fundingIntervalHoursA: first, fundingIntervalHoursB: second } = row;
+  if (first == null || second == null || first === second) return null;
+  return (
+    <p
+      className="panel-caption mt-1 whitespace-nowrap"
+      style={{ color: "var(--tg-text-tertiary)" }}
+      title={`Short платит раз в ${first} ч, Long — раз в ${second} ч. Выплаты не совпадают по времени: между ними фандинг одной ноги не перекрыт другой, а APR пары меняется скачками`}
+    >
+      {first} ч / {second} ч
+    </p>
+  );
+}
+
+function PairRows({ row, symbolCell, priceFormat, now, selected, onClick }: {
   row: ArbitrageRow;
   symbolCell: React.ReactNode;
   priceFormat: PriceFormat;
   now: number;
+  selected: boolean;
   onClick?: (row: ArbitrageRow) => void;
 }) {
   const view = orientShortFirst(row);
@@ -285,10 +306,18 @@ function PairRows({ row, symbolCell, priceFormat, now, onClick }: {
   const first = getLeg(view, "A");
   const second = getLeg(view, "B");
   const handleClick = () => onClick?.(row);
+  // One tbody per pair, so hover and selection colour both of its rows.
   return (
-    <>
-      <tr className="border-t transition-colors cursor-pointer" onClick={handleClick} style={cellBorder}>
-        <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>{symbolCell}</td>
+    <tbody
+      className={`transition-colors ${selected ? "bg-[var(--tg-bg-tertiary)]" : "hover:bg-[color-mix(in_srgb,var(--tg-bg-tertiary)_50%,transparent)]"}`}
+      aria-selected={selected || undefined}
+    >
+      <tr className="border-t cursor-pointer" onClick={handleClick} style={cellBorder}>
+        <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2}
+          style={selected ? { ...cellBorder, boxShadow: "inset 3px 0 0 var(--tg-button)" } : cellBorder}>
+          {symbolCell}
+          <IntervalMismatch row={view} />
+        </td>
         <ExchangeCell leg={first} now={now} />
         <PriceCell leg={first} format={priceFormat} />
         <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>
@@ -309,12 +338,12 @@ function PairRows({ row, symbolCell, priceFormat, now, onClick }: {
           </td>
         )}
       </tr>
-      <tr className="border-t transition-colors cursor-pointer" onClick={handleClick} style={cellBorder}>
+      <tr className="border-t cursor-pointer" onClick={handleClick} style={cellBorder}>
         <ExchangeCell leg={second} now={now} />
         <PriceCell leg={second} format={priceFormat} />
         <FundingCells leg={second} now={now} />
       </tr>
-    </>
+    </tbody>
   );
 }
 
@@ -348,6 +377,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   filtersKey = "",
   isLoading = false,
   onArbitrageClick,
+  selected = null,
+  status,
 }) => {
   const priceFormats = useMemo(() => buildPriceFormats(data.flatMap((item) =>
     [item.bidPriceA, item.askPriceA, item.bidPriceB, item.askPriceB]
@@ -493,7 +524,10 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                 <th className={headerClass} style={headerStyle}>
                   <span title="Зелёная — позиция получает фандинг, красная — платит">Ставка финансирования</span>
                 </th>
-                <th className={headerClass} style={headerStyle}>Время выплат</th>
+                <th className={headerClass} style={headerStyle}>
+                  <span title="Время ближайшей выплаты в часовом поясе браузера">Время выплат</span>
+                  <p className="panel-caption font-normal" style={{ color: "var(--tg-text-tertiary)" }}>{zoneLabel(new Date(now))}</p>
+                </th>
                 <th className={headerClass} style={headerStyle}>
                   <span title="Фандинг пары за сутки при текущих ставках, % от размера позиции (APR / 365). Сравним при разных интервалах выплат">
                     Доход в сутки
@@ -527,8 +561,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
               )}
             </tr>
           </thead>
-          <tbody>
-            {pagination.items.map((group) => {
+          {pagination.items.map((group) => {
               const isExpanded = expandedSymbols.has(group.symbol);
               const priceFormat = priceFormats.get(group.symbol)!;
               return (
@@ -537,9 +570,10 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                     row={group.best}
                     priceFormat={priceFormat}
                     now={now}
+                    selected={isSelectedPair(group.best, selected)}
                     onClick={onArbitrageClick}
                     symbolCell={
-                      <div className="flex items-center justify-center gap-1">
+                      <div className="flex flex-col items-center justify-center gap-0.5">
                         <span className="panel-value" style={{ color: "var(--tg-text)" }}>
                           {group.best.symbol.replace("-USDT", "")}
                         </span>
@@ -550,14 +584,11 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                               e.stopPropagation();
                               toggleExpand(group.symbol);
                             }}
-                            className="p-0.5 rounded transition-colors"
+                            className="panel-caption rounded px-1.5 py-0.5 whitespace-nowrap text-[var(--tg-text-secondary)] hover:text-[var(--tg-text)] hover:bg-[var(--tg-bg-tertiary)]"
                             aria-expanded={isExpanded}
-                            aria-label={isExpanded ? "Скрыть другие пары" : `Ещё пары: ${group.others.length}`}
-                            title={isExpanded ? "Скрыть другие пары" : `Ещё пары: ${group.others.length}`}
+                            title={isExpanded ? "Скрыть другие пары этой монеты" : "Другие пары бирж для этой монеты"}
                           >
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: "var(--tg-text-secondary)" }}>
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isExpanded ? "M5 15l7-7 7 7" : "M19 9l-7 7-7-7"} />
-                            </svg>
+                            {isExpanded ? "скрыть" : morePairsLabel(group.others.length)}
                           </button>
                         )}
                       </div>
@@ -569,6 +600,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                       row={item}
                       priceFormat={priceFormat}
                       now={now}
+                      selected={isSelectedPair(item, selected)}
                       onClick={onArbitrageClick}
                       symbolCell={null}
                     />
@@ -576,11 +608,14 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                 </React.Fragment>
               );
             })}
-          </tbody>
         </table>
       </div>
       <nav aria-label="Страницы арбитражных возможностей" className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--tg-border)] pt-3 panel-text text-[var(--tg-text-secondary)]">
-        <span>{pagination.start}–{pagination.end} из {groupedData.length} монет</span>
+        <span className="flex items-center gap-2">
+          <span>{pagination.start}–{pagination.end} из {groupedData.length} монет</span>
+          {status && <span aria-hidden="true">·</span>}
+          {status}
+        </span>
         <label className="flex items-center gap-2">
           <span>На странице</span>
           <select

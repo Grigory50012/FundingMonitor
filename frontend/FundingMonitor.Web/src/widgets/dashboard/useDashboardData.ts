@@ -35,7 +35,8 @@ export function parsePercent(value: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-export function useDashboardData(fundingActive = true) {
+/** `arbitragePaused`: the user is reading the table, so its rows must not reshuffle. */
+export function useDashboardData(fundingActive = true, arbitragePaused = false) {
   const [savedFilters, setMainFilters] = useLocalStorage<FilterState>(
     STORAGE_KEYS.mainFilters,
     {
@@ -93,13 +94,13 @@ export function useDashboardData(fundingActive = true) {
   );
   const refreshHistoryOpportunities = historyOpportunities.refresh;
   useEffect(() => startDashboardRefresh(() => {
-    if (fundingActive && arbitrageAutoRefresh && arbitrageFiltersValid) {
+    if (fundingActive && arbitrageAutoRefresh && !arbitragePaused && arbitrageFiltersValid) {
       void refreshArbitrage({ cancelRefetch: false });
     }
     if (fundingActive && arbitrageAutoRefresh && refreshHistoryPair) {
       void refreshHistoryOpportunities({ cancelRefetch: false });
     }
-  }), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitrageFiltersValid, refreshHistoryPair, refreshHistoryOpportunities]);
+  }), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitragePaused, arbitrageFiltersValid, refreshHistoryPair, refreshHistoryOpportunities]);
 
   const [allCoins, setAllCoins] = useState<string[]>([]);
   const [timeRange, setTimeRange] = useLocalStorage<TimeRangeType>(

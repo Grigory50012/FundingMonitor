@@ -1,5 +1,5 @@
 import { filterHistoryByExchange } from "../../features/historical-rates/historyChartModel";
-import { PercentFilter, ArbitrageActions } from "../../features/arbitrage/ArbitrageControls";
+import { PercentFilter, ArbitrageActions, RefreshStatus } from "../../features/arbitrage/ArbitrageControls";
 import { useMemo, useState } from "react";
 import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
 import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/ArbitrageTable";
@@ -66,6 +66,7 @@ function getIntervalChanges(payments: number[], gaps: number[], periodStart: num
 
 export function DashboardPage() {
   const [mode, setMode] = useState<"funding" | "futures">("funding");
+  const [tableHovered, setTableHovered] = useState(false);
   const {
     mainFilters,
     setMainFilters,
@@ -82,7 +83,7 @@ export function DashboardPage() {
     timeRange,
     setTimeRange,
     errorMessage,
-  } = useDashboardData(mode === "funding");
+  } = useDashboardData(mode === "funding", tableHovered);
   const [chartView, setChartView] = useLocalStorage<HistoryChartView>(
     STORAGE_KEYS.historyViewMode,
     "spread",
@@ -332,7 +333,8 @@ export function DashboardPage() {
         </div>
         </Panel>
 
-        <Panel className="relative mt-3 p-6 flex flex-col h-[650px]">
+        {/* Fits the screen, so the table scrolls inside a fully visible panel instead of competing with the page scroll. */}
+        <Panel className="relative mt-3 p-6 flex flex-col h-[clamp(480px,calc(100dvh-1.5rem),900px)]">
           <div className="mb-3 flex gap-2" role="tablist" aria-label="Вид арбитража">
             {(["funding", "futures"] as const).map(value => (
               <button key={value} type="button" role="tab" id={"tab-" + value} aria-controls="arbitrage-results" aria-selected={mode === value}
@@ -373,7 +375,8 @@ export function DashboardPage() {
                   <div className="space-y-1 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-bg-secondary)] p-3 panel-text leading-relaxed text-[var(--tg-text)] shadow-lg">
                     <p><strong className="text-[var(--tg-positive)]">Long</strong> — биржа для лонга.</p>
                     <p><strong className="text-[var(--tg-negative)]">Short</strong> — биржа для шорта.</p>
-                    <p><strong>Спред фандинга</strong> — абсолютная разница ставок за начисление. APR учитывает частоту начислений.</p>
+                    <p><strong>APR</strong> — годовая доходность пары по текущим ставкам: APR Short − APR Long, с учётом частоты выплат.</p>
+                    <p><strong>APR 3д</strong> — тот же спред по фактическим выплатам за прошлые дни.</p>
                     <p><strong>Спред цены</strong> — разница между bid на Short и ask на Long в процентах и долларах.</p>
                   </div>
                 </div>
@@ -418,12 +421,15 @@ export function DashboardPage() {
             </label>
             <ArbitrageActions autoRefresh={arbitrageAutoRefresh} setAutoRefresh={setArbitrageAutoRefresh} onReset={() => setArbitrageFilters(EMPTY_ARBITRAGE_FILTERS)} />
           </div>
-          <div className="flex-1 min-h-0" hidden={!arbitrageFiltersValid}>
+          <div className="flex-1 min-h-0" hidden={!arbitrageFiltersValid}
+            onMouseEnter={() => setTableHovered(true)} onMouseLeave={() => setTableHovered(false)}>
               <ArbitrageTable
                 data={arbitrage.data}
                 filtersKey={arbitrage.filtersKey}
                 isLoading={arbitrage.isLoading}
                 onArbitrageClick={selectOpportunity}
+                selected={direction && mainFilters.symbol ? { symbol: mainFilters.symbol, ...direction } : null}
+                status={<RefreshStatus updatedAt={arbitrage.updatedAt} autoRefresh={arbitrageAutoRefresh} paused={tableHovered} />}
               />
           </div>
           </>}

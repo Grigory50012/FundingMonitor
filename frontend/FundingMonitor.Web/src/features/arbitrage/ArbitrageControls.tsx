@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { parsePercent } from "../../widgets/dashboard/useDashboardData";
+import { formatAge } from "./arbitrageTableModel";
 
 export function PercentFilter({field, label, placeholder, value, compact = false, onChange}: {field: string; label: string; placeholder: string; value: string; compact?: boolean; onChange: (value: string) => void}) {
   const invalid = !!value.trim() && parsePercent(value) === undefined;
@@ -25,6 +27,23 @@ export function PercentFilter({field, label, placeholder, value, compact = false
                     </span>
                   )}
                 </label>
+  );
+}
+
+/** How fresh the table is; while the cursor is over the table, updates wait so rows do not jump. */
+export function RefreshStatus({updatedAt, autoRefresh, paused}: {updatedAt: number; autoRefresh: boolean; paused: boolean}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, []);
+  if (!updatedAt) return null;
+  const age = Math.max(0, now - updatedAt);
+  return (
+    <span className="whitespace-nowrap text-xs text-[var(--tg-text-tertiary)]" aria-live="off"
+      title={paused ? "Пока курсор над таблицей, строки не обновляются и не перескакивают. Уведите курсор, чтобы продолжить" : undefined}>
+      {autoRefresh && paused ? "пауза · " : ""}обновлено {age < 2_000 ? "только что" : `${formatAge(age)} назад`}
+    </span>
   );
 }
 

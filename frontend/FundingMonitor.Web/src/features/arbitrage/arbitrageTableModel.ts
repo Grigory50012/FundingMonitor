@@ -89,3 +89,32 @@ export function formatAge(ms: number) {
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч`;
 }
+
+/** "+1 пара", "+3 пары", "+5 пар". */
+export function morePairsLabel(count: number) {
+  const tens = count % 100;
+  const ones = count % 10;
+  const word = tens >= 11 && tens <= 14 ? "пар" : ones === 1 ? "пара" : ones >= 2 && ones <= 4 ? "пары" : "пар";
+  return `+${count} ${word}`;
+}
+
+/** Offset of the browser's time zone at the given moment: "UTC+3", "UTC−5", "UTC". */
+export function zoneLabel(at: Date) {
+  const offset = -at.getTimezoneOffset();
+  if (offset === 0) return "UTC";
+  const hours = Math.floor(Math.abs(offset) / 60);
+  const minutes = Math.abs(offset) % 60;
+  return `UTC${offset > 0 ? "+" : "−"}${hours}${minutes ? `:${String(minutes).padStart(2, "0")}` : ""}`;
+}
+
+type PairKey = { symbol: string; shortExchange?: string | null; longExchange?: string | null };
+type SelectedPair = { symbol: string; short: string; long: string };
+
+/** Whether the row is the pair open in the history panel (symbol with or without -USDT, any case). */
+export function isSelectedPair(row: PairKey, selected: SelectedPair | null | undefined) {
+  if (!selected || !row.shortExchange || !row.longExchange) return false;
+  const base = (symbol: string) => symbol.toUpperCase().replace(/-USDT$/, "");
+  return base(row.symbol) === base(selected.symbol) &&
+    row.shortExchange.toLowerCase() === selected.short.toLowerCase() &&
+    row.longExchange.toLowerCase() === selected.long.toLowerCase();
+}

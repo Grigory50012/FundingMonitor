@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableM
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 // 1000XEC from the API: Binance is A (long), Bybit is B (short).
 const row = {
@@ -105,4 +105,25 @@ test("data age is shown in seconds, minutes or hours", () => {
   assert.equal(formatAge(45_400), "45 с");
   assert.equal(formatAge(185_000), "3 мин");
   assert.equal(formatAge(2 * 3_600_000 + 1), "2 ч");
+});
+
+test("more pairs label uses Russian plural forms", () => {
+  assert.deepEqual([1, 2, 4, 5, 11, 12, 21, 22, 25].map(morePairsLabel),
+    ["+1 пара", "+2 пары", "+4 пары", "+5 пар", "+11 пар", "+12 пар", "+21 пара", "+22 пары", "+25 пар"]);
+});
+
+test("zone label shows the browser offset", () => {
+  const at = (offsetMinutes) => ({ getTimezoneOffset: () => offsetMinutes });
+  assert.equal(zoneLabel(at(-180)), "UTC+3");
+  assert.equal(zoneLabel(at(300)), "UTC−5");
+  assert.equal(zoneLabel(at(-330)), "UTC+5:30");
+  assert.equal(zoneLabel(at(0)), "UTC");
+});
+
+test("selected pair matches symbol and direction, not just the exchanges", () => {
+  const selected = { symbol: "1000xec", short: "Bybit", long: "Binance" };
+  assert.equal(isSelectedPair(row, selected), true);
+  assert.equal(isSelectedPair({ ...row, shortExchange: "Binance", longExchange: "Bybit" }, selected), false);
+  assert.equal(isSelectedPair({ ...row, symbol: "XEC-USDT" }, selected), false);
+  assert.equal(isSelectedPair(row, null), false);
 });
