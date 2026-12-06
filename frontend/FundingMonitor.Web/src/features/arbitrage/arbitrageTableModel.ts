@@ -212,6 +212,8 @@ export function pairSignals(row: SignalRow): PairSignal[] {
 
 /** Below this 24h volume a leg is hard to enter and exit without moving the price. */
 export const LOW_VOLUME_USD = 1_000_000;
+/** Below this even a small position moves the price, and the price spread may not be real. */
+export const VERY_LOW_VOLUME_USD = 100_000;
 
 /** "$850K", "$12,3M", "$1,2B"; null as "—". */
 export function formatUsdCompact(value: number | null | undefined) {
@@ -230,13 +232,16 @@ export function formatUsdCompact(value: number | null | undefined) {
 
 /**
  * Caption under a leg's price: 24h volume and open interest, as separate parts so only the
- * volume is highlighted when it is under LOW_VOLUME_USD. Null when the exchange gave neither.
+ * volume is highlighted: "warn" under LOW_VOLUME_USD, "bad" under VERY_LOW_VOLUME_USD.
+ * Null when the exchange gave neither.
  */
 export function liquidityCaption(volume24hUsd: number | null | undefined, openInterestUsd: number | null | undefined) {
   if (volume24hUsd == null && openInterestUsd == null) return null;
   return {
     volume: `об. ${formatUsdCompact(volume24hUsd)}`,
     openInterest: openInterestUsd == null ? null : `OI ${formatUsdCompact(openInterestUsd)}`,
-    low: volume24hUsd != null && volume24hUsd < LOW_VOLUME_USD,
+    tone: volume24hUsd == null ? null
+      : volume24hUsd < VERY_LOW_VOLUME_USD ? "bad" as const
+      : volume24hUsd < LOW_VOLUME_USD ? "warn" as const : null,
   };
 }

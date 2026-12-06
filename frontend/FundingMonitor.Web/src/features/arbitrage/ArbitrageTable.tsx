@@ -119,7 +119,7 @@ function ExchangeCell({ leg, now, border = cellBorder }: { leg: Leg; now: number
   );
 }
 
-/** Entry price, with the leg's 24h volume and open interest under it; only a low volume is orange. */
+/** Entry price, with the leg's 24h volume and open interest under it; only a low volume is coloured. */
 function PriceCell({ leg, format, border = cellBorder }: { leg: Leg; format: PriceFormat; border?: CellBorder }) {
   const liquidity = liquidityCaption(leg.volume24hUsd, leg.openInterestUsd);
   return (
@@ -129,10 +129,13 @@ function PriceCell({ leg, format, border = cellBorder }: { leg: Leg; format: Pri
         <p
           className="panel-caption whitespace-nowrap"
           style={{ color: "var(--tg-text-tertiary)" }}
-          title={`${leg.exchange}: объём торгов за 24 ч и открытый интерес (сумма открытых позиций)${liquidity.low
-            ? ". Объём меньше $1M: крупную позицию сложно открыть и закрыть без сдвига цены" : ""}`}
+          title={`${leg.exchange}: объём торгов за 24 ч и открытый интерес (сумма открытых позиций)${
+            liquidity.tone === "bad" ? ". Объём меньше $100K: даже небольшая позиция сдвинет цену, спред цены может быть ненастоящим"
+            : liquidity.tone === "warn" ? ". Объём меньше $1M: крупную позицию сложно открыть и закрыть без сдвига цены" : ""}`}
         >
-          <span style={liquidity.low ? { color: "var(--tg-warning)" } : undefined}>{liquidity.volume}</span>
+          <span style={liquidity.tone ? { color: liquidity.tone === "bad" ? "var(--tg-negative)" : "var(--tg-warning)" } : undefined}>
+            {liquidity.volume}
+          </span>
           {liquidity.openInterest && ` · ${liquidity.openInterest}`}
         </p>
       )}

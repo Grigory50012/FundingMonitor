@@ -354,7 +354,7 @@ export function DashboardPage() {
                     <div className="space-y-1">
                     <p className="font-semibold">Колонки</p>
                     <p><strong className="text-[var(--tg-negative)]">Short</strong> / <strong className="text-[var(--tg-positive)]">Long</strong> — на какой бирже открывать шорт и лонг. Short — биржа с более высоким APR.</p>
-                    <p><strong>Цена в стакане</strong> — цена входа: bid для Short (продаём), ask для Long (покупаем). Под ней объём торгов за 24 ч и открытый интерес (OI) на бирже; <span className="text-[var(--tg-warning)]">оранжевый объём</span> — меньше $1M, войти крупно сложно.</p>
+                    <p><strong>Цена в стакане</strong> — цена входа: bid для Short (продаём), ask для Long (покупаем). Под ней объём торгов за 24 ч и открытый интерес (OI) на бирже; <span className="text-[var(--tg-warning)]">оранжевый объём</span> — меньше $1M, войти крупно сложно; <span className="text-[var(--tg-negative)]">красный</span> — меньше $100K, даже небольшая позиция сдвинет цену.</p>
                     <p><strong>Спред цены</strong> — bid Short − ask Long в процентах и долларах. Плюс — вход по выгодной цене.</p>
                     <p><strong>Ставка финансирования</strong> — ставка за одну выплату: <span className="text-[var(--tg-positive)]">зелёная</span> — нога получает, <span className="text-[var(--tg-negative)]">красная</span> — платит. Под ней интервал и число выплат в день.</p>
                     <p><strong>Время выплат</strong> — ближайшая выплата в часовом поясе браузера и сколько до неё осталось.</p>

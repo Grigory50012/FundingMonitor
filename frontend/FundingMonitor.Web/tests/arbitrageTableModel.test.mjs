@@ -170,9 +170,11 @@ test("USD amounts are compact, with a comma", () => {
     ["$850", "$12,3K", "$1M", "$1M", "$12,3M", "$250M", "$1,2B", "—"]);
 });
 
-test("liquidity caption: volume and open interest, low below $1M volume", () => {
-  assert.deepEqual(liquidityCaption(12_300_000, 4_500_000), { volume: "об. $12,3M", openInterest: "OI $4,5M", low: false });
-  assert.deepEqual(liquidityCaption(400_000, null), { volume: "об. $400K", openInterest: null, low: true });
-  assert.deepEqual(liquidityCaption(null, 2_000_000), { volume: "об. —", openInterest: "OI $2M", low: false });
+test("liquidity caption: volume and open interest; orange below $1M, red below $100K", () => {
+  assert.deepEqual(liquidityCaption(12_300_000, 4_500_000), { volume: "об. $12,3M", openInterest: "OI $4,5M", tone: null });
+  assert.deepEqual(liquidityCaption(400_000, null), { volume: "об. $400K", openInterest: null, tone: "warn" });
+  assert.deepEqual(liquidityCaption(100_000, null).tone, "warn");
+  assert.deepEqual(liquidityCaption(99_999, 50_000), { volume: "об. $100K", openInterest: "OI $50K", tone: "bad" });
+  assert.deepEqual(liquidityCaption(null, 2_000_000), { volume: "об. —", openInterest: "OI $2M", tone: null });
   assert.equal(liquidityCaption(null, undefined), null);
 });
