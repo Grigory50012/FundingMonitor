@@ -1,6 +1,4 @@
 import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
-import { TIME_RANGES } from "../../types/history";
-import type { TimeRangeType } from "../../types/history";
 
 export function filterHistoryByExchange(
   data: HistoricalFundingRateDto[],
@@ -8,19 +6,6 @@ export function filterHistoryByExchange(
 ) {
   if (selectedExchanges.length === 0) return data;
   return data.filter((item) => selectedExchanges.includes(item.exchange));
-}
-
-export function filterHistoryByTimeRange(
-  data: HistoricalFundingRateDto[],
-  timeRange: TimeRangeType,
-) {
-  const selectedRange = TIME_RANGES.find((range) => range.value === timeRange);
-  if (!selectedRange) return data;
-
-  const cutoffDate = new Date(
-    Date.now() - selectedRange.days * 24 * 60 * 60 * 1000,
-  );
-  return data.filter((item) => new Date(item.fundingTime) >= cutoffDate);
 }
 
 export type HistoryChartPoint = {

@@ -1,0 +1,68 @@
+export type RatePoint = { ts: number; rate: number };
+
+export type LegValue = {
+  /** Time of the payment the value comes from. */
+  ts: number;
+  /** Funding rate of that payment, percent. */
+  rate: number;
+  intervalHours: number | null;
+  apr: number | null;
+};
+
+export type SpreadPoint = { ts: number; spread: number; short: LegValue; long: LegValue };
+
+const HOUR_MS = 3_600_000;
+/** The longest regular funding interval; a longer gap means missing history, not an interval. */
+const MAX_INTERVAL_HOURS = 8;
+
+export function annualize(rate: number, intervalHours: number | null | undefined) {
+  return intervalHours != null && intervalHours > 0 ? rate * (24 / intervalHours) * 365 : null;
+}
+
+/**
+ * Interval of every payment: the gap to the previous payment (the first one
+ * uses the gap to the next). Gaps longer than 8h are holes in the history, so
+ * the neighbouring interval or the fallback is used instead.
+ */
+export function paymentIntervals(points: readonly RatePoint[], fallbackHours?: number | null) {
+  const gaps = points.map((point, index) => index > 0 ? (point.ts - points[index - 1].ts) / HOUR_MS : null);
+  const valid = (hours: number | null) => hours != null && hours > 0 && hours <= MAX_INTERVAL_HOURS + 0.5 ? hours : null;
+  const intervals: (number | null)[] = [];
+  for (let index = 0; index < points.length; index++) {
+    const own = valid(index > 0 ? gaps[index] : gaps[1] ?? null);
+    intervals.push(own ?? intervals[index - 1] ?? fallbackHours ?? null);
+  }
+  return intervals;
+}
+
+/**
+ * APR spread Short − Long at every payment time of either leg, using the latest
+ * payment of each leg at or before that time — the same values the tooltip of
+ * the exchanges view shows. Starts once both legs have a payment.
+ */
+export function buildSpreadSeries(
+  short: readonly RatePoint[],
+  long: readonly RatePoint[],
+  fallback: { short?: number | null; long?: number | null } = {},
+): SpreadPoint[] {
+  const legValues = (points: readonly RatePoint[], fallbackHours?: number | null): LegValue[] => {
+    const intervals = paymentIntervals(points, fallbackHours);
+    return points.map(({ ts, rate }, index) => ({ ts, rate, intervalHours: intervals[index], apr: annualize(rate, intervals[index]) }));
+  };
+  const shortValues = legValues(short, fallback.short);
+  const longValues = legValues(long, fallback.long);
+  const times = [...new Set([...short, ...long].map(({ ts }) => ts))].sort((a, b) => a - b);
+
+  const result: SpreadPoint[] = [];
+  let shortIndex = -1;
+  let longIndex = -1;
+  for (const ts of times) {
+    while (shortIndex + 1 < shortValues.length && shortValues[shortIndex + 1].ts <= ts) shortIndex++;
+    while (longIndex + 1 < longValues.length && longValues[longIndex + 1].ts <= ts) longIndex++;
+    const shortValue = shortValues[shortIndex];
+    const longValue = longValues[longIndex];
+    if (shortValue?.apr == null || longValue?.apr == null) continue;
+    result.push({ ts, spread: shortValue.apr - longValue.apr, short: shortValue, long: longValue });
+  }
+  return result;
+}

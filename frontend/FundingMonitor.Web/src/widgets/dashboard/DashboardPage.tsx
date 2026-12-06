@@ -1,4 +1,4 @@
-import { filterHistoryByExchange, filterHistoryByTimeRange } from "../../features/historical-rates/historyChartModel";
+import { filterHistoryByExchange } from "../../features/historical-rates/historyChartModel";
 import { PercentFilter, ArbitrageActions } from "../../features/arbitrage/ArbitrageControls";
 import { useMemo, useState } from "react";
 import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
@@ -6,7 +6,9 @@ import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/Arbi
 import { CompactFilter } from "../../features/filters/CompactFilter";
 import { HistoryAprSummary } from "../../features/historical-rates/HistoryAprSummary";
 import { calculateAprStats } from "../../features/historical-rates/aprStats";
-import { HistoryChartPanel as HistoryPanel, type CurrentFundingRate } from "../../features/historical-rates/HistoryChartPanel";
+import { HistoryChartPanel as HistoryPanel, type CurrentFundingRate, type HistoryChartView } from "../../features/historical-rates/HistoryChartPanel";
+import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
+import { STORAGE_KEYS } from "../../config/storageKeys";
 import { HISTORY_ROLE_COLORS } from "../../features/historical-rates/historySeriesPresentation";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
@@ -81,6 +83,11 @@ export function DashboardPage() {
     setTimeRange,
     errorMessage,
   } = useDashboardData(mode === "funding");
+  const [chartView, setChartView] = useLocalStorage<HistoryChartView>(
+    STORAGE_KEYS.historyViewMode,
+    "spread",
+    (value) => value === "spread" || value === "exchanges",
+  );
 
   function selectOpportunity(row: ArbitrageRow) {
     setMainFilters({
@@ -93,16 +100,14 @@ export function DashboardPage() {
     });
   }
 
-  const chartHistory = useMemo(() => filterHistoryByTimeRange(
-    filterHistoryByExchange(history.data, mainFilters.exchanges), timeRange,
-  ), [history.data, mainFilters.exchanges, timeRange]);
+  const chartHistory = useMemo(() => filterHistoryByExchange(history.data, mainFilters.exchanges),
+    [history.data, mainFilters.exchanges]);
 
   // APR is computed from the same history as the chart, over rolling windows.
   // Recomputed when the history changes and once a minute as the windows slide.
   const aprMinute = Math.floor(Date.now() / 60_000);
-  const aprStats = useMemo(() => calculateAprStats(
-    filterHistoryByExchange(history.data, mainFilters.exchanges), PERIODS, aprMinute * 60_000,
-  ), [history.data, mainFilters.exchanges, aprMinute]);
+  const aprStats = useMemo(() => calculateAprStats(chartHistory, PERIODS, aprMinute * 60_000),
+    [chartHistory, aprMinute]);
 
   const direction = mainFilters.direction;
   const historySymbol = toUsdtSymbol(mainFilters.symbol).toUpperCase();
@@ -159,6 +164,14 @@ export function DashboardPage() {
       nextFundingTime: Number.isFinite(nextFundingTime) ? nextFundingTime : null,
     }];
   });
+  const periodLabel = PERIODS.find((period) => period.days === periodDays)?.label;
+  const averageShort = direction && aprStats.find((stat) => stat.period === periodLabel && sameName(stat.exchange, direction.short));
+  const averageLong = direction && aprStats.find((stat) => stat.period === periodLabel && sameName(stat.exchange, direction.long));
+  const averageSpread = averageShort && averageLong && periodLabel ? {
+    value: averageShort.apr - averageLong.apr,
+    label: periodLabel,
+    partial: averageShort.partial || averageLong.partial,
+  } : null;
   const shortInterval = historyLegs[0]?.intervalHours;
   const longInterval = historyLegs[1]?.intervalHours;
   const differentIntervals = shortInterval != null && longInterval != null && shortInterval !== longInterval;
@@ -215,7 +228,31 @@ export function DashboardPage() {
                   </p>
                 )}
               </div>
-                  <div className="ml-auto flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto" role="group" aria-label="Период истории">
+                  <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+                  {direction && (
+                    <div className="flex shrink-0 rounded-md p-0.5" style={{ backgroundColor: "var(--tg-bg-tertiary)" }} role="group" aria-label="Вид графика">
+                      {([
+                        ["spread", "Спред", "Спред APR: Short − Long"],
+                        ["exchanges", "Биржи", "Ставки каждой биржи"],
+                      ] as const).map(([value, label, title]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => setChartView(value)}
+                          aria-pressed={chartView === value}
+                          title={title}
+                          className="rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors"
+                          style={{
+                            backgroundColor: chartView === value ? "var(--tg-bg-secondary)" : "transparent",
+                            color: chartView === value ? "var(--tg-text)" : "var(--tg-text-secondary)",
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto" role="group" aria-label="Период истории">
                     {TIME_RANGES.map((range) => (
                       <button
                         key={range.value}
@@ -231,6 +268,7 @@ export function DashboardPage() {
                         {PERIODS.find((period) => period.days === range.days)?.label ?? range.label}
                       </button>
                     ))}
+                  </div>
                   </div>
             </div>
             <div className="mt-px h-[360px] shrink-0 overflow-hidden lg:h-auto lg:min-h-[360px] lg:flex-1">
@@ -254,6 +292,8 @@ export function DashboardPage() {
                     .map(({ exchange, intervalHours }) => [exchange, intervalHours]))}
                   currentRates={currentRates}
                   currentUpdatedAt={historyOpportunitiesUpdatedAt || undefined}
+                  view={chartView}
+                  averageSpread={averageSpread}
                 />
               )}
             </div>
