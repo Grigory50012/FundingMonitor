@@ -25,7 +25,9 @@ export function annualize(rate: number, intervalHours: number | null | undefined
  * the neighbouring interval or the fallback is used instead.
  */
 export function paymentIntervals(points: readonly RatePoint[], fallbackHours?: number | null) {
-  const gaps = points.map((point, index) => index > 0 ? (point.ts - points[index - 1].ts) / HOUR_MS : null);
+  // Rounded to 0.01h: payment stamps have millisecond jitter (Binance 08:00:00.001), and 3.9999994h
+  // instead of 4h would turn equal rates into a tiny spread.
+  const gaps = points.map((point, index) => index > 0 ? Math.round((point.ts - points[index - 1].ts) / HOUR_MS * 100) / 100 : null);
   const valid = (hours: number | null) => hours != null && hours > 0 && hours <= MAX_INTERVAL_HOURS + 0.5 ? hours : null;
   const intervals: (number | null)[] = [];
   for (let index = 0; index < points.length; index++) {

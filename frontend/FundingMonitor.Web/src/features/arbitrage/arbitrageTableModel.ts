@@ -178,7 +178,9 @@ export function pairSignals(row: SignalRow): PairSignal[] {
   const streak = row.positiveStreakDays;
   if (streak != null) {
     const tone: SignalTone = streak >= 3 ? "good" : streak >= 1 ? "warn" : "bad";
-    const text = streak >= 7 ? "7д+" : `${Math.floor(streak)}д`;
+    // Under a day the count is in hours, so 18 positive hours do not read as "0 days".
+    const hours = Math.floor(streak * 24);
+    const text = streak >= 7 ? "7д+" : streak >= 1 ? `${Math.floor(streak)}д` : streak > 0 ? (hours ? `${hours}ч` : "<1ч") : "0д";
     const title = streak > 0
       ? `Спред по прошедшим выплатам держится в плюсе ${formatDays(streak)} подряд`
       : "Спред по последним прошедшим выплатам в минусе: текущий APR пока не подтверждён выплатами";

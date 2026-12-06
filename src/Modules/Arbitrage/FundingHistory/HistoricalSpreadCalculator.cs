@@ -98,7 +98,9 @@ internal static class HistoricalSpreadCalculator
         return result;
     }
 
-    private static decimal Hours(TimeSpan span) => (decimal)span.TotalHours;
+    // Exchanges stamp payments with millisecond jitter (Binance: 08:00:00.001, 12:00:00.000), which would
+    // give 3.9999994h instead of 4h and make equal rates look like a tiny spread.
+    private static decimal Hours(TimeSpan span) => Math.Round((decimal)span.TotalHours, 2);
 
     /// <summary>Days of history behind now: from one interval before the oldest payment.</summary>
     private static decimal Coverage(IReadOnlyList<FundingPoint> payments, decimal?[] intervals, DateTimeOffset now)

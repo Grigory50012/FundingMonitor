@@ -389,7 +389,7 @@ export function DashboardPage() {
                     <p><span className="text-[var(--tg-positive)]">=</span> / <span className="text-[var(--tg-negative)]">≠</span> — одинаковые / разные интервалы выплат</p>
                     <p><span className="text-[var(--tg-positive)]">▲</span> / <span className="text-[var(--tg-negative)]">▼</span> — спред цены в плюс / в минус</p>
                     <p><span className="text-[var(--tg-negative)]">◷2д</span> — сколько дней фандинга съедает минус по цене</p>
-                    <p><span className="text-[var(--tg-positive)]">5д</span> — дней подряд спред по выплатам в плюсе (<span className="text-[var(--tg-warning)]">1–3</span>, <span className="text-[var(--tg-negative)]">0</span>)</p>
+                    <p><span className="text-[var(--tg-positive)]">5д</span> — дней подряд спред по выплатам в плюсе (<span className="text-[var(--tg-warning)]">1–3</span>, <span className="text-[var(--tg-negative)]">18ч</span> — меньше суток, <span className="text-[var(--tg-negative)]">0д</span> — сейчас в минусе)</p>
                     <p><span className="text-[var(--tg-negative)]">ϟ</span> — всплеск: APR сейчас намного выше, чем за 3 дня</p>
                     <p><span className="text-[var(--tg-positive)]">⇄</span> — обе ноги получают фандинг</p>
                     <p><span className="text-[var(--tg-negative)]">NEW</span> — истории меньше 3 дней</p>

@@ -65,6 +65,21 @@ public sealed class HistoricalSpreadCalculatorTests
     }
 
     [Fact]
+    public void EqualRates_WithMillisecondJitter_AreNotPositive()
+    {
+        // Binance stamps payments a millisecond late now and then; the rates are equal, so no spread.
+        var shortLeg = Payments(4, 42, _ => 0.00005m)
+            .Select((point, index) => point with { Time = point.Time.AddMilliseconds(index % 3 == 0 ? 1 : 0) })
+            .ToArray();
+        var longLeg = Payments(4, 42, _ => 0.00005m);
+
+        var stats = HistoricalSpreadCalculator.Calculate(shortLeg, longLeg, Now, 4, 4)!;
+
+        Assert.Equal(0m, stats.PositiveShare7d);
+        Assert.Equal(0m, stats.PositiveStreakDays);
+    }
+
+    [Fact]
     public void PositiveStreak_IsZeroWhenSpreadTurnedNegative()
     {
         // Positive all week, the latest short payment went negative.

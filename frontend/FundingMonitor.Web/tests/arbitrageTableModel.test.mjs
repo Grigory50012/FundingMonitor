@@ -148,6 +148,9 @@ test("risky pair: red signs first, with payback, spike and new listing", () => {
 test("streak tones and missing data", () => {
   assert.deepEqual(keys({ ...signalRow, positiveStreakDays: 1.5 }).filter((k) => k.endsWith("warn")), ["1д:warn"]);
   assert.deepEqual(keys({ ...signalRow, positiveStreakDays: 3.2 }).filter((k) => k.startsWith("3д")), ["3д:good"]);
+  // Under a day: hours, still red.
+  assert.deepEqual(keys({ ...signalRow, positiveStreakDays: 0.76 }).filter((k) => k.endsWith("bad")), ["18ч:bad"]);
+  assert.deepEqual(keys({ ...signalRow, positiveStreakDays: 0.02 }).filter((k) => k.endsWith("bad")), ["<1ч:bad"]);
   const bare = { priceSpreadPercent: 0, aprSpread: null, fundingRateA: -0.001, fundingRateB: 0.001 };
   assert.deepEqual(keys(bare), []);
 });
