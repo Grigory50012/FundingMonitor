@@ -200,9 +200,13 @@ test("MAX sign: green when the receiving leg is at the limit, red when a paying 
   assert.deepEqual(receiving.filter((s) => s.key === "limit").map((s) => s.tone), ["good"]);
   assert.match(receiving.find((s) => s.key === "limit").title, /Short Bybit: ставка \+2,0000% у лимита биржи ±2%/);
   // Long pays a positive rate at its cap.
-  const paying = pairSignals({ ...signalRow, ...limits, fundingRateA: 0.03, fundingRateB: 0.0099 });
+  const paying = pairSignals({ ...signalRow, ...limits, fundingRateA: 0.015, fundingRateB: 0.0099 });
   assert.deepEqual(paying.filter((s) => s.key === "limit").map((s) => s.tone), ["bad"]);
   assert.deepEqual(keys({ ...signalRow, ...limits }).filter((k) => k.startsWith("MAX")), []);
+  // Both legs at the same-side limit: the spread is pinned, a yellow warning.
+  const pinned = pairSignals({ ...signalRow, ...limits, fundingRateCapB: 0.02, fundingRateFloorB: -0.02, fundingRateA: -0.02, fundingRateB: -0.02 });
+  assert.deepEqual(pinned.filter((s) => s.key === "limit").map((s) => s.tone), ["warn"]);
+  assert.match(pinned.find((s) => s.key === "limit").title, /зажат лимитами/);
   // The sign sits between the spike and "both legs receive".
   assert.deepEqual(keys({ ...signalRow, ...limits, fundingRateA: 0.02, fundingRateB: -0.01 }), ["=:good", "▲:good", "7д+:good", "MAX:good", "⇄:good"]);
 });

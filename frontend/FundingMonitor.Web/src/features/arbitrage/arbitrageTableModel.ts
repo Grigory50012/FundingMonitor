@@ -170,6 +170,12 @@ function rateLimitSignal(row: SignalRow): PairSignal | null {
     { role: "Long", exchange: row.longExchange, rate: row.fundingRateB, cap: row.fundingRateCapB, floor: row.fundingRateFloorB, receives: row.fundingRateB < 0 },
   ].filter((leg) => atRateLimit(leg.rate, leg.cap, leg.floor));
   if (!legs.length) return null;
+  // Both legs at the limit on the same side: the rates are pinned, so the spread shows the limits,
+  // not the real imbalance, and it changes only when one rate leaves its limit.
+  if (legs.length === 2 && Math.sign(legs[0].rate) === Math.sign(legs[1].rate)) {
+    return { key: "limit", text: "MAX", tone: "warn",
+      title: `Обе ставки у лимитов бирж (Short ${pct(legs[0].rate * 100, 4)}, лимит ${formatRateLimit(legs[0].cap, legs[0].floor)}; Long ${pct(legs[1].rate * 100, 4)}, лимит ${formatRateLimit(legs[1].cap, legs[1].floor)}): спред APR зажат лимитами и не показывает настоящий перекос рынка. Он изменится, только когда одна из ставок отойдёт от лимита` };
+  }
   const lines = legs.map((leg) => `${leg.role}${leg.exchange ? ` ${leg.exchange}` : ""}: ставка ${pct(leg.rate * 100, 4)} у лимита биржи ${formatRateLimit(leg.cap, leg.floor)} — ${leg.receives
     ? "нога получает максимум; пока перекос рынка держится, ставка обычно остаётся у лимита, но расти ей некуда"
     : "нога платит максимум; пока перекос рынка держится, ставка обычно остаётся у лимита"}`);
@@ -228,7 +234,7 @@ export function pairSignals(row: SignalRow): PairSignal[] {
     const text = streak >= 7 ? "7д+" : streak >= 1 ? `${Math.floor(streak)}д` : streak > 0 ? (hours ? `${hours}ч` : "<1ч") : "0д";
     const title = streak > 0
       ? `Спред по прошедшим выплатам держится в плюсе ${formatDays(streak)} подряд`
-      : "Спред по последним прошедшим выплатам в минусе: текущий APR пока не подтверждён выплатами";
+      : "Спред по последним прошедшим выплатам не в плюсе (ноль или минус): текущий APR пока не подтверждён выплатами";
     signals.push({ key: "streak", text, tone, title });
   }
 
