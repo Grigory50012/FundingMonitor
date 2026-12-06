@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableM
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 // 1000XEC from the API: Binance is A (long), Bybit is B (short).
 const row = {
@@ -20,6 +20,7 @@ const row = {
   shortExchange: "Bybit", longExchange: "Binance",
   exchangeAUrl: "https://binance", exchangeBUrl: "https://bybit",
   nextFundingTimeA: "2026-12-06T16:00:00Z", nextFundingTimeB: "2026-12-06T20:00:00Z",
+  lastSeenOnUtcA: "2026-12-06T15:00:00Z", lastSeenOnUtcB: "2026-12-06T15:00:05Z",
 };
 
 test("short leg becomes A with all its fields", () => {
@@ -35,6 +36,7 @@ test("short leg becomes A with all its fields", () => {
   assert.equal(oriented.fundingIntervalHoursA, 8);
   assert.equal(oriented.paymentsB, 6);
   assert.equal(oriented.nextFundingTimeA, "2026-12-06T20:00:00Z");
+  assert.equal(oriented.lastSeenOnUtcA, "2026-12-06T15:00:05Z");
   assert.equal(oriented.fundingRateSpread, -0.00773441);
   // Pair-level values do not change.
   assert.equal(oriented.aprSpread, row.aprSpread);
@@ -88,4 +90,19 @@ test("APR breakdown: short receives its APR, long pays its APR", () => {
   assert.ok(Math.abs(result.long.effect - 3179.661) < 1e-9);
   assert.ok(Math.abs(result.total - 442.161) < 1e-9);
   assert.ok(Math.abs(result.daily - 442.161 / 365) < 1e-9);
+});
+
+test("a leg is stale only after 30 seconds without updates", () => {
+  const now = Date.parse("2026-12-06T15:01:00Z");
+  assert.equal(staleAge("2026-12-06T15:00:45Z", now), null);
+  assert.equal(staleAge("2026-12-06T15:00:30Z", now), null);
+  assert.equal(staleAge("2026-12-06T15:00:29Z", now), 31_000);
+  assert.equal(staleAge(undefined, now), null);
+  assert.equal(staleAge("garbage", now), null);
+});
+
+test("data age is shown in seconds, minutes or hours", () => {
+  assert.equal(formatAge(45_400), "45 с");
+  assert.equal(formatAge(185_000), "3 мин");
+  assert.equal(formatAge(2 * 3_600_000 + 1), "2 ч");
 });

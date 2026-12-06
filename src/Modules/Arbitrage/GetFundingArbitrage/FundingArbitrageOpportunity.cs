@@ -28,6 +28,8 @@ internal sealed record FundingArbitrageOpportunity
     public DateTimeOffset NextFundingTimeB { get; init; }
     public required int PaymentsA { get; init; }
     public required int PaymentsB { get; init; }
+    public DateTimeOffset LastSeenOnUtcA { get; init; }
+    public DateTimeOffset LastSeenOnUtcB { get; init; }
     public ExchangeId? ShortExchange => HasKnownIntervals
         ? (AprA > AprB || (AprA == AprB && string.CompareOrdinal(ExchangeA.Value, ExchangeB.Value) < 0)
             ? ExchangeA : ExchangeB)

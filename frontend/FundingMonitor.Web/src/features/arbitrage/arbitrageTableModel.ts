@@ -1,6 +1,6 @@
 const SWAPPED_FIELDS = [
   "exchange", "exchangeUrl", "bidPrice", "askPrice", "fundingRate", "apr",
-  "fundingIntervalHours", "payments", "nextFundingTime",
+  "fundingIntervalHours", "payments", "nextFundingTime", "lastSeenOnUtc",
 ] as const;
 
 function legKey(field: (typeof SWAPPED_FIELDS)[number], leg: "A" | "B") {
@@ -66,4 +66,26 @@ export function aprBreakdown(short: FundingLeg, long: FundingLeg) {
     total: shortEffect + longEffect,
     daily: (shortEffect + longEffect) / 365,
   };
+}
+
+/** Quotes arrive every few seconds; after this long without an update a leg's spread is not trusted. */
+export const STALE_AFTER_MS = 30_000;
+
+/**
+ * Age of a leg's data in milliseconds when it is stale, otherwise null
+ * (also null when the time is unknown, so old API responses show no warning).
+ */
+export function staleAge(lastSeenOnUtc: string | null | undefined, now: number, staleAfterMs = STALE_AFTER_MS) {
+  const seen = lastSeenOnUtc ? Date.parse(lastSeenOnUtc) : NaN;
+  if (!Number.isFinite(seen)) return null;
+  const age = now - seen;
+  return age > staleAfterMs ? age : null;
+}
+
+/** "45 с", "3 мин", "2 ч". */
+export function formatAge(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 60) return `${seconds} с`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч`;
 }

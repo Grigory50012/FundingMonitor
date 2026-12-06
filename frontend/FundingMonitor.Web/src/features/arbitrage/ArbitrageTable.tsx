@@ -8,7 +8,7 @@ import { PriceValue } from "../../shared/ui/PriceValue";
 import { buildPriceFormats } from "../../shared/lib/priceFormat";
 import type { PriceFormat } from "../../shared/lib/priceFormat";
 import type { FundingArbitrageDto } from "../../types";
-import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatTimeUntil, fundingEffect, orientShortFirst } from "./arbitrageTableModel";
+import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, orientShortFirst, staleAge } from "./arbitrageTableModel";
 
 export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
 
@@ -42,6 +42,7 @@ type Leg = {
   bid: number;
   ask: number;
   role: Role;
+  lastSeenOnUtc?: string | null;
   funding: { rate: number; intervalHours: number | null; payments: number; nextFundingTime: string } | null;
 };
 
@@ -54,6 +55,7 @@ function getLeg(row: ArbitrageRow, leg: "A" | "B"): Leg {
     bid: leg === "A" ? row.bidPriceA : row.bidPriceB,
     ask: leg === "A" ? row.askPriceA : row.askPriceB,
     role,
+    lastSeenOnUtc: "lastSeenOnUtcA" in row ? (leg === "A" ? row.lastSeenOnUtcA : row.lastSeenOnUtcB) : null,
     funding: "fundingRateA" in row ? {
       rate: leg === "A" ? row.fundingRateA : row.fundingRateB,
       intervalHours: leg === "A" ? row.fundingIntervalHoursA : row.fundingIntervalHoursB,
@@ -81,7 +83,22 @@ function formatFundingRate(percent: number) {
   return formatPercent(percent, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 }
 
-function ExchangeCell({ leg }: { leg: Leg }) {
+/** Shown only when the leg's quotes stopped updating: its prices and spread may be outdated. */
+function StaleMark({ leg, now }: { leg: Leg; now: number }) {
+  const age = staleAge(leg.lastSeenOnUtc, now);
+  if (age == null) return null;
+  return (
+    <span
+      className="panel-caption font-semibold whitespace-nowrap"
+      style={{ color: "var(--tg-warning)" }}
+      title={`Данные ${leg.exchange} обновлялись ${formatAge(age)} назад: цена и спред могут быть неактуальны`}
+    >
+      ⚠ {formatAge(age)}
+    </span>
+  );
+}
+
+function ExchangeCell({ leg, now }: { leg: Leg; now: number }) {
   return (
     <td className="px-4 py-2 border-l" style={cellBorder}>
       <div className="flex items-center gap-2">
@@ -106,6 +123,7 @@ function ExchangeCell({ leg }: { leg: Leg }) {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
           </svg>
         </a>
+        <StaleMark leg={leg} now={now} />
       </div>
     </td>
   );
@@ -271,7 +289,7 @@ function PairRows({ row, symbolCell, priceFormat, now, onClick }: {
     <>
       <tr className="border-t transition-colors cursor-pointer" onClick={handleClick} style={cellBorder}>
         <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>{symbolCell}</td>
-        <ExchangeCell leg={first} />
+        <ExchangeCell leg={first} now={now} />
         <PriceCell leg={first} format={priceFormat} />
         <td className="px-4 py-3 text-center border-l align-middle" rowSpan={2} style={cellBorder}>
           <PriceSpread item={view} format={priceFormat} />
@@ -292,7 +310,7 @@ function PairRows({ row, symbolCell, priceFormat, now, onClick }: {
         )}
       </tr>
       <tr className="border-t transition-colors cursor-pointer" onClick={handleClick} style={cellBorder}>
-        <ExchangeCell leg={second} />
+        <ExchangeCell leg={second} now={now} />
         <PriceCell leg={second} format={priceFormat} />
         <FundingCells leg={second} now={now} />
       </tr>

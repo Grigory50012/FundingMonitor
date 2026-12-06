@@ -296,6 +296,10 @@ export interface components {
             positiveShare7d?: null | number;
             /** Format: double */
             historyDays?: null | number;
+            /** Format: date-time */
+            lastSeenOnUtcA?: null | string;
+            /** Format: date-time */
+            lastSeenOnUtcB?: null | string;
         };
         FundingRateDto: {
             exchange: string;

@@ -34,7 +34,9 @@ internal sealed class FundingArbitrageDetector(ArbitrageQuotes quotes)
                 PaymentsA = 24 / intervalA,
                 PaymentsB = 24 / intervalB,
                 NextFundingTimeA = rateA.NextFundingTime!.Value,
-                NextFundingTimeB = rateB.NextFundingTime!.Value
+                NextFundingTimeB = rateB.NextFundingTime!.Value,
+                LastSeenOnUtcA = rateA.LastSeenOnUtc,
+                LastSeenOnUtcB = rateB.LastSeenOnUtc
             });
         }
 

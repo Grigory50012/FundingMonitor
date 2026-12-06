@@ -121,6 +121,25 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
+    public async Task HandleAsync_ReturnsWhenEachLegWasLastSeen()
+    {
+        var binanceSeen = DateTimeOffset.UtcNow.AddSeconds(-2);
+        var bybitSeen = DateTimeOffset.UtcNow.AddSeconds(-90);
+        var current = new StubCurrentRatesModule(
+        [
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true, binanceSeen),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true, bybitSeen)
+        ]);
+        var handler = CreateHandler(current, new FundingArbitrageOptions());
+
+        var opportunity = Assert.Single(await handler.HandleAsync(
+            new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken));
+
+        Assert.Equal(binanceSeen, opportunity.LastSeenOnUtcA);
+        Assert.Equal(bybitSeen, opportunity.LastSeenOnUtcB);
+    }
+
+    [Fact]
     public async Task HandleAsync_InactiveRate_ReturnsEmpty()
     {
         var current = new StubCurrentRatesModule(
