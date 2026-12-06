@@ -8,6 +8,7 @@ import { PriceValue } from "../../shared/ui/PriceValue";
 import { buildPriceFormats } from "../../shared/lib/priceFormat";
 import type { PriceFormat } from "../../shared/lib/priceFormat";
 import type { FundingArbitrageDto } from "../../types";
+import { ExchangeLink } from "../../entities/exchange/ExchangeLink";
 import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, isSelectedPair, morePairsLabel, orientShortFirst, pairSignals, PRIMARY_SIGNALS, staleAge, zoneLabel, type PairSignal, type SignalTone } from "./arbitrageTableModel";
 
 export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
@@ -72,13 +73,6 @@ const cellBorder = { borderColor: "var(--tg-border)" };
 const innerBorder = { borderColor: "color-mix(in srgb, var(--tg-border) 35%, transparent)" };
 type CellBorder = typeof cellBorder;
 
-const getExchangeColorClass = (exchange: string): string => {
-  return exchange === "Binance"
-    ? "bg-[rgba(241,196,15,0.15)] text-[#F1C40F]"
-    : exchange === "Bybit"
-      ? "bg-[rgba(230,126,34,0.15)] text-[#E67E22]"
-      : "bg-[var(--tg-bg-tertiary)] text-[var(--tg-text-secondary)]";
-};
 
 function formatInterval(hours: number | null, paymentsPerDay: number) {
   return hours !== null && hours > 0 ? `${hours} ч · ${paymentsPerDay} вып./день` : "—";
@@ -109,26 +103,12 @@ function ExchangeCell({ leg, now, border = cellBorder }: { leg: Leg; now: number
       {/* Fixed-width group centred under the header; the badge has a fixed width so Short/Long line up. */}
       <div className="relative mx-auto flex w-fit items-center gap-2">
         <span
-          className="w-8 shrink-0 text-left panel-caption font-semibold"
+          className="w-9 shrink-0 text-left panel-text font-semibold"
           style={{ color: leg.role === "long" ? "var(--tg-positive)" : leg.role === "short" ? "var(--tg-negative)" : undefined }}
         >
           {leg.role === "long" ? "Long" : leg.role === "short" ? "Short" : "—"}
         </span>
-        <span className={`w-[4.5rem] shrink-0 py-1 text-center rounded-md panel-caption font-semibold ${getExchangeColorClass(leg.exchange)}`}>
-          {leg.exchange}
-        </span>
-        <a
-          href={leg.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="flex-shrink-0 inline-flex items-center"
-          title={`Открыть ${leg.exchange}`}
-        >
-          <svg className="w-3 h-3" style={{ color: "var(--tg-text-tertiary)" }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-          </svg>
-        </a>
+        <ExchangeLink exchange={leg.exchange} url={leg.url} className="w-[5.5rem]" />
         <StaleMark leg={leg} now={now} />
       </div>
     </td>

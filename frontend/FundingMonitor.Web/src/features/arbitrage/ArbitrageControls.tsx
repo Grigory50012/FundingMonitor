@@ -56,7 +56,7 @@ export function RefreshControl({updatedAt, autoRefresh, setAutoRefresh, paused}:
       </span>
       <button
         type="button"
-        className="dashboard-control size-7 justify-center px-0"
+        className="icon-button"
         aria-pressed={!autoRefresh}
         aria-label={autoRefresh ? "Остановить автообновление" : "Возобновить автообновление"}
         title={autoRefresh ? "Остановить автообновление (каждые 5 секунд)" : "Возобновить автообновление"}

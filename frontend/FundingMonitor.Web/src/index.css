@@ -41,9 +41,54 @@
   .dashboard-control {
     @apply inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 font-medium transition-colors;
     font-size: var(--panel-text-size);
-    border-color: var(--tg-border);
+    /* Borderless on a soft fill; the border only shows focus. */
+    border-color: transparent;
     background-color: var(--tg-bg-tertiary);
     color: var(--tg-text);
+  }
+
+  /* Segmented switch: a soft track with a raised selected segment (SegmentedControl). */
+  .segmented {
+    @apply inline-flex h-7 shrink-0 items-center gap-0.5 rounded-lg p-0.5;
+    background-color: var(--tg-bg-tertiary);
+  }
+
+  .segmented-item {
+    @apply inline-flex h-6 items-center rounded-md px-2.5 font-medium whitespace-nowrap transition-colors;
+    font-size: var(--panel-text-size);
+    color: var(--tg-text-secondary);
+  }
+
+  .segmented-item:hover {
+    color: var(--tg-text);
+  }
+
+  .segmented-item[aria-pressed="true"],
+  .segmented-item[aria-selected="true"] {
+    background-color: color-mix(in srgb, var(--tg-text) 12%, var(--tg-bg-tertiary));
+    color: var(--tg-text);
+  }
+
+  .segmented-item:focus-visible {
+    outline: 2px solid var(--tg-button);
+    outline-offset: 1px;
+  }
+
+  /* Square icon button, same height as the other controls. */
+  .icon-button {
+    @apply inline-flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors;
+    font-size: var(--panel-text-size);
+    color: var(--tg-text-secondary);
+    background-color: var(--tg-bg-tertiary);
+  }
+
+  .icon-button:hover {
+    color: var(--tg-text);
+  }
+
+  .icon-button:focus-visible {
+    outline: 2px solid var(--tg-button);
+    outline-offset: 2px;
   }
 
   .dashboard-control:focus-within {

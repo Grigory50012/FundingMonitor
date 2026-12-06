@@ -1,5 +1,7 @@
 import { filterHistoryByExchange } from "../../features/historical-rates/historyChartModel";
 import { PercentFilter, RefreshControl, ResetButton } from "../../features/arbitrage/ArbitrageControls";
+import { SegmentedControl } from "../../shared/ui/SegmentedControl";
+import { ExchangeLink } from "../../entities/exchange/ExchangeLink";
 import { useMemo, useState } from "react";
 import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
 import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/ArbitrageTable";
@@ -9,7 +11,6 @@ import { calculateAprStats } from "../../features/historical-rates/aprStats";
 import { HistoryChartPanel as HistoryPanel, type CurrentFundingRate, type HistoryChartView } from "../../features/historical-rates/HistoryChartPanel";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { STORAGE_KEYS } from "../../config/storageKeys";
-import { HISTORY_ROLE_COLORS } from "../../features/historical-rates/historySeriesPresentation";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
 import { formatNumber, formatPercent } from "../../shared/lib/format";
@@ -200,23 +201,20 @@ export function DashboardPage() {
 
         <Panel className="flex flex-col">
         <div className="grid lg:h-[calc(100vh-180px)] lg:min-h-[600px]">
-          <section aria-labelledby="history-title" className="p-4 flex flex-col min-w-0 min-h-[420px] lg:min-h-0">
+          <section aria-labelledby="history-title" className="p-5 flex flex-col min-w-0 min-h-[420px] lg:min-h-0">
             <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 mb-px">
               <div className="min-w-0">
                 <h3 id="history-title" className="panel-title">
                   История ставок финансирования — {mainFilters.symbol}
                 </h3>
                 {historyLegs.length > 0 && (
-                  <p className="text-[13px] text-[var(--tg-text-secondary)]">
+                  <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 panel-text text-[var(--tg-text-secondary)]">
                     {historyLegs.map(({ role, exchange, url, intervalHours, intervalChanges }, index) => (
-                      <span key={role} className="inline-block whitespace-nowrap">
-                        {index > 0 && <span className="mx-2">/</span>}
-                        <span style={{ color: role === "Short" ? HISTORY_ROLE_COLORS.short : HISTORY_ROLE_COLORS.long }}>{role}</span>{" "}
-                        {url ? (
-                          <a href={url} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                            {exchange} <span aria-hidden="true">↗</span>
-                          </a>
-                        ) : exchange}
+                      <span key={role} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        {index > 0 && <span aria-hidden="true" className="mr-1.5 text-[var(--tg-text-tertiary)]">/</span>}
+                        {/* Same role colours as the table; line colours are in the legend under the chart. */}
+                        <span className="font-semibold" style={{ color: role === "Short" ? "var(--tg-negative)" : "var(--tg-positive)" }}>{role}</span>
+                        <ExchangeLink exchange={exchange} url={url} />
                         {intervalHours != null && (
                           <> · <span
                             className={differentIntervals ? "text-[var(--tg-warning)]" : undefined}
@@ -254,45 +252,27 @@ export function DashboardPage() {
                     </span>
                   )}
                   {direction && (
-                    <div className="flex shrink-0 rounded-md p-0.5" style={{ backgroundColor: "var(--tg-bg-tertiary)" }} role="group" aria-label="Вид графика">
-                      {([
-                        ["spread", "Спред", "Спред APR: Short − Long"],
-                        ["cumulative", "Накоплено", "Сколько пара заработала на фандинге с начала периода, % от размера позиции (без комиссий)"],
-                        ["exchanges", "Биржи", "Ставки каждой биржи"],
-                      ] as const).map(([value, label, title]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => setChartView(value)}
-                          aria-pressed={chartView === value}
-                          title={title}
-                          className="rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors"
-                          style={{
-                            backgroundColor: chartView === value ? "var(--tg-bg-secondary)" : "transparent",
-                            color: chartView === value ? "var(--tg-text)" : "var(--tg-text-secondary)",
-                          }}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
+                    <SegmentedControl
+                      ariaLabel="Вид графика"
+                      value={chartView}
+                      onChange={setChartView}
+                      options={[
+                        { value: "spread", label: "Спред", title: "Спред APR: Short − Long" },
+                        { value: "cumulative", label: "Накоплено", title: "Сколько пара заработала на фандинге с начала периода, % от размера позиции (без комиссий)" },
+                        { value: "exchanges", label: "Биржи", title: "Ставки каждой биржи" },
+                      ]}
+                    />
                   )}
-                  <div className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto" role="group" aria-label="Период истории">
-                    {TIME_RANGES.map((range) => (
-                      <button
-                        key={range.value}
-                        type="button"
-                        onClick={() => setTimeRange(range.value)}
-                        aria-pressed={timeRange === range.value}
-                        className="shrink-0 px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-all"
-                        style={{
-                          backgroundColor: timeRange === range.value ? "var(--tg-button)" : "var(--tg-bg-tertiary)",
-                          color: timeRange === range.value ? "var(--tg-button-text)" : "var(--tg-text-secondary)",
-                        }}
-                      >
-                        {PERIODS.find((period) => period.days === range.days)?.label ?? range.label}
-                      </button>
-                    ))}
+                  <div className="max-w-full overflow-x-auto">
+                    <SegmentedControl
+                      ariaLabel="Период истории"
+                      value={timeRange}
+                      onChange={setTimeRange}
+                      options={TIME_RANGES.map((range) => ({
+                        value: range.value,
+                        label: PERIODS.find((period) => period.days === range.days)?.label ?? range.label,
+                      }))}
+                    />
                   </div>
                   </div>
             </div>
@@ -335,27 +315,17 @@ export function DashboardPage() {
         </Panel>
 
         {/* Fits the screen, so the table scrolls inside a fully visible panel instead of competing with the page scroll. */}
-        <Panel className="relative mt-3 p-6 flex flex-col h-[clamp(480px,calc(100dvh-1.5rem),900px)]">
+        <Panel className="relative mt-3 p-5 flex flex-col h-[clamp(480px,calc(100dvh-1.5rem),900px)]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <h2 className="panel-title text-base font-semibold text-[var(--tg-text)]">Арбитраж</h2>
-  <div className="flex rounded-lg border border-[var(--tg-border)] p-0.5" role="tablist" aria-label="Вид арбитража">
-            {(["funding", "futures"] as const).map(value => (
-              <button key={value} type="button" role="tab" id={"tab-" + value} aria-controls="arbitrage-results" aria-selected={mode === value}
-                tabIndex={mode === value ? 0 : -1}
-                onKeyDown={event => {
-                  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-                  event.preventDefault();
-                  const next = event.key === "Home" ? "funding" : event.key === "End" ? "futures" : mode === "funding" ? "futures" : "funding";
-                  setMode(next);
-                  document.getElementById("tab-" + next)?.focus();
-                }}
-                className="rounded-md px-3 py-1 text-sm text-[var(--tg-text-secondary)] transition-colors hover:text-[var(--tg-text)] aria-selected:bg-[var(--tg-button)] aria-selected:text-[var(--tg-button-text)]"
-                onClick={() => setMode(value)}>
-                {value === "funding" ? "Фандинг" : "Фьючерсы"}
-              </button>
-            ))}
-          </div>
+              <h2 className="panel-title">Арбитраж</h2>
+  <SegmentedControl
+                ariaLabel="Вид арбитража"
+                value={mode}
+                onChange={setMode}
+                tabs={{ idPrefix: "tab", controls: "arbitrage-results" }}
+                options={[{ value: "funding", label: "Фандинг" }, { value: "futures", label: "Фьючерсы" }]}
+              />
             </div>
             <div className="flex items-center gap-3">
               <RefreshControl
@@ -371,7 +341,7 @@ export function DashboardPage() {
                   type="button"
                   aria-label="Пояснения к таблице арбитража"
                   aria-describedby="arbitrage-table-help"
-                  className="flex size-5 items-center justify-center rounded-full border border-[var(--tg-border)] text-xs font-semibold text-[var(--tg-text-secondary)] hover:text-[var(--tg-text)] focus-visible:outline focus-visible:outline-[var(--tg-button)]"
+                  className="icon-button font-semibold"
                 >
                   ?
                 </button>

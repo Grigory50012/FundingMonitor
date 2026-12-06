@@ -4,7 +4,7 @@
 
 ## Текущая структура
 
-Общая типографика панелей задаётся в `frontend/FundingMonitor.Web/src/index.css`: переменные `--panel-title-size` (16 px), `--panel-text-size` (12 px), `--panel-caption-size` (10 px). Классы `panel-title`, `panel-text`, `panel-value` и `panel-caption` применяются к заголовкам, основному тексту, числовым значениям и вторичным подписям. `Panel` задаёт общий основной размер через `dashboard-panel`; `dashboard-control` использует тот же размер текста. Для изменения масштаба редактируйте эти переменные, а не отдельные компоненты.
+Общая типографика панелей задаётся в `frontend/FundingMonitor.Web/src/index.css`: переменные `--panel-title-size` (16 px), `--panel-text-size` (12 px), `--panel-caption-size` (10 px). Классы `panel-title`, `panel-text`, `panel-value` и `panel-caption` применяются к заголовкам, основному тексту, числовым значениям и вторичным подписям. `Panel` задаёт общий основной размер через `dashboard-panel`; `dashboard-control` использует тот же размер текста; поля, фильтры и кнопки — без рамки на мягкой подложке высотой 28 px. Переключатели строятся только через `SegmentedControl` (классы `segmented`, `segmented-item`), кнопки-иконки — классом `icon-button`. Для изменения масштаба редактируйте эти переменные, а не отдельные компоненты.
 
 | Слой | Путь | Назначение |
 | --- | --- | --- |
@@ -14,8 +14,8 @@
 | Features | `src/features/historical-rates` | History API, график и APR table |
 | Features | `src/features/arbitrage` | Funding arbitrage table |
 | Features | `src/features/filters` | Активный фильтр символа и бирж |
-| Entities | `src/entities/exchange` | Exchange constants и badge |
-| Shared UI | `src/shared/ui` | `Panel`, `Spinner`, `EmptyState`, `SortIcon` |
+| Entities | `src/entities/exchange` | Exchange constants, `ExchangeBadge` и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
+| Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `Spinner`, `EmptyState`, `SortIcon` |
 | Shared API | `src/shared/api` | Axios client и API error helper |
 | Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Formatting, sorting, symbols и local storage |
 

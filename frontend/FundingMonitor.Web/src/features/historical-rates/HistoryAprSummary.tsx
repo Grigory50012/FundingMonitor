@@ -21,8 +21,9 @@ function partialNote(stat: HistoryAprStat | undefined) {
     : undefined;
 }
 
-const columnHighlight = "color-mix(in srgb, var(--tg-button) 9%, transparent)";
-const columnHover = "color-mix(in srgb, var(--tg-button) 5%, transparent)";
+// Same neutral highlight as the selected segment of SegmentedControl.
+const columnHighlight = "color-mix(in srgb, var(--tg-text) 7%, transparent)";
+const columnHover = "color-mix(in srgb, var(--tg-text) 4%, transparent)";
 
 export function HistoryAprSummary({ direction, exchanges, data, isLoading, error, selectedPeriod, onPeriodChange }: Props) {
   const columns = { gridTemplateColumns: `max-content repeat(${PERIODS.length}, minmax(0, 1fr))` };
@@ -61,7 +62,7 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
               title={selectable ? clickHint(label) : `${label} — показано на графике`}
               {...handlers}
               className={`rounded-t px-1 text-right transition-colors duration-150 ${selectable ? "cursor-pointer hover:text-[var(--tg-text)]" : "cursor-default"}`}
-              style={{ backgroundColor: background, color: selected ? "var(--tg-button)" : undefined }}
+              style={{ backgroundColor: background, color: selected ? "var(--tg-text)" : undefined }}
             >
               <span className={selectable ? "underline decoration-dotted decoration-from-font underline-offset-[3px]" : undefined}>
                 APR · {label}
