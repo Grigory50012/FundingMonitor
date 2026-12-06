@@ -147,3 +147,10 @@ body {
 button {
   transition: all 0.15s ease;
 }
+
+/* Recharts layers get tabindex="-1" and take focus on click, which draws the
+   browser focus ring around the whole plot. They are not keyboard-reachable,
+   so the ring carries no information; keyboard focus (tabindex="0") is kept. */
+.recharts-wrapper [tabindex="-1"]:focus {
+  outline: none;
+}
