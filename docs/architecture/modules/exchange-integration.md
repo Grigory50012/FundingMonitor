@@ -63,7 +63,7 @@ Binance параллельно получает mark prices, интервалы 
 
 | Биржа | Объём за 24 ч | Открытый интерес |
 |---|---|---|
-| Bybit | `turnover24h` из тех же linear tickers | `openInterestValue` оттуда же |
+| Bybit | `turnover24h` из тех же linear tickers | `singleOpenInterestValue` оттуда же — одна сторона, как на сайте Bybit и у других бирж (`openInterestValue` считает лонги и шорты вместе и вдвое больше) |
 | OKX | `volCcy24h` swap-тикеров (в монетах; в SDK это `QuoteVolume`) × последняя цена | один пакетный запрос `public/open-interest`, поле `oiUsd` |
 | Binance | `quoteVolume` одного пакетного запроса `ticker/24hr` (вес 40), кэшируется в `BinanceLiquidityCache` на минуту | `openInterest` отдаётся только по одному символу, поэтому его читает фоновый `BinanceLiquidityCache` (singleton): за цикл 20 давно не обновлявшихся символов, 4 запроса параллельно, вес 1. Значение в монетах умножается на mark price. После старта API полный обход занимает около 2,5 минуты, до этого OI у Binance пустой |
 

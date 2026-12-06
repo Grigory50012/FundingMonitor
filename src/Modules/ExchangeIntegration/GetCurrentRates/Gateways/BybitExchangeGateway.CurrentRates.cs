@@ -31,7 +31,9 @@ internal sealed partial class BybitExchangeGateway
                         item.BestBidPrice,
                         item.BestAskPrice,
                         item.Turnover24h,
-                        item.OpenInterestValue,
+                        // openInterest counts both sides (longs + shorts); the site, Binance and OKX
+                        // show one side, which Bybit gives as singleOpenInterestValue.
+                        item.SingleOpenInterestValue ?? item.OpenInterestValue / 2m,
                         // Bybit gives one cap for both directions.
                         item.FundingCap,
                         -item.FundingCap))
