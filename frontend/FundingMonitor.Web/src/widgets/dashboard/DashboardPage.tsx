@@ -370,14 +370,22 @@ export function DashboardPage() {
                 <div
                   id="arbitrage-table-help"
                   role="tooltip"
-                  className="pointer-events-none absolute top-full left-0 z-[60] w-80 max-w-[calc(100vw-4rem)] pt-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                  className="pointer-events-none absolute top-full left-0 z-[60] w-[46rem] max-w-[calc(100vw-4rem)] pt-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
                 >
-                  <div className="space-y-1 rounded-xl border border-[var(--tg-border)] bg-[var(--tg-bg-secondary)] p-3 panel-text leading-relaxed text-[var(--tg-text)] shadow-lg">
-                    <p><strong className="text-[var(--tg-positive)]">Long</strong> — биржа для лонга.</p>
-                    <p><strong className="text-[var(--tg-negative)]">Short</strong> — биржа для шорта.</p>
-                    <p><strong>APR</strong> — годовая доходность пары по текущим ставкам: APR Short − APR Long, с учётом частоты выплат.</p>
-                    <p><strong>APR 3д</strong> — тот же спред по фактическим выплатам за прошлые дни.</p>
-                    <p className="pt-1 font-semibold">Знаки под символом</p>
+                  <div className="grid max-h-[75vh] gap-x-5 overflow-y-auto rounded-xl border border-[var(--tg-border)] bg-[var(--tg-bg-secondary)] p-3 panel-text leading-snug text-[var(--tg-text)] shadow-lg md:grid-cols-2">
+                    <div className="space-y-1">
+                    <p className="font-semibold">Колонки</p>
+                    <p><strong className="text-[var(--tg-negative)]">Short</strong> / <strong className="text-[var(--tg-positive)]">Long</strong> — на какой бирже открывать шорт и лонг. Short — биржа с более высоким APR.</p>
+                    <p><strong>Цена в стакане</strong> — цена входа: bid для Short (продаём), ask для Long (покупаем).</p>
+                    <p><strong>Спред цены</strong> — bid Short − ask Long в процентах и долларах. Плюс — вход по выгодной цене.</p>
+                    <p><strong>Ставка финансирования</strong> — ставка за одну выплату: <span className="text-[var(--tg-positive)]">зелёная</span> — нога получает, <span className="text-[var(--tg-negative)]">красная</span> — платит. Под ней интервал и число выплат в день.</p>
+                    <p><strong>Время выплат</strong> — ближайшая выплата в часовом поясе браузера и сколько до неё осталось.</p>
+                    <p><strong>Доход в сутки</strong> — фандинг пары за сутки при текущих ставках (APR / 365).</p>
+                    <p><strong>APR</strong> — годовая доходность пары по текущим ставкам: APR Short − APR Long с учётом частоты выплат.</p>
+                    <p><strong>APR 3д</strong> — тот же спред по фактическим выплатам за 3 дня, под ним за 1 и 7 дней и доля недели в плюсе. * — истории меньше окна, значение неполное.</p>
+                    </div>
+                    <div className="space-y-1 max-md:pt-2">
+                    <p className="font-semibold">Знаки под символом</p>
                     <p><span className="text-[var(--tg-positive)]">=</span> / <span className="text-[var(--tg-negative)]">≠</span> — одинаковые / разные интервалы выплат</p>
                     <p><span className="text-[var(--tg-positive)]">▲</span> / <span className="text-[var(--tg-negative)]">▼</span> — спред цены в плюс / в минус</p>
                     <p><span className="text-[var(--tg-negative)]">◷2д</span> — сколько дней фандинга съедает минус по цене</p>
@@ -385,7 +393,12 @@ export function DashboardPage() {
                     <p><span className="text-[var(--tg-negative)]">ϟ</span> — всплеск: APR сейчас намного выше, чем за 3 дня</p>
                     <p><span className="text-[var(--tg-positive)]">⇄</span> — обе ноги получают фандинг</p>
                     <p><span className="text-[var(--tg-negative)]">NEW</span> — истории меньше 3 дней</p>
-                    <p><strong>Спред цены</strong> — разница между bid на Short и ask на Long в процентах и долларах.</p>
+                    <p><strong>+2 пары</strong> — у монеты есть другие связки бирж, нажмите, чтобы раскрыть.</p>
+                    <p className="pt-1 font-semibold">Прочее</p>
+                    <p><span className="text-[var(--tg-warning)]">⚠ 1 мин</span> у биржи — её данные давно не обновлялись, цене и спреду нельзя доверять.</p>
+                    <p>Синяя полоса слева — пара, открытая в графике истории. Клик по строке открывает пару.</p>
+                    <p>Пока курсор над таблицей, автообновление на паузе, чтобы строки не перескакивали.</p>
+                    </div>
                   </div>
                 </div>
               </div>
