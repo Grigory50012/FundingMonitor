@@ -11,7 +11,10 @@ import type { components } from "../../types/generated/api";
 
 type Row = components["schemas"]["FuturesArbitrageDto"];
 const defaults = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "" };
-const fields = [["minPriceSpreadPercent", "Мин. спред цены, %"], ["maxAdverseAprPercent", "Макс. расход по APR, %"]] as const;
+const fields = [
+  ["minPriceSpreadPercent", "Минимальный спред цены, %", "Спред цены от"],
+  ["maxAdverseAprPercent", "Максимальный расход по APR, %", "Расход APR до"],
+] as const;
 interface Props {
   availableSymbols: string[];
   /** Auto-refresh on and the cursor not over the table. */
@@ -38,7 +41,7 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, onUpdate
     <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
       <CompactFilter selectedSymbol={filters.symbol} onSymbolChange={symbol => update({ ...filters, symbol })}
         selectedExchanges={filters.exchanges} onExchangesChange={exchanges => update({ ...filters, exchanges })} availableSymbols={availableSymbols}/>
-      {fields.map(([key, label]) => <PercentFilter key={key} field={key} label={label} placeholder={label} value={filters[key]}
+      {fields.map(([key, label, prefix]) => <PercentFilter key={key} field={key} label={label} prefix={prefix} value={filters[key]}
         onChange={value => update({ ...filters, [key]: value })} />)}
       <ResetButton visible={JSON.stringify(filters) !== JSON.stringify(defaults)} onReset={() => update(defaults)} />
     </div>

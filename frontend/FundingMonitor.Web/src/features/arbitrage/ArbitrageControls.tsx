@@ -2,31 +2,39 @@ import { useEffect, useState } from "react";
 import { parsePercent } from "../../widgets/dashboard/useDashboardData";
 import { formatAge } from "./arbitrageTableModel";
 
-export function PercentFilter({field, label, placeholder, value, compact = false, onChange}: {field: string; label: string; placeholder: string; value: string; compact?: boolean; onChange: (value: string) => void}) {
-  const invalid = !!value.trim() && parsePercent(value) === undefined;
+/**
+ * Percent filter as a chip: a short visible name ("APR от"), a value that grows with
+ * its text, and the accent once a value is set.
+ */
+export function PercentFilter({field, label, prefix, value, onChange}: {
+  field: string;
+  /** Full name, for the tooltip and screen readers. */
+  label: string;
+  /** Short visible name, e.g. "APR от". */
+  prefix: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const filled = !!value.trim();
+  const invalid = filled && parsePercent(value) === undefined;
   return (
-                <label className="flex flex-col gap-1" title={label}>
-                  <span className="sr-only">{label}</span>
-                  <span className={`dashboard-control has-[[aria-invalid=true]]:border-[var(--tg-negative)] ${compact ? "w-40" : "w-56"}`}>
-                    {/* Visible name, so a filled-in filter still says what it is. */}
-                    <span aria-hidden="true" className="shrink-0 whitespace-nowrap text-[var(--tg-hint)]">{placeholder.replace(/,\s*%$/, "")}</span>
-                    <input
-                      className="h-full min-w-0 flex-1 bg-transparent text-right outline-none placeholder:text-[var(--tg-hint)]"
-                      inputMode="decimal"
-                      placeholder="любой"
-                      value={value}
-                      aria-invalid={invalid}
-                      aria-describedby={invalid ? `${field}-error` : undefined}
-                      onChange={(event) => onChange(event.target.value)}
-                    />
-                    {value !== "" && <span aria-hidden="true" className="text-xs text-[var(--tg-hint)]">%</span>}
-                  </span>
-                  {invalid && (
-                    <span id={`${field}-error`} className="px-1 text-xs text-[var(--tg-negative)]">
-                      Введите число от 0
-                    </span>
-                  )}
-                </label>
+    <label className="dashboard-control relative cursor-text gap-1" title={invalid ? "Введите число от 0" : label}
+      data-active={filled && !invalid} data-invalid={invalid}>
+      <span className={filled ? "opacity-70" : "text-[var(--tg-text-secondary)]"}>{prefix}</span>
+      <input
+        className="h-full min-w-0 bg-transparent text-center tabular-nums outline-none placeholder:text-[var(--tg-hint)]"
+        style={{ width: `${Math.max(value.length, filled ? 1 : 5) + 0.5}ch` }}
+        inputMode="decimal"
+        placeholder="любой"
+        value={value}
+        aria-label={label}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? `${field}-error` : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {filled && <span className="opacity-70">%</span>}
+      {invalid && <span id={`${field}-error`} className="sr-only">Введите число от 0</span>}
+    </label>
   );
 }
 
@@ -74,10 +82,11 @@ export function ResetButton({visible, onReset}: {visible: boolean; onReset: () =
   return (
     <button
       type="button"
-      className="dashboard-control ml-auto text-[var(--tg-text-secondary)] hover:text-[var(--tg-text)]"
+      className="ml-auto h-7 rounded-lg px-2 font-medium text-[var(--tg-text-secondary)] transition-colors hover:text-[var(--accent)]"
+      style={{ fontSize: "var(--panel-text-size)" }}
       onClick={onReset}
     >
-      ✕ Сбросить
+      Сбросить
     </button>
   );
 }

@@ -386,7 +386,7 @@ export function DashboardPage() {
           <div role="tabpanel" id="arbitrage-results" aria-labelledby={"tab-" + mode} className="flex min-h-0 flex-1 flex-col">
           {mode === "futures" ? <FuturesPanel availableSymbols={availableCoins} autoRefresh={arbitrageAutoRefresh && !tableHovered}
             onSelect={selectOpportunity} onUpdatedAt={setFuturesUpdatedAt} onHoverChange={setTableHovered} /> : <>
-          <div className="mb-4 flex flex-wrap items-start gap-2 text-xs">
+          <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
             <CompactFilter
               selectedExchanges={arbitrageFilters.exchanges}
               onExchangesChange={(exchanges) =>
@@ -399,31 +399,24 @@ export function DashboardPage() {
               availableSymbols={availableCoins}
             />
             {([
-              ["minAprPercent", "Минимальный APR пары, %", "Мин. APR, %"],
-              ["maxAdversePriceSpreadPercent", "Макс. неблагоприятный спред цены, %", "Макс. спред цены, %"],
-            ] as const).map(([field, label, placeholder]) => (
-              <PercentFilter key={field} field={field} label={label} placeholder={placeholder} compact={field === "minAprPercent"} value={arbitrageFilters[field]}
+              ["minAprPercent", "Минимальный APR пары, %", "APR от"],
+              ["maxAdversePriceSpreadPercent", "Максимальный неблагоприятный спред цены, %", "Потеря на цене до"],
+            ] as const).map(([field, label, prefix]) => (
+              <PercentFilter key={field} field={field} label={label} prefix={prefix} value={arbitrageFilters[field]}
                 onChange={value => setArbitrageFilters({ ...arbitrageFilters, [field]: value })} />
             ))}
-            <label
-              className="dashboard-control relative cursor-pointer"
-              title="Только одинаковые интервалы начисления"
+            <button
+              type="button"
+              className="dashboard-control"
+              aria-pressed={arbitrageFilters.sameFundingIntervalOnly}
+              title="Только пары с одинаковыми интервалами выплат"
+              onClick={() => setArbitrageFilters({
+                ...arbitrageFilters,
+                sameFundingIntervalOnly: !arbitrageFilters.sameFundingIntervalOnly,
+              })}
             >
-              <input
-                className="peer sr-only"
-                type="checkbox"
-                role="switch"
-                checked={arbitrageFilters.sameFundingIntervalOnly}
-                onChange={(event) => setArbitrageFilters({
-                  ...arbitrageFilters,
-                  sameFundingIntervalOnly: event.target.checked,
-                })}
-              />
-              <span aria-hidden="true" className="flex h-4 w-7 shrink-0 items-center rounded-full bg-[var(--tg-hint)] p-0.5 transition-colors peer-checked:bg-[var(--accent)] peer-checked:[&>span]:translate-x-3">
-                <span className="size-3 rounded-full bg-white transition-transform" />
-              </span>
-              <span>Равные интервалы</span>
-            </label>
+              = Равные интервалы
+            </button>
             <ResetButton
               visible={JSON.stringify(arbitrageFilters) !== JSON.stringify(EMPTY_ARBITRAGE_FILTERS)}
               onReset={() => setArbitrageFilters(EMPTY_ARBITRAGE_FILTERS)}
