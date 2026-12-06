@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { formatNumber, formatPercent } from "../../shared/lib/format";
 import { getHistorySeriesPresentation, orderHistoryExchanges, type HistoryDirection } from "./historySeriesPresentation";
 import { PERIODS, type ExchangeType } from "../../types";
@@ -21,28 +22,50 @@ function partialNote(stat: HistoryAprStat | undefined) {
 }
 
 const columnHighlight = "color-mix(in srgb, var(--tg-button) 9%, transparent)";
+const columnHover = "color-mix(in srgb, var(--tg-button) 5%, transparent)";
 
 export function HistoryAprSummary({ direction, exchanges, data, isLoading, error, selectedPeriod, onPeriodChange }: Props) {
   const columns = { gridTemplateColumns: `max-content repeat(${PERIODS.length}, minmax(0, 1fr))` };
   const selectedDays = TIME_RANGES.find((range) => range.value === selectedPeriod)?.days;
+  // The whole column (header and values) selects the period, and hovering any
+  // part of it highlights the full column so the action is discoverable.
+  const [hoveredDays, setHoveredDays] = useState<number | null>(null);
+  const column = (days: number) => {
+    const range = TIME_RANGES.find((item) => item.days === days);
+    const selected = days === selectedDays;
+    const selectable = range != null && !selected;
+    return {
+      selected,
+      selectable,
+      background: selected ? columnHighlight : selectable && hoveredDays === days ? columnHover : undefined,
+      handlers: range ? {
+        onMouseEnter: () => setHoveredDays(days),
+        onMouseLeave: () => setHoveredDays((current) => (current === days ? null : current)),
+        onClick: () => onPeriodChange(range.value),
+      } : {},
+    };
+  };
+  const clickHint = (label: string) => `Нажмите, чтобы показать ${label} на графике`;
   return (
     <section aria-label="APR по биржам" className="mt-1 border-t border-[var(--tg-border)] pt-1 pl-[50px] pr-[20px] text-xs tabular-nums md:grid md:gap-x-2" style={columns}>
       <div className="hidden text-[var(--tg-text-secondary)] md:col-span-full md:grid md:grid-cols-subgrid">
         <span>Биржа</span>
         {PERIODS.map(({ label, days }) => {
-          const range = TIME_RANGES.find((range) => range.days === days);
-          if (!range) return <span key={label} className="px-1 text-right">APR · {label}</span>;
-          const selected = days === selectedDays;
+          const { selected, selectable, background, handlers } = column(days);
+          if (!handlers.onClick) return <span key={label} className="px-1 text-right">APR · {label}</span>;
           return (
             <button
               key={label}
               type="button"
               aria-pressed={selected}
-              onClick={() => onPeriodChange(range.value)}
-              className="cursor-pointer rounded-t px-1 text-right transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--tg-button)_5%,transparent)]"
-              style={selected ? { backgroundColor: columnHighlight, color: "var(--tg-button)" } : undefined}
+              title={selectable ? clickHint(label) : `${label} — показано на графике`}
+              {...handlers}
+              className={`rounded-t px-1 text-right transition-colors duration-150 ${selectable ? "cursor-pointer hover:text-[var(--tg-text)]" : "cursor-default"}`}
+              style={{ backgroundColor: background, color: selected ? "var(--tg-button)" : undefined }}
             >
-              APR · {label}
+              <span className={selectable ? "underline decoration-dotted decoration-from-font underline-offset-[3px]" : undefined}>
+                APR · {label}
+              </span>
             </button>
           );
         })}
@@ -59,11 +82,13 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
             <span aria-hidden="true" className="basis-full md:hidden" />
             {PERIODS.map(({ label, days }) => {
               const stat = data.find(item => item.exchange === exchange && item.period === label);
+              const { selectable, background, handlers } = column(days);
               return (
                 <span key={label}
-                  className={`whitespace-nowrap px-1 text-right transition-colors duration-150 md:py-1 ${stat ? "cursor-help" : ""} ${lastRow ? "rounded-b" : ""}`}
+                  {...handlers}
+                  className={`whitespace-nowrap px-1 text-right transition-colors duration-150 md:py-1 ${selectable ? "cursor-pointer" : ""} ${lastRow ? "rounded-b" : ""}`}
                   style={{
-                    backgroundColor: days === selectedDays ? columnHighlight : undefined,
+                    backgroundColor: background,
                     color: stat?.partial ? "var(--tg-text-tertiary)" : undefined,
                   }}
                   title={stat && [
@@ -72,7 +97,9 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
                   `Сумма ставок: ${formatPercent(stat.totalFundingRatePercent, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`,
                   `Количество выплат: ${stat.paymentsCount}`,
                   `Средняя ставка за выплату: ${formatPercent(stat.avgFundingRatePercent, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`,
-                ].filter(Boolean).join("\n")}>
+                  selectable && "",
+                  selectable && clickHint(label),
+                ].filter((line) => line !== false && line !== undefined).join("\n")}>
                   <span className="text-[var(--tg-text-secondary)] md:hidden">APR · {label} </span>
                   {stat ? formatPercent(stat.apr) : "—"}
                   {stat?.partial && <sup aria-hidden="true">*</sup>}
@@ -93,12 +120,14 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
             const long = data.find(item => item.period === label && item.exchange === direction.long);
             const delta = short && long ? short.apr - long.apr : null;
             const note = [short, long].filter((stat) => stat?.partial).map((stat) => `${stat!.exchange}: ${partialNote(stat)}`).join("; ") || undefined;
+            const { selectable, background, handlers } = column(days);
             const color = delta === null || delta === 0 ? "var(--tg-text-tertiary)"
               : delta > 0 ? "var(--tg-positive)" : "var(--tg-negative)";
             return (
-              <span key={label} className={`rounded-b whitespace-nowrap px-1 text-right font-semibold transition-colors duration-150 md:py-1 ${note ? "cursor-help" : ""}`}
-                title={note && `Неполные данные: ${note}`}
-                style={{ color, backgroundColor: days === selectedDays ? columnHighlight : undefined }}>
+              <span key={label} {...handlers}
+                className={`rounded-b whitespace-nowrap px-1 text-right font-semibold transition-colors duration-150 md:py-1 ${selectable ? "cursor-pointer" : ""}`}
+                title={[note && `Неполные данные: ${note}`, selectable && clickHint(label)].filter(Boolean).join("\n\n") || undefined}
+                style={{ color, backgroundColor: background }}>
                 <span className="md:hidden">{label} </span>
                 {delta === null ? "—" : `${delta > 0 ? "+" : ""}${formatPercent(delta)}`}
                 {note && <sup aria-hidden="true">*</sup>}
