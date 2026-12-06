@@ -12,7 +12,7 @@ import { STORAGE_KEYS } from "../../config/storageKeys";
 import { HISTORY_ROLE_COLORS } from "../../features/historical-rates/historySeriesPresentation";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
-import { formatNumber } from "../../shared/lib/format";
+import { formatNumber, formatPercent } from "../../shared/lib/format";
 import { toUsdtSymbol } from "../../shared/lib/symbols";
 import { PERIODS, type ExchangeType } from "../../types";
 import { TIME_RANGES } from "../../types/history";
@@ -229,6 +229,17 @@ export function DashboardPage() {
                 )}
               </div>
                   <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
+                  {direction && chartView === "spread" && averageSpread && (
+                    <span className="shrink-0 text-xs text-[var(--tg-text-secondary)] tabular-nums"
+                      title={`Средний спред APR за ${averageSpread.label} — пунктирная линия на графике${averageSpread.partial ? ". История неполная, значение занижено" : ""}`}>
+                      <span aria-hidden="true" className="mr-1.5 inline-block w-4 border-t border-dashed border-white/55 align-middle" />
+                      ср. за {averageSpread.label}:{" "}
+                      <span style={{ color: averageSpread.value > 0 ? "var(--tg-positive)" : averageSpread.value < 0 ? "var(--tg-negative)" : undefined }}>
+                        {averageSpread.value > 0 ? "+" : ""}{formatPercent(averageSpread.value)}
+                      </span>
+                      {averageSpread.partial && "*"}
+                    </span>
+                  )}
                   {direction && (
                     <div className="flex shrink-0 rounded-md p-0.5" style={{ backgroundColor: "var(--tg-bg-tertiary)" }} role="group" aria-label="Вид графика">
                       {([

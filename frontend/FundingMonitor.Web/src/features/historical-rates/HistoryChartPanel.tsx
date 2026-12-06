@@ -34,7 +34,7 @@ interface HistoryPanelProps {
   currentUpdatedAt?: number;
   /** "spread" draws the APR spread Short − Long; it needs a direction. */
   view?: HistoryChartView;
-  /** APR spread over the selected period, as in the APR table. */
+  /** APR spread over the selected period, as in the APR table; drawn as a dashed line. */
   averageSpread?: { value: number; label: string; partial: boolean } | null;
 }
 
@@ -244,7 +244,7 @@ function ZeroSplitGradients({ id, domain }: { id: string; domain: [number, numbe
   return (
     <defs>
       {gradient("stroke", 1, 1)}
-      {gradient("fill", 0.28, 0.04)}
+      {gradient("fill", 0.12, 0.02)}
     </defs>
   );
 }
@@ -556,20 +556,6 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
                   y={average.value}
                   stroke="rgba(255, 255, 255, 0.55)"
                   strokeDasharray="6 4"
-                  label={({ viewBox }: { viewBox?: { x?: number; y?: number } }) => {
-                    if (viewBox?.x == null || viewBox.y == null) return null;
-                    const text = `среднее за ${average.label}: ${formatSigned(average.value)}${average.partial ? "*" : ""}`;
-                    // Above the line in the upper half, below it in the lower half; on a backdrop so it stays readable over the spread.
-                    const above = average.value >= plotMiddle;
-                    const y = above ? viewBox.y - 15 : viewBox.y + 3;
-                    return (
-                      <g pointerEvents="none">
-                        <rect x={viewBox.x + 4} y={y} width={text.length * 5.6 + 10} height={13} rx={3}
-                          fill="var(--tg-bg-secondary)" fillOpacity={0.6} />
-                        <text x={viewBox.x + 9} y={y + 10} fontSize="var(--panel-caption-size)" fill="var(--tg-text-secondary)">{text}</text>
-                      </g>
-                    );
-                  }}
                 />
               ),
               <Area
