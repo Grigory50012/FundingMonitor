@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/historical-rates/spreadSe
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { buildSpreadSeries, paymentIntervals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { buildSpreadSeries, buildCumulativeSeries, paymentIntervals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 const HOUR = 3_600_000;
 const T0 = Date.parse("2026-12-01T00:00:00Z");
@@ -50,4 +50,28 @@ test("a hole in the history does not stretch the interval", () => {
   assert.deepEqual(paymentIntervals(points), [1, 1, 1, 1]);
   assert.deepEqual(paymentIntervals([{ ts: T0, rate: 0.01 }], 4), [4]);
   assert.deepEqual(paymentIntervals([{ ts: T0, rate: 0.01 }]), [null]);
+});
+
+test("cumulative: short payments add, long payments subtract, from 0 at the period start", () => {
+  // Short pays 8h, long hourly; payment at `from` itself is outside the window.
+  const points = buildCumulativeSeries(series(8, [0.5, 0.08, 0.08]), series(1, Array(17).fill(0.01)), T0);
+
+  assert.deepEqual(points[0], { ts: T0, total: 0, short: 0, long: 0 });
+  assert.equal(points.length, 1 + 16);
+  const at8 = points.find(({ ts }) => ts === T0 + 8 * HOUR);
+  close(at8.total, 0.08 - 0.08);
+  assert.equal(at8.shortPayment, 0.08);
+  assert.equal(at8.longPayment, 0.01);
+  const last = points.at(-1);
+  close(last.short, 0.16);
+  close(last.long, 0.16);
+  close(last.total, 0);
+});
+
+test("cumulative total equals the APR table's Σshort − Σlong", () => {
+  const short = series(4, [0.02, -0.01, 0.03, 0.01]);
+  const long = series(4, [0.005, 0.005, -0.002, 0.001]);
+  const points = buildCumulativeSeries(short, long, T0 - HOUR);
+
+  close(points.at(-1).total, (0.02 - 0.01 + 0.03 + 0.01) - (0.005 + 0.005 - 0.002 + 0.001));
 });

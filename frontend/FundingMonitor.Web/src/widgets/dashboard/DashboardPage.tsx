@@ -86,7 +86,7 @@ export function DashboardPage() {
   const [chartView, setChartView] = useLocalStorage<HistoryChartView>(
     STORAGE_KEYS.historyViewMode,
     "spread",
-    (value) => value === "spread" || value === "exchanges",
+    (value) => value === "spread" || value === "cumulative" || value === "exchanges",
   );
 
   function selectOpportunity(row: ArbitrageRow) {
@@ -169,6 +169,7 @@ export function DashboardPage() {
   const averageLong = direction && aprStats.find((stat) => stat.period === periodLabel && sameName(stat.exchange, direction.long));
   const averageSpread = averageShort && averageLong && periodLabel ? {
     value: averageShort.apr - averageLong.apr,
+    total: averageShort.totalFundingRatePercent - averageLong.totalFundingRatePercent,
     label: periodLabel,
     partial: averageShort.partial || averageLong.partial,
   } : null;
@@ -240,10 +241,21 @@ export function DashboardPage() {
                       {averageSpread.partial && "*"}
                     </span>
                   )}
+                  {direction && chartView === "cumulative" && averageSpread && (
+                    <span className="shrink-0 text-xs text-[var(--tg-text-secondary)] tabular-nums"
+                      title={`Фандинг пары за ${averageSpread.label}: получено на Short минус заплачено на Long, % от размера позиции. Без комиссий и разницы цен${averageSpread.partial ? ". История неполная" : ""}`}>
+                      итого за {averageSpread.label}:{" "}
+                      <span style={{ color: averageSpread.total > 0 ? "var(--tg-positive)" : averageSpread.total < 0 ? "var(--tg-negative)" : undefined }}>
+                        {averageSpread.total > 0 ? "+" : ""}{formatPercent(averageSpread.total, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
+                      </span>
+                      {averageSpread.partial && "*"}
+                    </span>
+                  )}
                   {direction && (
                     <div className="flex shrink-0 rounded-md p-0.5" style={{ backgroundColor: "var(--tg-bg-tertiary)" }} role="group" aria-label="Вид графика">
                       {([
                         ["spread", "Спред", "Спред APR: Short − Long"],
+                        ["cumulative", "Накоплено", "Сколько пара заработала на фандинге с начала периода, % от размера позиции (без комиссий)"],
                         ["exchanges", "Биржи", "Ставки каждой биржи"],
                       ] as const).map(([value, label, title]) => (
                         <button

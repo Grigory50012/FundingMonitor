@@ -17,9 +17,9 @@ import { getHistorySeriesPresentation, orderHistoryExchanges, type HistoryDirect
 import type { HistoricalFundingRateDto, ExchangeType } from "../../types";
 import { TIME_RANGES, type TimeRangeType } from "../../types/history";
 import { niceTicks } from "./niceTicks";
-import { annualize, buildSpreadSeries, paymentIntervals, type SpreadPoint } from "./spreadSeries";
+import { annualize, buildCumulativeSeries, buildSpreadSeries, paymentIntervals, type CumulativePoint, type SpreadPoint } from "./spreadSeries";
 
-export type HistoryChartView = "spread" | "exchanges";
+export type HistoryChartView = "spread" | "cumulative" | "exchanges";
 
 interface HistoryPanelProps {
   /** History of the selected exchanges; may reach before the period, it is cut here. */
@@ -32,7 +32,7 @@ interface HistoryPanelProps {
   currentRates?: CurrentFundingRate[];
   /** When the live rates were fetched (ms); older than 3 minutes is shown as stale. */
   currentUpdatedAt?: number;
-  /** "spread" draws the APR spread Short − Long; it needs a direction. */
+  /** "spread" draws the APR spread Short − Long, "cumulative" the funding earned since the period start; both need a direction. */
   view?: HistoryChartView;
   /** APR spread over the selected period, as in the APR table; drawn as a dashed line. */
   averageSpread?: { value: number; label: string; partial: boolean } | null;
@@ -122,6 +122,8 @@ type TooltipRow = {
   apr?: number | null;
   interval?: number | null;
   note?: string | false | null;
+  /** Replaces the rate / APR / note cells. */
+  cells?: [React.ReactNode, React.ReactNode, React.ReactNode];
 };
 
 type HoverView = {
@@ -129,7 +131,7 @@ type HoverView = {
   title: string;
   subtitle?: string | false;
   rows: TooltipRow[];
-  spread?: number | null;
+  footer: { label: string; value: number | null; text?: string };
   /** Put the tooltip at the bottom, away from the hovered values. */
   bottom: boolean;
 };
@@ -188,10 +190,16 @@ function ChartHover({ from, to, snap, render }: {
                 {view.subtitle && <span className="ml-2 text-[11px] text-[var(--tg-text-secondary)]">{view.subtitle}</span>}
               </div>
               <div className="grid grid-cols-[auto_auto_auto_auto] items-baseline gap-x-2 gap-y-1">
-                {view.rows.map(({ key, label, color, rate, apr, interval, note }) => (
+                {view.rows.map(({ key, label, color, rate, apr, interval, note, cells }) => (
                   <React.Fragment key={key}>
                     <span className="whitespace-nowrap" style={{ color }}>{label}</span>
-                    {rate != null ? (
+                    {cells ? (
+                      <>
+                        <span className="text-right">{cells[0]}</span>
+                        <span className="whitespace-nowrap text-right">{cells[1]}</span>
+                        <span className="whitespace-nowrap text-right text-[11px] text-[var(--tg-text-secondary)]">{cells[2]}</span>
+                      </>
+                    ) : rate != null ? (
                       <>
                         <span className="text-right">{formatHoverPercent(rate, 4)}</span>
                         <span className="whitespace-nowrap text-right">{apr == null ? "—" : formatApr(apr)}</span>
@@ -205,8 +213,10 @@ function ChartHover({ from, to, snap, render }: {
                 ))}
               </div>
               <div className="mt-1 flex justify-between gap-2 border-t border-white/10 pt-1 font-semibold">
-                <span>Спред APR</span>
-                <span style={{ color: signColor(view.spread) }}>{view.spread == null ? "—" : formatSigned(view.spread)}</span>
+                <span>{view.footer.label}</span>
+                <span style={{ color: signColor(view.footer.value) }}>
+                  {view.footer.text ?? (view.footer.value == null ? "—" : formatSigned(view.footer.value))}
+                </span>
               </div>
             </div>
           </foreignObject>
@@ -342,7 +352,12 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
 
   const shortIndex = direction ? allExchanges.indexOf(direction.short as ExchangeType) : -1;
   const longIndex = direction ? allExchanges.indexOf(direction.long as ExchangeType) : -1;
-  const spreadView = view === "spread" && shortIndex >= 0 && longIndex >= 0;
+  const pairView = shortIndex >= 0 && longIndex >= 0;
+  const spreadView = view === "spread" && pairView;
+  const cumulativeView = view === "cumulative" && pairView;
+  const cumulativePoints: CumulativePoint[] = cumulativeView
+    ? buildCumulativeSeries(fullSeries[shortIndex], fullSeries[longIndex], from)
+    : [];
   const spreadPoints: SpreadPoint[] = spreadView
     ? buildSpreadSeries(fullSeries[shortIndex], fullSeries[longIndex], {
         short: intervalHoursByExchange?.[allExchanges[shortIndex]],
@@ -357,9 +372,12 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
     ? { ts: to, spread: shortCurrentApr - longCurrentApr } : undefined;
   const average = spreadView && averageSpread && Number.isFinite(averageSpread.value) ? averageSpread : null;
 
-  const pointsInPeriod = spreadView ? spreadPoints.length : Math.max(0, ...series.map((points) => points.length));
+  const pointsInPeriod = spreadView ? spreadPoints.length
+    : cumulativeView ? cumulativePoints.length
+    : Math.max(0, ...series.map((points) => points.length));
   const values = spreadView
     ? [...spreadPoints.map(({ spread }) => spread), currentSpread?.spread, average?.value]
+    : cumulativeView ? cumulativePoints.map(({ total }) => total)
     : [...series.flat(), ...currents].map((point) => point?.rate);
   let minValue = 0;
   let maxValue = 0;
@@ -391,7 +409,8 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   const plotMiddle = (valueDomain[0] + valueDomain[1]) / 2;
 
   const noHistory = series.every((points) => points.length === 0);
-  if (noHistory || (spreadView && spreadPoints.length === 0 && !currentSpread)) {
+  const noPairData = (spreadView && spreadPoints.length === 0 && !currentSpread) || (cumulativeView && cumulativePoints.length <= 1);
+  if (noHistory || noPairData) {
     return (
       <div className="flex items-center justify-center h-full" style={{ color: 'var(--tg-text-tertiary)' }}>
         <p className="panel-text">{noHistory ? "Нет исторических данных для отображения" : "Нет данных по обеим биржам за этот период"}</p>
@@ -425,7 +444,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
     return {
       ...hoverTitle(ts, atNow, currentStale, currentUpdatedAt),
       rows: rows.map(({ row }) => row),
-      spread: short != null && long != null ? short - long : null,
+      footer: { label: "Спред APR", value: short != null && long != null ? short - long : null },
       bottom: rows.some(({ value }) => value != null && value > plotMiddle),
       markers: rows.map(({ exchange, value, hollow, row, ts: pointTs }) => value != null && (
         <circle key={exchange} r={4} fill={hollow ? "var(--tg-bg-secondary)" : row.color} stroke={hollow ? row.color : "#fff"} strokeWidth={hollow ? 2 : 1}
@@ -460,12 +479,33 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
     return {
       ...hoverTitle(ts, atNow, currentStale, currentUpdatedAt),
       rows,
-      spread,
+      footer: { label: "Спред APR", value: spread },
       bottom: spread > plotMiddle,
       markers: (
         <circle r={4} cx={xOf(ts, plot)} cy={yOf(spread, plot)}
           fill={atNow ? "var(--tg-bg-secondary)" : color} stroke={atNow ? color : "#fff"} strokeWidth={atNow ? 2 : 1} />
       ),
+    };
+  };
+
+  const renderCumulativeHover = (ts: number, plot: PlotSize): HoverView => {
+    const point = cumulativePoints[Math.max(0, findPayment(cumulativePoints, ts))];
+    const signed = (value: number) => `${value > 0 ? "+" : ""}${formatHoverPercent(value, 4)}`;
+    const payment = (value: number | undefined) => value != null && `выплата ${signed(value)}`;
+    const color = signColor(point.total);
+    const atStart = point.ts === from;
+    return {
+      title: atStart ? `Начало периода, ${dayFormatter.format(ts).replace(/\.$/, "")} ${hourFormatter.format(ts)}`
+        : `${dayFormatter.format(ts).replace(/\.$/, "")}, ${hourFormatter.format(ts)}`,
+      rows: [
+        { key: "short", ...getHistorySeriesPresentation(allExchanges[shortIndex], direction),
+          cells: [signed(point.short), "", payment(point.shortPayment)] },
+        { key: "long", ...getHistorySeriesPresentation(allExchanges[longIndex], direction),
+          cells: [signed(-point.long), "", payment(point.longPayment == null ? undefined : -point.longPayment)] },
+      ],
+      footer: { label: "Накоплено", value: point.total, text: signed(point.total) },
+      bottom: point.total > plotMiddle,
+      markers: <circle r={4} cx={xOf(point.ts, plot)} cy={yOf(point.total, plot)} fill={color} stroke="#fff" strokeWidth={1} />,
     };
   };
 
@@ -497,7 +537,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
       <div className="flex-1 min-h-0">
         <ResponsiveContainer width="100%" height="100%" onResize={setChartWidth}>
           <ComposedChart
-            key={`${timeRange}-${spreadView ? "spread" : "exchanges"}`}
+            key={`${timeRange}-${spreadView ? "spread" : cumulativeView ? "cumulative" : "exchanges"}`}
             margin={{ top: 10, right: 20, bottom: 4, left: 0 }}
           >
             <CartesianGrid
@@ -548,7 +588,23 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
             />
             <ReferenceLine y={0} stroke="rgba(255, 255, 255, 0.25)" strokeDasharray="4 4" />
             <ReferenceLine x={to} stroke="rgba(255, 255, 255, 0.15)" />
-            {spreadView ? [
+            {cumulativeView ? [
+              <ZeroSplitGradients key="gradients" id={gradientId} domain={valueDomain} />,
+              <Area
+                key="cumulative"
+                type="linear"
+                dataKey="total"
+                data={cumulativePoints}
+                baseValue={0}
+                stroke={`url(#${gradientId}-stroke)`}
+                strokeWidth={2.5}
+                fill={`url(#${gradientId}-fill)`}
+                fillOpacity={1}
+                dot={pointsInPeriod <= 100 ? { r: 2, fill: `url(#${gradientId}-stroke)`, strokeWidth: 0 } : false}
+                activeDot={false}
+                animationDuration={500}
+              />,
+            ] : spreadView ? [
               <ZeroSplitGradients key="gradients" id={gradientId} domain={valueDomain} />,
               average && (
                 <ReferenceLine
@@ -610,8 +666,9 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
               to={domainEnd}
               snap={(ts) => spreadView
                 ? findNearestTime([spreadPoints, currentSpread ? [currentSpread] : []], ts)
+                : cumulativeView ? findNearestTime([cumulativePoints], ts)
                 : findNearestTime([...series, currents.filter((point) => point != null)], ts)}
-              render={spreadView ? renderSpreadHover : renderExchangesHover}
+              render={spreadView ? renderSpreadHover : cumulativeView ? renderCumulativeHover : renderExchangesHover}
             />
           </ComposedChart>
         </ResponsiveContainer>

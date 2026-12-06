@@ -66,3 +66,46 @@ export function buildSpreadSeries(
   }
   return result;
 }
+
+export type CumulativePoint = {
+  ts: number;
+  /** Funding earned by the pair since the period start, percent of position size. */
+  total: number;
+  /** Received on the short leg so far (Σ short rates). */
+  short: number;
+  /** Paid on the long leg so far (Σ long rates); subtracted from the total. */
+  long: number;
+  shortPayment?: number;
+  longPayment?: number;
+};
+
+/**
+ * Funding accrued by a Short/Long pair over (from, …]: every short payment adds
+ * its rate, every long payment subtracts its rate. Starts at 0 at `from`, so the
+ * last value equals the APR table's (Σshort − Σlong) for the same window.
+ */
+export function buildCumulativeSeries(short: readonly RatePoint[], long: readonly RatePoint[], from: number): CumulativePoint[] {
+  const byTime = new Map<number, { shortPayment?: number; longPayment?: number }>();
+  for (const { ts, rate } of short) {
+    if (ts <= from) continue;
+    const entry = byTime.get(ts) ?? {};
+    entry.shortPayment = (entry.shortPayment ?? 0) + rate;
+    byTime.set(ts, entry);
+  }
+  for (const { ts, rate } of long) {
+    if (ts <= from) continue;
+    const entry = byTime.get(ts) ?? {};
+    entry.longPayment = (entry.longPayment ?? 0) + rate;
+    byTime.set(ts, entry);
+  }
+
+  const result: CumulativePoint[] = [{ ts: from, total: 0, short: 0, long: 0 }];
+  let shortSum = 0;
+  let longSum = 0;
+  for (const [ts, payments] of [...byTime].sort(([a], [b]) => a - b)) {
+    shortSum += payments.shortPayment ?? 0;
+    longSum += payments.longPayment ?? 0;
+    result.push({ ts, total: shortSum - longSum, short: shortSum, long: longSum, ...payments });
+  }
+  return result;
+}
