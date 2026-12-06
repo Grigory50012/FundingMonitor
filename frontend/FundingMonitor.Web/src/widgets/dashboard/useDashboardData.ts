@@ -18,6 +18,7 @@ export type FilterState = {
   exchanges: ExchangeType[];
   symbol: string;
   direction?: { short: string; long: string } | null;
+  fundingLegs?: { exchange: string; url: string; intervalHours: number | null }[];
 };
 
 export const EMPTY_ARBITRAGE_FILTERS = {
@@ -89,11 +90,21 @@ export function useDashboardData(fundingActive = true) {
   }, fundingActive && arbitrageFiltersValid, arbitrageAutoRefresh);
 
   const refreshArbitrage = arbitrage.refresh;
+  const refreshHistoryPair = Boolean(mainFilters.symbol && mainFilters.direction);
+  const historyOpportunities = useArbitrageRates(
+    { symbol: toUsdtSymbol(mainFilters.symbol).toUpperCase() },
+    fundingActive && refreshHistoryPair,
+    arbitrageAutoRefresh,
+  );
+  const refreshHistoryOpportunities = historyOpportunities.refresh;
   useEffect(() => startDashboardRefresh(() => {
     if (fundingActive && arbitrageAutoRefresh && arbitrageFiltersValid) {
       void refreshArbitrage({ cancelRefetch: false });
     }
-  }), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitrageFiltersValid]);
+    if (fundingActive && arbitrageAutoRefresh && refreshHistoryPair) {
+      void refreshHistoryOpportunities({ cancelRefetch: false });
+    }
+  }), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitrageFiltersValid, refreshHistoryPair, refreshHistoryOpportunities]);
 
   const [allCoins, setAllCoins] = useState<string[]>([]);
   const [timeRange, setTimeRange] = useLocalStorage<TimeRangeType>(
@@ -134,6 +145,7 @@ export function useDashboardData(fundingActive = true) {
     history,
     aprHistory,
     arbitrage,
+    historyOpportunities: historyOpportunities.data,
     availableCoins,
     timeRange,
     setTimeRange,

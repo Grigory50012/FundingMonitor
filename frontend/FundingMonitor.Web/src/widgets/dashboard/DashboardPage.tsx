@@ -6,11 +6,60 @@ import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/Arbi
 import { CompactFilter } from "../../features/filters/CompactFilter";
 import { HistoryAprSummary } from "../../features/historical-rates/HistoryAprSummary";
 import { HistoryChartPanel as HistoryPanel } from "../../features/historical-rates/HistoryChartPanel";
+import { HISTORY_ROLE_COLORS } from "../../features/historical-rates/historySeriesPresentation";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
-import type { ExchangeType } from "../../types";
+import { formatNumber } from "../../shared/lib/format";
+import { toUsdtSymbol } from "../../shared/lib/symbols";
+import { PERIODS, type ExchangeType } from "../../types";
 import { TIME_RANGES } from "../../types/history";
 import { EMPTY_ARBITRAGE_FILTERS, useDashboardData } from "./useDashboardData";
+
+function getFundingLegs(row: ArbitrageRow) {
+  return [
+    { exchange: row.exchangeA, url: row.exchangeAUrl, intervalHours: "fundingIntervalHoursA" in row ? row.fundingIntervalHoursA : null, nextFundingTime: "nextFundingTimeA" in row ? row.nextFundingTimeA : null },
+    { exchange: row.exchangeB, url: row.exchangeBUrl, intervalHours: "fundingIntervalHoursB" in row ? row.fundingIntervalHoursB : null, nextFundingTime: "nextFundingTimeB" in row ? row.nextFundingTimeB : null },
+  ];
+}
+
+function sameName(a: string | null | undefined, b: string) {
+  return a?.trim().toUpperCase() === b.trim().toUpperCase();
+}
+
+function getFallbackTradeUrl(exchange: string, symbol: string) {
+  const base = /^([A-Z0-9]+)-USDT$/.exec(symbol)?.[1];
+  if (!base) return undefined;
+  switch (exchange) {
+    case "Binance": return `https://www.binance.com/en/futures/${base}USDT`;
+    case "Bybit": return `https://www.bybit.com/trade/usdt/${base}USDT`;
+    case "OKX": return `https://www.okx.com/en/trade-swap/${base.toLowerCase()}-usdt-swap`;
+    default: return undefined;
+  }
+}
+
+const intervalChangeDay = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
+const intervalChangeTime = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
+
+function formatIntervalChange(ts: number, previousMinutes: number, nextMinutes: number) {
+  const day = intervalChangeDay.format(ts).replace(/\.$/, "");
+  return `${day} ${intervalChangeTime.format(ts)}: ${formatNumber(previousMinutes / 60)}ч → ${formatNumber(nextMinutes / 60)}ч`;
+}
+
+function getIntervalChanges(payments: number[], gaps: number[], periodStart: number) {
+  let confirmed: number | undefined;
+  const changes: string[] = [];
+  for (let index = 1; index < gaps.length; index++) {
+    const minutes = gaps[index];
+    if (minutes !== gaps[index - 1] || minutes === confirmed) continue;
+
+    const ts = payments[index - 1] * 60_000;
+    if (confirmed != null && ts >= periodStart) {
+      changes.push(formatIntervalChange(ts, confirmed, minutes));
+    }
+    confirmed = minutes;
+  }
+  return changes;
+}
 
 export function DashboardPage() {
   const [mode, setMode] = useState<"funding" | "futures">("funding");
@@ -25,6 +74,7 @@ export function DashboardPage() {
     history,
     aprHistory,
     arbitrage,
+    historyOpportunities,
     availableCoins,
     timeRange,
     setTimeRange,
@@ -38,12 +88,56 @@ export function DashboardPage() {
       direction: row.shortExchange && row.longExchange
         ? { short: row.shortExchange, long: row.longExchange }
         : null,
+      fundingLegs: getFundingLegs(row),
     });
   }
 
   const chartHistory = useMemo(() => filterHistoryByTimeRange(
     filterHistoryByExchange(history.data, mainFilters.exchanges), timeRange,
   ), [history.data, mainFilters.exchanges, timeRange]);
+
+  const direction = mainFilters.direction;
+  const historySymbol = toUsdtSymbol(mainFilters.symbol).toUpperCase();
+  const selectedRow = direction && historyOpportunities.find((row) =>
+    sameName(row.symbol, historySymbol) &&
+    sameName(row.shortExchange, direction.short) &&
+    sameName(row.longExchange, direction.long),
+  );
+  const liveLegs = selectedRow ? getFundingLegs(selectedRow) : [];
+  const periodDays = TIME_RANGES.find((range) => range.value === timeRange)?.days ?? 1;
+  const now = Date.now();
+  const periodStart = now - periodDays * 86_400_000;
+  const historyLegs = direction ? [
+    { role: "Short", exchange: direction.short },
+    { role: "Long", exchange: direction.long },
+  ].map((leg) => {
+    const live = liveLegs.find(({ exchange }) => sameName(exchange, leg.exchange));
+    const saved = mainFilters.fundingLegs?.find(({ exchange }) => sameName(exchange, leg.exchange));
+    const payments = [...new Set(history.data
+      .filter(({ exchange }) => sameName(exchange, leg.exchange))
+      .map(({ fundingTime }) => Math.round(Date.parse(fundingTime) / 60_000))
+      .filter((minute) => Number.isFinite(minute) && minute * 60_000 <= now))].sort((a, b) => a - b);
+    const gaps = payments.slice(1).map((payment, index) => payment - payments[index]);
+    const lastMinutes = gaps.at(-1);
+    const tableHours = live?.intervalHours ?? saved?.intervalHours;
+    const currentMinutes = tableHours != null ? tableHours * 60 : lastMinutes;
+    const changes = getIntervalChanges(payments, gaps, periodStart);
+    const nextFundingTime = live?.nextFundingTime ? Date.parse(live.nextFundingTime) : NaN;
+    if (live?.intervalHours != null && lastMinutes != null && lastMinutes !== live.intervalHours * 60 &&
+      Number.isFinite(nextFundingTime) && nextFundingTime > (payments.at(-1) ?? 0) * 60_000) {
+      changes.push(`с ${formatIntervalChange(nextFundingTime, lastMinutes, live.intervalHours * 60)} (по данным биржи)`);
+    }
+
+    return {
+      ...leg,
+      url: live?.url || saved?.url || getFallbackTradeUrl(leg.exchange, historySymbol),
+      intervalHours: currentMinutes != null ? currentMinutes / 60 : undefined,
+      intervalChanges: changes.join("; "),
+    };
+  }) : [];
+  const shortInterval = historyLegs[0]?.intervalHours;
+  const longInterval = historyLegs[1]?.intervalHours;
+  const differentIntervals = shortInterval != null && longInterval != null && shortInterval !== longInterval;
 
   return (
     <div
@@ -68,28 +162,52 @@ export function DashboardPage() {
         <div className="grid lg:h-[calc(100vh-180px)] lg:min-h-[600px]">
           <section aria-labelledby="history-title" className="p-4 flex flex-col min-w-0 min-h-[420px] lg:min-h-0">
             <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 mb-px">
-              <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
-                <h3 id="history-title" className="panel-title whitespace-nowrap">
-                  История ставок финансирования - {mainFilters.symbol}
+              <div className="min-w-0">
+                <h3 id="history-title" className="panel-title">
+                  История ставок финансирования — {mainFilters.symbol}
                 </h3>
-                  <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Период истории">
+                {historyLegs.length > 0 && (
+                  <p className="text-[13px] text-[var(--tg-text-secondary)]">
+                    {historyLegs.map(({ role, exchange, url, intervalHours, intervalChanges }, index) => (
+                      <span key={role} className="inline-block whitespace-nowrap">
+                        {index > 0 && <span className="mx-2">/</span>}
+                        <span style={{ color: role === "Short" ? HISTORY_ROLE_COLORS.short : HISTORY_ROLE_COLORS.long }}>{role}</span>{" "}
+                        {url ? (
+                          <a href={url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                            {exchange} <span aria-hidden="true">↗</span>
+                          </a>
+                        ) : exchange}
+                        {intervalHours != null && (
+                          <> · <span
+                            className={differentIntervals ? "text-[var(--tg-warning)]" : undefined}
+                            title={differentIntervals ? "Разные интервалы выплат" : undefined}
+                          >{formatNumber(intervalHours)}ч</span></>
+                        )}
+                        {intervalChanges && (
+                          <span title={intervalChanges}>{" "}(менялся)</span>
+                        )}
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </div>
+                  <div className="ml-auto flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto" role="group" aria-label="Период истории">
                     {TIME_RANGES.map((range) => (
                       <button
                         key={range.value}
                         type="button"
                         onClick={() => setTimeRange(range.value)}
                         aria-pressed={timeRange === range.value}
-                        className="px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-all"
+                        className="shrink-0 px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-all"
                         style={{
                           backgroundColor: timeRange === range.value ? "var(--tg-button)" : "var(--tg-bg-tertiary)",
                           color: timeRange === range.value ? "var(--tg-button-text)" : "var(--tg-text-secondary)",
                         }}
                       >
-                        {range.label}
+                        {PERIODS.find((period) => period.days === range.days)?.label ?? range.label}
                       </button>
                     ))}
                   </div>
-              </div>
             </div>
             <div className="mt-px h-[360px] shrink-0 overflow-hidden lg:h-auto lg:min-h-[360px] lg:flex-1">
               {history.isLoading ? (
@@ -107,10 +225,19 @@ export function DashboardPage() {
                   selectedExchanges={mainFilters.exchanges}
                   direction={mainFilters.direction ?? null}
                   timeRange={timeRange}
+                  intervalHoursByExchange={Object.fromEntries(historyLegs
+                    .filter(({ intervalHours }) => intervalHours != null)
+                    .map(({ exchange, intervalHours }) => [exchange, intervalHours]))}
                 />
               )}
             </div>
-            <HistoryAprSummary direction={mainFilters.direction ?? null} exchanges={mainFilters.exchanges} {...aprHistory} />
+            <HistoryAprSummary
+              direction={mainFilters.direction ?? null}
+              exchanges={mainFilters.exchanges}
+              selectedPeriod={timeRange}
+              onPeriodChange={setTimeRange}
+              {...aprHistory}
+            />
           </section>
         </div>
         </Panel>
