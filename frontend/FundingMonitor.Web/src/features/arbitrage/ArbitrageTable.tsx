@@ -94,7 +94,7 @@ function StaleMark({ leg, now }: { leg: Leg; now: number }) {
   if (age == null) return null;
   return (
     <span
-      className="panel-caption font-semibold whitespace-nowrap"
+      className="absolute left-full ml-2 panel-caption font-semibold whitespace-nowrap"
       style={{ color: "var(--tg-warning)" }}
       title={`Данные ${leg.exchange} обновлялись ${formatAge(age)} назад: цена и спред могут быть неактуальны`}
     >
@@ -106,14 +106,15 @@ function StaleMark({ leg, now }: { leg: Leg; now: number }) {
 function ExchangeCell({ leg, now, border = cellBorder }: { leg: Leg; now: number; border?: CellBorder }) {
   return (
     <td className="px-4 py-2" style={border}>
-      <div className="flex items-center gap-2">
+      {/* Fixed-width group centred under the header; the badge has a fixed width so Short/Long line up. */}
+      <div className="relative mx-auto flex w-fit items-center gap-2">
         <span
           className="w-8 shrink-0 text-left panel-caption font-semibold"
           style={{ color: leg.role === "long" ? "var(--tg-positive)" : leg.role === "short" ? "var(--tg-negative)" : undefined }}
         >
           {leg.role === "long" ? "Long" : leg.role === "short" ? "Short" : "—"}
         </span>
-        <span className={`px-2 py-1 rounded-md panel-caption font-semibold ${getExchangeColorClass(leg.exchange)}`}>
+        <span className={`w-[4.5rem] shrink-0 py-1 text-center rounded-md panel-caption font-semibold ${getExchangeColorClass(leg.exchange)}`}>
           {leg.exchange}
         </span>
         <a
