@@ -5,11 +5,13 @@ export function PercentFilter({field, label, placeholder, value, compact = false
   return (
                 <label className="flex flex-col gap-1" title={label}>
                   <span className="sr-only">{label}</span>
-                  <span className={`dashboard-control has-[[aria-invalid=true]]:border-[var(--tg-negative)] ${compact ? "w-24" : "w-44"}`}>
+                  <span className={`dashboard-control has-[[aria-invalid=true]]:border-[var(--tg-negative)] ${compact ? "w-40" : "w-56"}`}>
+                    {/* Visible name, so a filled-in filter still says what it is. */}
+                    <span aria-hidden="true" className="shrink-0 whitespace-nowrap text-[var(--tg-hint)]">{placeholder.replace(/,\s*%$/, "")}</span>
                     <input
-                      className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--tg-hint)]"
+                      className="h-full min-w-0 flex-1 bg-transparent text-right outline-none placeholder:text-[var(--tg-hint)]"
                       inputMode="decimal"
-                      placeholder={placeholder}
+                      placeholder="любой"
                       value={value}
                       aria-invalid={invalid}
                       aria-describedby={invalid ? `${field}-error` : undefined}

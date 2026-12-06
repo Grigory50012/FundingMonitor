@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableModel.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+});
+const { orientShortFirst, dailyFundingPercent, fundingEffect } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+
+// 1000XEC from the API: Binance is A (long), Bybit is B (short).
+const row = {
+  symbol: "1000XEC-USDT", exchangeA: "Binance", exchangeB: "Bybit",
+  bidPriceA: 0.005111, askPriceA: 0.005112, bidPriceB: 0.005134, askPriceB: 0.005136,
+  priceSpread: 0.000022, priceSpreadPercent: 0.4294,
+  fundingRateA: -0.01726559, fundingRateB: -0.025, fundingRateSpread: 0.00773441,
+  aprA: -3781.16421, aprB: -2737.5, aprSpread: 1043.66421,
+  fundingIntervalHoursA: 4, fundingIntervalHoursB: 8, paymentsA: 6, paymentsB: 3,
+  shortExchange: "Bybit", longExchange: "Binance",
+  exchangeAUrl: "https://binance", exchangeBUrl: "https://bybit",
+  nextFundingTimeA: "2026-12-06T16:00:00Z", nextFundingTimeB: "2026-12-06T20:00:00Z",
+};
+
+test("short leg becomes A with all its fields", () => {
+  const oriented = orientShortFirst(row);
+
+  assert.equal(oriented.exchangeA, "Bybit");
+  assert.equal(oriented.exchangeB, "Binance");
+  assert.equal(oriented.exchangeAUrl, "https://bybit");
+  assert.equal(oriented.bidPriceA, 0.005134);
+  assert.equal(oriented.askPriceB, 0.005112);
+  assert.equal(oriented.fundingRateA, -0.025);
+  assert.equal(oriented.aprB, -3781.16421);
+  assert.equal(oriented.fundingIntervalHoursA, 8);
+  assert.equal(oriented.paymentsB, 6);
+  assert.equal(oriented.nextFundingTimeA, "2026-12-06T20:00:00Z");
+  assert.equal(oriented.fundingRateSpread, -0.00773441);
+  // Pair-level values do not change.
+  assert.equal(oriented.aprSpread, row.aprSpread);
+  assert.equal(oriented.priceSpreadPercent, row.priceSpreadPercent);
+  assert.equal(oriented.shortExchange, "Bybit");
+  assert.equal(row.exchangeA, "Binance", "the original row is not mutated");
+});
+
+test("rows already short-first, without direction, or futures rows keep their order", () => {
+  const shortFirst = { ...row, shortExchange: "Binance", longExchange: "Bybit" };
+  assert.equal(orientShortFirst(shortFirst), shortFirst);
+  const noDirection = { ...row, shortExchange: null, longExchange: null };
+  assert.equal(orientShortFirst(noDirection), noDirection);
+
+  const futures = { symbol: "X", exchangeA: "OKX", exchangeB: "Bybit", bidPriceA: 1, askPriceA: 2, bidPriceB: 3, askPriceB: 4,
+    exchangeAUrl: "a", exchangeBUrl: "b", shortExchange: "Bybit", longExchange: "OKX" };
+  const oriented = orientShortFirst(futures);
+  assert.deepEqual([oriented.exchangeA, oriented.bidPriceA, oriented.exchangeAUrl], ["Bybit", 3, "b"]);
+  assert.equal("fundingRateA" in oriented, false);
+});
+
+test("daily income is APR / 365, comparable across intervals", () => {
+  assert.ok(Math.abs(dailyFundingPercent(1043.66421) - 2.85935) < 1e-5);
+  assert.equal(dailyFundingPercent(null), null);
+});
+
+test("rate effect: short receives positive rates, long receives negative ones", () => {
+  assert.equal(fundingEffect(-0.025, "short"), -0.025);
+  assert.equal(fundingEffect(-0.01726559, "long"), 0.01726559);
+  assert.equal(fundingEffect(0.001, null), null);
+});
