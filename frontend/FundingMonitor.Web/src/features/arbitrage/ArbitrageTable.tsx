@@ -641,25 +641,39 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
             })}
         </table>
       </div>
-      {/* Three fixed columns: the page size picker stays centred whatever the counts. */}
-      <nav aria-label="Страницы арбитражных возможностей" className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--tg-border)] pt-3 panel-text text-[var(--tg-text-secondary)]">
-        <span className="justify-self-start tabular-nums">{pagination.start}–{pagination.end} из {groupedData.length} монет</span>
-        <label className="flex items-center gap-2">
-          <span>На странице</span>
-          <select
-            className="dashboard-control"
-            value={pageSize}
-            onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}
-          >
-            {[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
-          </select>
-        </label>
-        <div className="flex items-center gap-1 justify-self-end">
-          <button type="button" className="dashboard-control disabled:opacity-40" disabled={pagination.page === 1} onClick={() => setPage(1)} aria-label="Первая страница">«</button>
-          <button type="button" className="dashboard-control disabled:opacity-40" disabled={pagination.page === 1} onClick={() => setPage(pagination.page - 1)}>Назад</button>
-          <span className="px-2" aria-live="polite">{pagination.page} / {pagination.pageCount}</span>
-          <button type="button" className="dashboard-control disabled:opacity-40" disabled={pagination.page === pagination.pageCount} onClick={() => setPage(pagination.page + 1)}>Вперёд</button>
-          <button type="button" className="dashboard-control disabled:opacity-40" disabled={pagination.page === pagination.pageCount} onClick={() => setPage(pagination.pageCount)} aria-label="Последняя страница">»</button>
+      {/* Quiet footer: count on the left, page size and arrows on the right; arrows only when there is more than one page. */}
+      <nav aria-label="Страницы арбитражных возможностей" className="mt-2 flex items-center justify-between gap-3 pt-1 text-xs tabular-nums text-[var(--tg-text-tertiary)]">
+        <span>{pagination.start}–{pagination.end} из {groupedData.length}</span>
+        <div className="flex items-center gap-3">
+          <label className="relative flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 hover:bg-[var(--tg-bg-tertiary)] hover:text-[var(--tg-text-secondary)]"
+            title="Монет на странице">
+            <span>по {pageSize}</span>
+            <svg aria-hidden="true" className="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+            {/* Native select over the label: keyboard and screen readers work as usual. */}
+            <select
+              aria-label="Монет на странице"
+              className="absolute inset-0 cursor-pointer opacity-0"
+              value={pageSize}
+              onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}
+            >
+              {[25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+          {pagination.pageCount > 1 && (
+            <div className="flex items-center">
+              <button type="button" aria-label="Предыдущая страница" title="Предыдущая страница"
+                className="flex size-6 items-center justify-center rounded-md text-base leading-none hover:bg-[var(--tg-bg-tertiary)] hover:text-[var(--tg-text)] disabled:pointer-events-none disabled:opacity-30"
+                disabled={pagination.page === 1} onClick={() => setPage(pagination.page - 1)}>‹</button>
+              <span className="min-w-[3.5em] text-center text-[var(--tg-text-secondary)]" aria-live="polite">
+                {pagination.page} / {pagination.pageCount}
+              </span>
+              <button type="button" aria-label="Следующая страница" title="Следующая страница"
+                className="flex size-6 items-center justify-center rounded-md text-base leading-none hover:bg-[var(--tg-bg-tertiary)] hover:text-[var(--tg-text)] disabled:pointer-events-none disabled:opacity-30"
+                disabled={pagination.page === pagination.pageCount} onClick={() => setPage(pagination.page + 1)}>›</button>
+            </div>
+          )}
         </div>
       </nav>
     </div>
