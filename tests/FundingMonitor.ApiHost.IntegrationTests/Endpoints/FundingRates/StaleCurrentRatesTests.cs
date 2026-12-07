@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
-using FundingMonitor.CurrentRates.CollectCurrentRates;
-using FundingMonitor.CurrentRates.Persistence;
+using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
+using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
@@ -42,11 +42,11 @@ public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : Integra
 
         Assert.Empty((await client.GetFromJsonAsync<List<FundingRateDto>>("/api/v1/FundingRates", ct))!);
         await using var verification = factory.Services.CreateAsyncScope();
-        var currentRates = verification.ServiceProvider.GetRequiredService<CurrentRatesDbContext>();
-        var stored = await currentRates.CurrentFundingRates.AsNoTracking().SingleAsync(ct);
+        var currentMarketData = verification.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
+        var stored = await currentMarketData.CurrentFundingRates.AsNoTracking().SingleAsync(ct);
         Assert.Equal(0.0001m, stored.FundingRate);
         Assert.Equal(clock.Now.AddMinutes(-7).AddSeconds(-1), stored.LastSeenOnUtc);
-        Assert.False(await currentRates.OutboxMessages.AnyAsync(ct));
+        Assert.False(await currentMarketData.OutboxMessages.AnyAsync(ct));
     }
 
     private sealed class AdvancingClock : TimeProvider

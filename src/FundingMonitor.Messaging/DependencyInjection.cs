@@ -10,6 +10,10 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        // Every module that publishes or consumes calls this; the transport is registered once.
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(RabbitMqConnection)))
+            return services;
+
         services.AddOptions<RabbitMqOptions>()
             .Bind(configuration.GetSection(RabbitMqOptions.SectionName))
             .Validate(options => !string.IsNullOrWhiteSpace(options.Host), "Host is required")
@@ -18,7 +22,6 @@ public static class DependencyInjection
                 "PublisherConfirmTimeoutSeconds must be positive")
             .ValidateOnStart();
 
-        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<RabbitMqConnection>();
         services.AddSingleton<IMessagePublisher, RabbitMqMessagePublisher>();
 

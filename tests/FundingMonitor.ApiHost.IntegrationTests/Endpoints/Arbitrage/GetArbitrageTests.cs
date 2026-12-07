@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -24,8 +24,8 @@ public sealed class GetArbitrageTests : IDisposable
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IHostedService>();
-                services.RemoveAll<ICurrentRatesModule>();
-                services.AddSingleton<ICurrentRatesModule>(new StubCurrentRates());
+                services.RemoveAll<ICurrentMarketDataModule>();
+                services.AddSingleton<ICurrentMarketDataModule>(new StubCurrentMarketData());
             });
         });
 
@@ -131,18 +131,18 @@ public sealed class GetArbitrageTests : IDisposable
 
     public void Dispose() => _factory.Dispose();
 
-    private sealed class StubCurrentRates : ICurrentRatesModule
+    private sealed class StubCurrentMarketData : ICurrentMarketDataModule
     {
-        public Task<IReadOnlyList<CurrentRateView>> GetCurrentRatesAsync(
-            CurrentRatesQuery query, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<CurrentRateView>>(
+        public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(
+            CurrentMarketDataQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CurrentMarketDataView>>(
             [
                 Rate("Binance", 99m, 0.00002m, 8),
                 Rate("Bybit", 101m, 0.00001m, 8),
                 Rate("OKX", 100m, 0.00001m, 4)
             ]);
 
-        private static CurrentRateView Rate(string exchange, decimal price, decimal rate, int interval) =>
+        private static CurrentMarketDataView Rate(string exchange, decimal price, decimal rate, int interval) =>
             new(ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), price, price, rate, interval,
                 exchange == "Bybit" ? FirstPayment.AddHours(1) : FirstPayment, DateTimeOffset.UtcNow, true,
                 rate * 100m * 365m * 24m / interval) { BidPrice = price, AskPrice = price };

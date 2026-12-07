@@ -8,10 +8,10 @@ FundingMonitor — модульный монолит. Один `FundingMonitor.A
 flowchart LR
     UI[React frontend] --> Host[ApiHost]
     Host --> EI[ExchangeIntegration]
-    Host --> CR[CurrentRates]
+    Host --> CR[CurrentMarketData]
     Host --> HR[HistoricalRates]
     Host --> AR[Arbitrage]
-    CR[CurrentRates] -->|sync via Contracts| EI[ExchangeIntegration]
+    CR[CurrentMarketData] -->|sync via Contracts| EI[ExchangeIntegration]
     HR[HistoricalRates] -->|sync via Contracts| EI
     AR[Arbitrage] -->|sync via Contracts| CR
     AR -->|sync via Contracts| HR
@@ -26,7 +26,7 @@ flowchart LR
 | Модуль | Ответственность | Состояние |
 | --- | --- | --- |
 | `ExchangeIntegration` | SDK бирж, нормализация, rate limits и health | Без persistence |
-| `CurrentRates` | Сбор, актуальность и выдача текущих ставок | schema `current_rates`, Outbox |
+| `CurrentMarketData` | Сбор, актуальность и выдача текущих ставок | schema `current_rates`, Outbox |
 | `HistoricalRates` | Исторический сбор, retry/DLQ, выдача выплат | schema `historical_rates` |
 | `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, кэш истории выплат в памяти |
 
@@ -34,21 +34,21 @@ flowchart LR
 
 ## Проекты реализации и контракты
 
-`ExchangeIntegration`, `CurrentRates` и `HistoricalRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами, DTO и событиями для других модулей. `Arbitrage` содержит один проект реализации и читает `CurrentRates.Contracts` и `HistoricalRates.Contracts`.
+`ExchangeIntegration`, `CurrentMarketData` и `HistoricalRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами, DTO и событиями для других модулей. `Arbitrage` содержит один проект реализации и читает `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`.
 
 `FundingMonitor.SharedKernel` содержит общие примитивы и каталог бирж. Каталог задаёт поддерживаемые биржи, форматы символов и торговые ссылки. `FundingMonitor.Messaging` содержит транспортные абстракции RabbitMQ и формат сообщений. Архитектурные тесты проверяют ссылки между проектами, зависимости сборок, публичные контракты и изоляцию схем базы данных.
 
 ## Данные и доставка
 
-`CurrentRates` и `HistoricalRates` используют одну PostgreSQL database, но владеют разными schemas и `DbContext`. Cross-schema queries, foreign keys и EF navigation properties запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; `ApiHost` не изменяет schema при запуске.
+`CurrentMarketData` и `HistoricalRates` используют одну PostgreSQL database, но владеют разными schemas и `DbContext`. Cross-schema queries, foreign keys и EF navigation properties запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; `ApiHost` не изменяет schema при запуске.
 
-`CurrentRates` сохраняет ставки и Outbox event в одной транзакции. Один последовательный dispatcher публикует событие в RabbitMQ и отмечает его обработанным после publisher confirm. `HistoricalRates` повторно запрашивает биржу при каждой доставке и атомарно выполняет history upsert по `(Exchange, NormalizedSymbol, FundingTime)` перед manual ACK. Inbox отсутствует. Гарантия — `at-least-once` с идемпотентным сохранением истории; текущая конфигурация поддерживает один экземпляр backend.
+`CurrentMarketData` сохраняет ставки и Outbox event в одной транзакции. Один последовательный dispatcher публикует событие в RabbitMQ и отмечает его обработанным после publisher confirm. `HistoricalRates` повторно запрашивает биржу при каждой доставке и атомарно выполняет history upsert по `(Exchange, NormalizedSymbol, FundingTime)` перед manual ACK. Inbox отсутствует. Гарантия — `at-least-once` с идемпотентным сохранением истории; текущая конфигурация поддерживает один экземпляр backend.
 
 ## HTTP
 
 | Метод | Маршрут | Модуль |
 | --- | --- | --- |
-| GET | `/api/v1/FundingRates` | CurrentRates |
+| GET | `/api/v1/FundingRates` | CurrentMarketData |
 | GET | `/api/v1/History` | HistoricalRates |
 | GET | `/api/v1/Arbitrage/funding` | Arbitrage |
 | GET | `/api/v1/Arbitrage/futures` | Arbitrage |

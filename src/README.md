@@ -35,11 +35,11 @@ API использует встроенный `Microsoft.AspNetCore.OpenApi`; и
 - `FundingMonitor.SharedKernel` — общие примитивы без бизнес-логики.
 - `FundingMonitor.Messaging` — транспортная механика без бизнес-контрактов.
 - `Modules/ExchangeIntegration` — адаптеры бирж, нормализация и health.
-- `Modules/CurrentRates` — текущие ставки, актуальность, схема `current_rates` и Outbox.
+- `Modules/CurrentMarketData` — текущие ставки, актуальность, схема `current_rates` и Outbox.
 - `Modules/HistoricalRates` — история выплат, схема `historical_rates`, идемпотентный upsert, RabbitMQ consumers и `HistoricalRates.Contracts` для других модулей.
-- `Modules/Arbitrage` — расчёт арбитража через `CurrentRates.Contracts` и `HistoricalRates.Contracts`, без persistence.
+- `Modules/Arbitrage` — расчёт арбитража через `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`, без persistence.
 
-[`ExchangeIntegration`](../docs/architecture/modules/exchange-integration.md) и [`CurrentRates`](../docs/architecture/modules/current-rates.md) содержат по три среза в одном проекте реализации и отдельный проект контрактов. [`HistoricalRates`](../docs/architecture/modules/historical-rates.md) содержит четыре среза в одном проекте реализации и отдельный проект контрактов. [`Arbitrage`](../docs/architecture/modules/arbitrage.md) содержит один проект со срезами `GetFundingArbitrage` и `GetFuturesArbitrage`. Архитектурные тесты проверяют межмодульные зависимости.
+[`ExchangeIntegration`](../docs/architecture/modules/exchange-integration.md) и [`CurrentMarketData`](../docs/architecture/modules/current-market-data.md) содержат по три среза в одном проекте реализации и отдельный проект контрактов. [`HistoricalRates`](../docs/architecture/modules/historical-rates.md) содержит четыре среза в одном проекте реализации и отдельный проект контрактов. [`Arbitrage`](../docs/architecture/modules/arbitrage.md) содержит один проект со срезами `GetFundingArbitrage` и `GetFuturesArbitrage`. Архитектурные тесты проверяют межмодульные зависимости.
 
 Подробнее: [ADR 0012](../docs/adr/0012-strict-modular-monolith.md).
 

@@ -1,7 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
-using FundingMonitor.CurrentRates.Persistence;
+using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using Xunit;
 
@@ -9,15 +9,15 @@ namespace FundingMonitor.ArchitectureTests;
 
 public sealed class CompiledBoundaryTests
 {
-    private const string CurrentRatesContextReference =
-        "public class Probe { public FundingMonitor.CurrentRates.Persistence.CurrentRatesDbContext Value = null!; }";
+    private const string CurrentMarketDataContextReference =
+        "public class Probe { public FundingMonitor.CurrentMarketData.Persistence.CurrentMarketDataDbContext Value = null!; }";
     private const string HistoricalRatesContextReference =
         "public class Probe { public FundingMonitor.HistoricalRates.Persistence.HistoricalRatesDbContext Value = null!; }";
 
     [Theory]
-    [InlineData("FundingMonitor.Arbitrage", CurrentRatesContextReference, "foreign module")]
-    [InlineData("FundingMonitor.CurrentRates", "public class Leak { public FundingMonitor.Arbitrage.GetFundingArbitrage.FundingArbitrageDto Value = null!; }", "only the host")]
-    [InlineData("FundingMonitor.CurrentRates", HistoricalRatesContextReference, "foreign module")]
+    [InlineData("FundingMonitor.Arbitrage", CurrentMarketDataContextReference, "foreign module")]
+    [InlineData("FundingMonitor.CurrentMarketData", "public class Leak { public FundingMonitor.Arbitrage.GetFundingArbitrage.FundingArbitrageDto Value = null!; }", "only the host")]
+    [InlineData("FundingMonitor.CurrentMarketData", HistoricalRatesContextReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration", HistoricalRatesContextReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration.Contracts", "public class Leak { public Microsoft.Extensions.Logging.ILogger Value = null!; }", "framework")]
     [InlineData("FundingMonitor.SharedKernel", "public class Leak { public Microsoft.EntityFrameworkCore.DbContext Value = null!; }", "framework")]
@@ -26,12 +26,12 @@ public sealed class CompiledBoundaryTests
     [InlineData("FundingMonitor.ApiHost", "namespace FundingMonitor.ApiHost.Shared.Middleware; internal class RatesRepository { }", "host surface")]
     [InlineData("FundingMonitor.Messaging", "namespace FundingMonitor.Messaging; public class RabbitMqOptions { public record FundingRateChanged(decimal Rate); }", "transport surface")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { private class RatesRepository { } }", "host surface")]
-    [InlineData("FundingMonitor.CurrentRates.Contracts", CurrentRatesContextReference, "foreign module")]
+    [InlineData("FundingMonitor.CurrentMarketData.Contracts", CurrentMarketDataContextReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration", "public class Leak { public FundingMonitor.Messaging.Abstractions.IMessagePublisher Value = null!; }", "foreign module")]
-    [InlineData("FundingMonitor.HistoricalRates", CurrentRatesContextReference, "foreign module")]
-    [InlineData("FundingMonitor.HistoricalRates", "public class Leak { public FundingMonitor.CurrentRates.Contracts.ICurrentRatesModule Value = null!; }", "only the CurrentRates funding event")]
-    [InlineData("FundingMonitor.ExchangeIntegration", "public class Leak { public FundingMonitor.CurrentRates.Contracts.ICurrentRatesModule Value = null!; }", "foreign module")]
-    [InlineData("FundingMonitor.CurrentRates", "public class Leak { public System.Type Module => typeof(FundingMonitor.ExchangeIntegration.ExchangeIntegrationModule); }", "only the host")]
+    [InlineData("FundingMonitor.HistoricalRates", CurrentMarketDataContextReference, "foreign module")]
+    [InlineData("FundingMonitor.HistoricalRates", "public class Leak { public FundingMonitor.CurrentMarketData.Contracts.ICurrentMarketDataModule Value = null!; }", "only the CurrentMarketData funding event")]
+    [InlineData("FundingMonitor.ExchangeIntegration", "public class Leak { public FundingMonitor.CurrentMarketData.Contracts.ICurrentMarketDataModule Value = null!; }", "foreign module")]
+    [InlineData("FundingMonitor.CurrentMarketData", "public class Leak { public System.Type Module => typeof(FundingMonitor.ExchangeIntegration.ExchangeIntegrationModule); }", "only the host")]
     public void Guard_RejectsCompiledViolationWithoutProjectReference(string assemblyName, string source, string expected)
     {
         var failures = ArchitectureGuard.CheckAssembly(Compile(assemblyName, source));
@@ -69,14 +69,14 @@ public sealed class CompiledBoundaryTests
     }
 
     [Theory]
-    [InlineData("FundingMonitor.CurrentRates", "public class Port { public FundingMonitor.ExchangeIntegration.Contracts.IExchangeMarketDataModule Value = null!; }")]
+    [InlineData("FundingMonitor.CurrentMarketData", "public class Port { public FundingMonitor.ExchangeIntegration.Contracts.IExchangeMarketDataModule Value = null!; }")]
     [InlineData("FundingMonitor.HistoricalRates", "public class Port { public FundingMonitor.ExchangeIntegration.Contracts.IExchangeMarketDataModule Value = null!; }")]
-    [InlineData("FundingMonitor.HistoricalRates", "public class Port { public FundingMonitor.CurrentRates.Contracts.FundingRateChangedIntegrationEvent Value = null!; }")]
-    [InlineData("FundingMonitor.Arbitrage", "public class Port { public FundingMonitor.CurrentRates.Contracts.ICurrentRatesModule Value = null!; }")]
-    [InlineData("FundingMonitor.CurrentRates", "public class Port { public FundingMonitor.Messaging.Abstractions.IMessagePublisher Value = null!; }")]
-    [InlineData("FundingMonitor.ApiHost", "public class Program { public System.Type CurrentRates => typeof(FundingMonitor.CurrentRates.CurrentRatesModule); }")]
+    [InlineData("FundingMonitor.HistoricalRates", "public class Port { public FundingMonitor.CurrentMarketData.Contracts.FundingRateChangedIntegrationEvent Value = null!; }")]
+    [InlineData("FundingMonitor.Arbitrage", "public class Port { public FundingMonitor.CurrentMarketData.Contracts.ICurrentMarketDataModule Value = null!; }")]
+    [InlineData("FundingMonitor.CurrentMarketData", "public class Port { public FundingMonitor.Messaging.Abstractions.IMessagePublisher Value = null!; }")]
+    [InlineData("FundingMonitor.ApiHost", "public class Program { public System.Type CurrentMarketData => typeof(FundingMonitor.CurrentMarketData.CurrentMarketDataModule); }")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { public System.Type ExchangeIntegration => typeof(FundingMonitor.ExchangeIntegration.ExchangeIntegrationModule); }")]
-    [InlineData("FundingMonitor.DatabaseMigrator", CurrentRatesContextReference)]
+    [InlineData("FundingMonitor.DatabaseMigrator", CurrentMarketDataContextReference)]
     [InlineData("FundingMonitor.DatabaseMigrator", HistoricalRatesContextReference)]
     [InlineData("FundingMonitor.Messaging", "namespace FundingMonitor.Messaging.Abstractions; public interface IMessagePublisher { }")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { public void Configure() { System.Action action = () => System.Console.WriteLine(1); action(); } }")]
@@ -100,11 +100,11 @@ public sealed class CompiledBoundaryTests
     [Fact]
     public void PersistenceImplementations_AreNotPublicModuleApis()
     {
-        foreach (var context in new[] { typeof(CurrentRatesDbContext), typeof(HistoricalRatesDbContext) })
+        foreach (var context in new[] { typeof(CurrentMarketDataDbContext), typeof(HistoricalRatesDbContext) })
         {
             Assert.True(context.IsPublic, "DbContexts remain public for the standalone migrator");
             var repository = context.Assembly.GetTypes().Single(type =>
-                type.IsClass && type.Name.EndsWith("RatesRepository", StringComparison.Ordinal));
+                type.IsClass && type.Name.EndsWith("Repository", StringComparison.Ordinal));
             Assert.False(repository.IsPublic, $"{repository.FullName} must be internal");
         }
     }
@@ -123,13 +123,13 @@ public sealed class CompiledBoundaryTests
     [Fact]
     public void ModulePersistence_ModelsAndSqlStayInOwnedSchemas()
     {
-        using var current = new CurrentRatesDbContext(new DbContextOptionsBuilder<CurrentRatesDbContext>()
+        using var current = new CurrentMarketDataDbContext(new DbContextOptionsBuilder<CurrentMarketDataDbContext>()
             .UseNpgsql("Host=localhost;Database=unused").Options);
         using var history = new HistoricalRatesDbContext(new DbContextOptionsBuilder<HistoricalRatesDbContext>()
             .UseNpgsql("Host=localhost;Database=unused").Options);
         Assert.Empty(ArchitectureGuard.CheckModel(current.Model, "current_rates"));
         Assert.Empty(ArchitectureGuard.CheckModel(history.Model, "historical_rates"));
-        foreach (var (module, schema) in new[] { ("CurrentRates", "current_rates"), ("HistoricalRates", "historical_rates") })
+        foreach (var (module, schema) in new[] { ("CurrentMarketData", "current_rates"), ("HistoricalRates", "historical_rates") })
         foreach (var file in Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src", "Modules", module), "*.cs", SearchOption.AllDirectories)
                      .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj")))
             Assert.Empty(ArchitectureGuard.CheckSql(File.ReadAllText(file), schema).Select(failure => $"{file}: {failure}"));

@@ -1,4 +1,4 @@
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage.GetFuturesArbitrage;
@@ -47,6 +47,6 @@ public sealed class GetFuturesArbitrageHandler
         return opportunities.OrderByDescending(opportunity => opportunity.PriceSpreadPercent).ToList().AsReadOnly();
     }
 
-    private static decimal? GetApr(CurrentRateView rate) =>
+    private static decimal? GetApr(CurrentMarketDataView rate) =>
         rate is { FundingRate: not null, FundingIntervalHours: > 0 } ? rate.Apr : null;
 }

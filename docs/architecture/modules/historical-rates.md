@@ -1,6 +1,6 @@
 # HistoricalRates
 
-`HistoricalRates` получает задания из RabbitMQ, запрашивает историю funding rates через `ExchangeIntegration`, сохраняет её идемпотентным upsert и предоставляет HTTP API истории. Модуль владеет schema `historical_rates` и не читает таблицы `CurrentRates`.
+`HistoricalRates` получает задания из RabbitMQ, запрашивает историю funding rates через `ExchangeIntegration`, сохраняет её идемпотентным upsert и предоставляет HTTP API истории. Модуль владеет schema `historical_rates` и не читает таблицы `CurrentMarketData`.
 
 ## Сценарии и границы
 
@@ -24,7 +24,7 @@ flowchart LR
 | `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период |
 | `Persistence` | Общие DbContext, запрос чтения, миграции и `IHistoricalRatesRepository` для чтения и записи |
 
-Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentRates.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
+Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentMarketData.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
 
 ## Topology и workers
 
@@ -44,7 +44,7 @@ flowchart LR
 
 Сборщик и топология RabbitMQ берут список бирж из `ExchangeId.Supported`. Для каждой биржи приложение создаёт очередь сбора. Все очереди используют тип durable classic. В `appsettings.json` настройка `DefaultConcurrencyPerExchange` задаёт 10 воркеров на каждую биржу. Для отдельной биржи можно задать число воркеров через `HistoricalDataCollectionOptions:ExchangeConcurrency:<биржа>`. Каждый воркер использует собственный канал, `prefetch=1` и ручное подтверждение. Он держит не более одного сообщения без ACK, поэтому блокировка Binance не занимает воркеры Bybit и OKX.
 
-Topology создаётся при старте до запуска consumers. `/health` пассивно проверяет exchange и четыре очереди с timeout 5 секунд; он не проверяет bindings, количество consumers или API бирж.
+Имя exchange, тип и версия сообщения и формат routing key объявлены один раз в `FundingRateChangedIntegrationEvent` (`CurrentMarketData.Contracts`); их используют и Outbox-издатель, и `RabbitMqTopology`. Модуль сам подключает транспорт `AddFundingMonitorMessaging`; повторный вызов из другого модуля ничего не регистрирует. Topology создаётся при старте до запуска consumers. `/health` пассивно проверяет exchange и четыре очереди с timeout 5 секунд; он не проверяет bindings, количество consumers или API бирж.
 
 ## Успешная обработка
 
@@ -71,7 +71,7 @@ sequenceDiagram
     W->>Q: BasicAck
 ```
 
-`NextFundingTime` в событии служит триггером на стороне `CurrentRates`, но `HistoricalRates` не восстанавливает состояние на этот момент. Handler при каждом событии запрашивает всю историю от `now - MaxHistoryMonths` до `now` (по умолчанию один месяц). Поэтому пропуск в любом месте окна, например после недоступности биржи, закрывается следующим событием этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
+`NextFundingTime` в событии служит триггером на стороне `CurrentMarketData`, но `HistoricalRates` не восстанавливает состояние на этот момент. Handler при каждом событии запрашивает всю историю от `now - MaxHistoryMonths` до `now` (по умолчанию один месяц). Поэтому пропуск в любом месте окна, например после недоступности биржи, закрывается следующим событием этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
 
 Inbox отсутствует. Повторная доставка того же `EventId` снова вызывает API биржи. Batch upsert по `(Exchange, NormalizedSymbol, FundingTime)` атомарно вставляет новые точки, а существующую строку обновляет (`FundingRate` и `CollectedOnUtc`), только если биржа изменила ставку. Поэтому повторное чтение всего окна не перезаписывает неизменённые строки и не нагружает VACUUM. Пустой успешный ответ не выполняет SQL и также допускает ACK.
 
@@ -106,7 +106,7 @@ sequenceDiagram
 
 При остановке приложения ожидание перед повтором прерывается, и исходное сообщение остаётся без ACK. В логах запланированный повтор отмечается как `Warning`, а подтверждённая отправка в DLQ как `Error`.
 
-Worker пересоздаёт channel после shutdown и после `AsyncEventingBasicConsumer.UnregisteredAsync`. Второй сигнал важен при `basic.cancel`: удаление очереди может отменить consumer, не закрывая channel. После неожиданного disconnect worker ждёт 5 секунд перед новой попыткой.
+Worker пересоздаёт channel после shutdown и после `AsyncEventingBasicConsumer.UnregisteredAsync`. Второй сигнал важен при `basic.cancel`: удаление очереди может отменить consumer, не закрывая channel. После неожиданного disconnect worker ждёт 5 секунд перед новой попыткой, после остальных перезапусков — 1 секунду. Пауза нужна, когда сообщение остаётся без ACK: broker сразу доставляет его снова, и без паузы постоянная ошибка, например неподтверждённая публикация в DLQ, превратилась бы в непрерывный цикл.
 
 ## Чтение истории
 

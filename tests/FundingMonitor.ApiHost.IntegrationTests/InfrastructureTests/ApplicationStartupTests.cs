@@ -1,4 +1,4 @@
-using FundingMonitor.CurrentRates.Persistence;
+using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +15,7 @@ public sealed class ApplicationStartupTests(PostgreSqlFixture fixture)
     public async Task Start_PreMigratedDatabase_HasAllModuleMigrations()
     {
         await using var scope = Fixture.Factory.Services.CreateAsyncScope();
-        var current = scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>();
+        var current = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
         var historical = scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>();
 
         var cancellationToken = TestContext.Current.CancellationToken;

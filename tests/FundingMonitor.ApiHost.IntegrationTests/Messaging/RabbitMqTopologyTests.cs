@@ -1,4 +1,4 @@
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
 using FundingMonitor.Messaging;
 using FundingMonitor.Messaging.Abstractions;

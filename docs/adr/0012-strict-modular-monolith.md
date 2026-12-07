@@ -25,7 +25,9 @@ Backend остаётся одним deployable приложением, но ра
 
 С 2026-11-25 `Arbitrage` использует один проект с вертикальным срезом [GetOpportunities](../architecture/modules/arbitrage.md). У модуля один HTTP-сценарий и одна межмодульная зависимость, `CurrentRates.Contracts`. `ApiHost` подключает модуль напрямую. С 2026-12-06 добавлена вторая зависимость, `HistoricalRates.Contracts`, для спреда по прошлым выплатам.
 
-`CurrentRates` содержит три вертикальных среза в одном проекте реализации. `ApiHost` подключает модуль, а `DatabaseMigrator` использует его регистрацию БД. Остальные модули подключают только [`CurrentRates.Contracts`](../architecture/modules/current-rates.md).
+`CurrentRates` содержит три вертикальных среза в одном проекте реализации. `ApiHost` подключает модуль, а `DatabaseMigrator` использует его регистрацию БД. Остальные модули подключают только [`CurrentRates.Contracts`](../architecture/modules/current-market-data.md).
+
+С 2026-12-07 модуль `CurrentRates` называется [`CurrentMarketData`](../architecture/modules/current-market-data.md): кроме ставок он хранит цены, объём и открытый интерес. Schema `current_rates` и RabbitMQ exchange `current-rates.events` сохранили прежние имена. В остальном тексте ADR сохранено прежнее имя модуля.
 
 [`HistoricalRates`](../architecture/modules/historical-rates.md) содержит четыре вертикальных среза в одном проекте. `ApiHost` регистрирует модуль, а `DatabaseMigrator` подключает его БД. Для получения событий сбора модуль использует `FundingRateChangedIntegrationEvent` из `CurrentRates.Contracts`.
 
@@ -39,7 +41,7 @@ Backend остаётся одним deployable приложением, но ра
 
 Используется одна PostgreSQL database, но данные изолируются по schemas:
 
-- `current_rates` принадлежит `CurrentRatesDbContext` и содержит current rates и Outbox;
+- `current_rates` принадлежит `CurrentMarketDataDbContext` и содержит current rates и Outbox;
 - `historical_rates` принадлежит `HistoricalRatesDbContext` и содержит history и Inbox.
 
 Каждый context имеет собственную `__EFMigrationsHistory` в своей schema. Cross-schema queries, foreign keys и EF navigation properties запрещены.

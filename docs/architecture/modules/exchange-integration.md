@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-    CR[CurrentRates / CollectCurrentRates] -->|IExchangeMarketDataModule| C[Contracts]
+    CR[CurrentMarketData / CollectCurrentMarketData] -->|IExchangeMarketDataModule| C[Contracts]
     HR[HistoricalRates / CollectHistoricalRates] -->|IExchangeMarketDataModule| C
     HTTP[GET exchanges/health] --> H[GetExchangeHealth]
     C --> R[ExchangeMarketDataModule]
@@ -26,7 +26,7 @@ flowchart LR
 | `GetExchangeHealth` | Контроллер, проверки доступности и их результаты |
 | `Gateways` | Общие части шлюзов и диагностика |
 
-Три среза находятся в проекте `FundingMonitor.ExchangeIntegration`. `ApiHost` подключает этот проект через `AddExchangeIntegrationModule`. `CurrentRates` и `HistoricalRates` ссылаются на отдельный `FundingMonitor.ExchangeIntegration.Contracts`. Шлюзы и клиенты SDK регистрируются в проекте реализации. Для неподдерживаемой биржи маршрутизация возвращает `Exchange.NotSupported` с типом `Validation`.
+Три среза находятся в проекте `FundingMonitor.ExchangeIntegration`. `ApiHost` подключает этот проект через `AddExchangeIntegrationModule`. `CurrentMarketData` и `HistoricalRates` ссылаются на отдельный `FundingMonitor.ExchangeIntegration.Contracts`. Шлюзы и клиенты SDK регистрируются в проекте реализации. Для неподдерживаемой биржи маршрутизация возвращает `Exchange.NotSupported` с типом `Validation`.
 
 При регистрации каждый REST-клиент задаёт своё окружение. Общие настройки HTTP, синхронизации времени, лимитера, кэша и диагностики задаёт `CreateRestOptions` на базе `RestExchangeOptions` из SDK.
 
@@ -40,7 +40,7 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant Caller as CurrentRates
+    participant Caller as CurrentMarketData
     participant M as ExchangeMarketDataModule
     participant G as Выбранный IExchangeGateway
     participant SDK as API биржи
@@ -73,7 +73,7 @@ Binance параллельно получает mark prices, интервалы 
 
 ### Лимит запросов Binance
 
-USD-M Futures ограничивает вес запросов 2400 в минуту на IP. При сборе каждые 5 секунд на цикл уходит: premiumIndex 10, bookTicker 5, fundingInfo 1, открытый интерес 20; объём (40) — раз в минуту. Итого около 470 в минуту, около 20% лимита; замер по заголовку `x-mbx-used-weight-1m` 2026-12-06 показал до 430. Без кэша объёма и с пакетом 40 было около 1050. История ставок (`fundingRate`) считается по отдельному лимиту 500 запросов за 5 минут. Клиент SDK работает с `RateLimiterEnabled`, поэтому при приближении к лимиту он задерживает запросы, а не получает 429. В `CurrentRateSnapshot` обе цены заполняются, только если они положительны и bid не превышает ask. За запись и актуальность снимков отвечает модуль `CurrentRates`.
+USD-M Futures ограничивает вес запросов 2400 в минуту на IP. При сборе каждые 5 секунд на цикл уходит: premiumIndex 10, bookTicker 5, fundingInfo 1, открытый интерес 20; объём (40) — раз в минуту. Итого около 470 в минуту, около 20% лимита; замер по заголовку `x-mbx-used-weight-1m` 2026-12-06 показал до 430. Без кэша объёма и с пакетом 40 было около 1050. История ставок (`fundingRate`) считается по отдельному лимиту 500 запросов за 5 минут. Клиент SDK работает с `RateLimiterEnabled`, поэтому при приближении к лимиту он задерживает запросы, а не получает 429. В `CurrentRateSnapshot` обе цены заполняются, только если они положительны и bid не превышает ask. За запись и актуальность снимков отвечает модуль `CurrentMarketData`.
 
 ## Исторические ставки
 

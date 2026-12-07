@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Text.Json;
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
 using FundingMonitor.HistoricalRates.Persistence;

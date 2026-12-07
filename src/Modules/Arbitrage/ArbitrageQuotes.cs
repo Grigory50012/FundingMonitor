@@ -1,17 +1,17 @@
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using Microsoft.Extensions.Options;
 
 namespace FundingMonitor.Arbitrage;
 
 internal sealed class ArbitrageQuotes(
-    ICurrentRatesModule rates,
+    ICurrentMarketDataModule rates,
     IOptions<FundingArbitrageOptions> options,
     TimeProvider timeProvider)
 {
     internal async Task<(DateTimeOffset Now, IReadOnlyList<ArbitragePair> Pairs)> GetPairsAsync(
         CancellationToken cancellationToken)
     {
-        var current = await rates.GetCurrentRatesAsync(new CurrentRatesQuery(null, null), cancellationToken);
+        var current = await rates.GetCurrentMarketDataAsync(new CurrentMarketDataQuery(null, null), cancellationToken);
         var now = timeProvider.GetUtcNow();
         var cutoff = now.AddMinutes(-options.Value.MaxRateAgeMinutes);
         var eligible = current

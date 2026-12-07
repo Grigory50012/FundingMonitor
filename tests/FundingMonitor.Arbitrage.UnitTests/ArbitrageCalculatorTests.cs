@@ -1,5 +1,5 @@
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.SharedKernel;
 using Xunit;
 
@@ -36,7 +36,7 @@ public sealed class ArbitrageCalculatorTests
         Assert.Null(FundingArbitrageOpportunity.TryCreate(pair, Now));
     }
 
-    private static CurrentRateView Rate(
+    private static CurrentMarketDataView Rate(
         string exchange, decimal bid, decimal ask, decimal fundingRate, int? intervalHours, decimal apr) => new(
         ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), bid, bid, fundingRate, intervalHours,
         Now.AddHours(1), Now, true, apr) { BidPrice = bid, AskPrice = ask };

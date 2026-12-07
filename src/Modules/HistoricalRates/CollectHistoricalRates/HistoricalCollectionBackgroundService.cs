@@ -1,5 +1,5 @@
 using System.Text.Json;
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.Messaging;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +35,9 @@ internal sealed class HistoricalCollectionBackgroundService(
             try
             {
                 await RunChannelAsync(exchange, workerId, stoppingToken);
+                // A message left unacked is redelivered at once; the pause keeps a persistent
+                // failure (for example, an unconfirmed DLQ publication) from becoming a hot loop.
+                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -148,7 +151,8 @@ internal sealed class HistoricalCollectionBackgroundService(
         var integrationEvent = envelope.Payload;
         if (envelope.MessageId == Guid.Empty || integrationEvent is null ||
             integrationEvent.EventId != envelope.MessageId || integrationEvent.Exchange != exchange ||
-            envelope.MessageType != "funding-rate.changed" || envelope.Version != 1)
+            envelope.MessageType != FundingRateChangedIntegrationEvent.MessageType ||
+            envelope.Version != FundingRateChangedIntegrationEvent.MessageVersion)
             throw new JsonException("Message envelope violates queue invariants.");
 
         return (integrationEvent, ReadRetryCount(delivery.BasicProperties.Headers));

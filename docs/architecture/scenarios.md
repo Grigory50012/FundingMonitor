@@ -6,8 +6,8 @@
 
 ```mermaid
 sequenceDiagram
-    participant Timer as Цикл CurrentRates для одной биржи
-    participant CR as CurrentRates
+    participant Timer as Цикл CurrentMarketData для одной биржи
+    participant CR as CurrentMarketData
     participant EI as ExchangeIntegration.Contracts
     participant DB as current_rates
     participant O as Outbox dispatcher
@@ -64,11 +64,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    UI[React frontend] -->|GET FundingRates| CR[CurrentRates]
+    UI[React frontend] -->|GET FundingRates| CR[CurrentMarketData]
     UI -->|GET History| HR[HistoricalRates]
     UI -->|GET Arbitrage/funding| AR[Arbitrage / GetFundingArbitrage]
     UI -->|GET exchanges/health| EI[ExchangeIntegration]
-    AR -->|ICurrentRatesModule| CR
+    AR -->|ICurrentMarketDataModule| CR
     AR -->|IHistoricalRatesModule, кэш на минуту| HR
     CR --> CRDB[(current_rates)]
     HR --> HRDB[(historical_rates)]

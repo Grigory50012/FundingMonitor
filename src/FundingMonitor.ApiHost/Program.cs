@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using FundingMonitor.ApiHost.Shared.Middleware;
 using FundingMonitor.Arbitrage;
-using FundingMonitor.CurrentRates;
+using FundingMonitor.CurrentMarketData;
 using FundingMonitor.ExchangeIntegration;
 using FundingMonitor.HistoricalRates;
 using FundingMonitor.Hosting;
@@ -21,7 +21,7 @@ try
     builder.Services.AddOpenApi();
     builder.Services.AddProblemDetails();
     builder.Services.AddExchangeIntegrationModule();
-    builder.Services.AddCurrentRatesModule(builder.Configuration);
+    builder.Services.AddCurrentMarketDataModule(builder.Configuration);
     builder.Services.AddHistoricalRatesModule(builder.Configuration);
     builder.Services.AddArbitrageModule(builder.Configuration);
     builder.Services.AddCors(options => options.AddPolicy("AllowAll", policy =>

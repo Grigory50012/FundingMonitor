@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.Messaging;
 using FundingMonitor.Messaging.Abstractions;
 using FundingMonitor.SharedKernel;
@@ -146,8 +146,8 @@ internal sealed class HistoricalMessageProcessor(
             integrationEvent.EventId,
             integrationEvent.EventId,
             integrationEvent.OccurredOnUtc,
-            "funding-rate.changed",
-            1,
+            FundingRateChangedIntegrationEvent.MessageType,
+            FundingRateChangedIntegrationEvent.MessageVersion,
             integrationEvent);
         var headers = new Dictionary<string, object?>
         {
