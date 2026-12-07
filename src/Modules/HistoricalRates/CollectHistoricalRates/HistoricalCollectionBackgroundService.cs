@@ -35,6 +35,9 @@ internal sealed class HistoricalCollectionBackgroundService(
             try
             {
                 await RunChannelAsync(exchange, workerId, stoppingToken);
+                // A message left unacked is redelivered at once; the pause keeps a persistent
+                // failure (for example, an unconfirmed DLQ publication) from becoming a hot loop.
+                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
