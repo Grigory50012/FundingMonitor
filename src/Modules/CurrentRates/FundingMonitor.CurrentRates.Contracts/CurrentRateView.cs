@@ -13,7 +13,6 @@ public sealed record CurrentRateView(
     DateTimeOffset LastSeenOnUtc,
     bool IsActive,
     decimal Apr,
-    decimal Deviation,
     decimal? BidPrice = null,
     decimal? AskPrice = null,
     decimal? Volume24hUsd = null,

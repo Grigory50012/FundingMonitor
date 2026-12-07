@@ -30,10 +30,6 @@ internal static class ArchitectureGuard
         "FundingMonitor.ApiHost.Shared.Middleware.RequestLoggingMiddleware",
         "Program", "FundingMonitor.ApiHost.Shared.Middleware.ExceptionHandlingMiddleware",
         "FundingMonitor.ApiHost.Shared.ProblemDetails.ApiProblemDetails",
-        "FundingMonitor.ApiHost.Shared.ProblemDetails.ApiNotFoundProblemDetails",
-        "FundingMonitor.ApiHost.Shared.ProblemDetails.ApiServerProblemDetails",
-        "FundingMonitor.ApiHost.Shared.ProblemDetails.ApiServiceUnavailableProblemDetails",
-        "FundingMonitor.ApiHost.Shared.ProblemDetails.ApiTimeoutProblemDetails",
         "FundingMonitor.ApiHost.Shared.ProblemDetails.ApiValidationProblemDetails"
     ];
 

@@ -5,7 +5,7 @@ namespace FundingMonitor.ApiHost.Shared.ProblemDetails;
 /// <summary>
 ///     Problem Details для ошибок валидации (400 Bad Request)
 /// </summary>
-public class ApiValidationProblemDetails : ApiProblemDetails
+public sealed class ApiValidationProblemDetails : ApiProblemDetails
 {
     /// <summary>
     ///     Детали ошибок валидации по полям

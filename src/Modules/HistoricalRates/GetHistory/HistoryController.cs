@@ -1,4 +1,3 @@
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.SharedKernel;
 using Microsoft.AspNetCore.Http;

@@ -5,7 +5,7 @@ namespace FundingMonitor.ApiHost.Shared.ProblemDetails;
 /// <summary>
 ///     Базовый класс для Problem Details (RFC 7807)
 /// </summary>
-public abstract class ApiProblemDetails
+public class ApiProblemDetails
 {
     /// <summary>
     ///     URI, идентифицирующий тип проблемы

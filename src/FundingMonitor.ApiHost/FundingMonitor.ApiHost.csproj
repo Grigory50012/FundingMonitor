@@ -9,8 +9,7 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15"/>
         <PackageReference Include="Microsoft.OpenApi" Version="2.13.1"/>
-        <PackageReference Include="NLog" Version="6.1.4"/>
-        <PackageReference Include="NLog.Web.AspNetCore" Version="6.1.4"/>
+        <PackageReference Include="NLog.Extensions.Logging" Version="6.3.0"/>
         <PackageReference Include="Scalar.AspNetCore" Version="2.16.11"/>
     </ItemGroup>
     <ItemGroup>

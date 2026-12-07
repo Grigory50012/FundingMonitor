@@ -31,9 +31,12 @@ public static class CurrentRatesModule
             services.AddHostedService<CurrentCollectionBackgroundService>();
 
             services.AddOptions<OutboxOptions>()
-                .Bind(configuration.GetSection(OutboxOptions.SectionName));
+                .Bind(configuration.GetSection(OutboxOptions.SectionName))
+                .Validate(options => options.RetentionDays > 0, "RetentionDays must be positive.")
+                .ValidateOnStart();
             services.AddSingleton<OutboxPublisher>();
             services.AddHostedService<OutboxPublisherBackgroundService>();
+            services.AddHostedService<OutboxCleanupService>();
         }
 
         public void AddCurrentRatesPersistence(IConfiguration configuration)

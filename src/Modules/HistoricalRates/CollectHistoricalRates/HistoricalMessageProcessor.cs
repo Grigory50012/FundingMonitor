@@ -131,7 +131,7 @@ internal sealed class HistoricalMessageProcessor(
             status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests),
         HistoricalRatesCollector.ExchangeRequestException exchangeFailure =>
             exchangeFailure.Error.Code is "Exchange.Authentication" or "Exchange.GeoRestricted" ||
-            exchangeFailure.Error.Type is ErrorType.Validation or ErrorType.NotFound or ErrorType.Conflict,
+            exchangeFailure.Error.Type == ErrorType.Validation,
         _ => false
     };
 

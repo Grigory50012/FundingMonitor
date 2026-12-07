@@ -36,6 +36,6 @@
 
 - [HTTP-вход](../../../src/Modules/Arbitrage/ArbitrageController.cs)
 - [Отбор котировок и построение пар](../../../src/Modules/Arbitrage/ArbitrageQuotes.cs)
-- [Расчёт фандинга](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageDetector.cs)
+- [Отбор пар](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageDetector.cs) и [расчёт спредов и направления](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageOpportunity.cs)
 - [Спред по прошлым выплатам](../../../src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs) · [кэш истории](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryCache.cs)
 - [Расчёт фьючерсов](../../../src/Modules/Arbitrage/GetFuturesArbitrage/GetFuturesArbitrageHandler.cs)

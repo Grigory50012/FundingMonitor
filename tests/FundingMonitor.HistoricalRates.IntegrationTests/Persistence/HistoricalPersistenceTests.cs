@@ -31,6 +31,29 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     }
 
     [Fact]
+    public async Task GetLastFundingTimeAsync_ReturnsLatestPaymentOfThePairOnly()
+    {
+        await fixture.ResetAsync();
+        await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
+        var repository = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
+        var point = TestHistory.BtcPoint;
+        var original = new HistoricalFundingRate(point.Exchange, point.Symbol, point.FundingRate, point.FundingTime, point.CollectedOnUtc);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        Assert.Null(await repository.GetLastFundingTimeAsync(point.Exchange, point.Symbol, cancellationToken));
+
+        await repository.StoreHistoryAsync(
+        [
+            original,
+            original with { FundingTime = point.FundingTime.AddHours(8) },
+            original with { Symbol = SharedKernel.Symbol.Create("ETH-USDT"), FundingTime = point.FundingTime.AddHours(16) }
+        ], cancellationToken);
+
+        Assert.Equal(point.FundingTime.AddHours(8),
+            await repository.GetLastFundingTimeAsync(point.Exchange, point.Symbol, cancellationToken));
+    }
+
+    [Fact]
     public async Task ConcurrentDeliveries_UpsertOneRow()
     {
         await fixture.ResetAsync();

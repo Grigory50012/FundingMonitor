@@ -18,7 +18,7 @@ internal sealed partial class BybitExchangeGateway : BaseExchangeGateway
         _client = client;
     }
 
-    public override ExchangeId Exchange => ExchangeId.Parse("Bybit");
+    public override ExchangeId Exchange { get; } = ExchangeId.Parse("Bybit");
 
     protected override string? ReadUpstreamCode(string? body)
     {

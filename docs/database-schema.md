@@ -28,7 +28,7 @@
 
 ## Outbox
 
-`current_rates."OutboxMessages"` записывается в одной транзакции с текущими ставками. Поля: `Id` (UUID, PK и идентификатор события), `OccurredOnUtc`, `Exchange` (`varchar(32)`), `Symbol` (`varchar(64)`), nullable `NextFundingTime` (`timestamptz`), nullable `ProcessedOnUtc`, `Attempts`, nullable `Error`. `Exchange`, `Symbol` и `NextFundingTime` — снимок события на момент записи, а не ссылка на изменяемую текущую ставку. При публикации событие собирается из этих колонок.
+`current_rates."OutboxMessages"` записывается в одной транзакции с текущими ставками. Поля: `Id` (UUID, PK и идентификатор события), `OccurredOnUtc`, `Exchange` (`varchar(32)`), `Symbol` (`varchar(64)`), nullable `NextFundingTime` (`timestamptz`), nullable `ProcessedOnUtc`, `Attempts`, nullable `Error`. `Exchange`, `Symbol` и `NextFundingTime` — снимок события на момент записи, а не ссылка на изменяемую текущую ставку. При публикации событие собирается из этих колонок. Опубликованные строки старше `CurrentRatesOutbox:RetentionDays` (7 дней) раз в сутки удаляет `OutboxCleanupService`.
 
 Индекс `(ProcessedOnUtc, OccurredOnUtc)` обслуживает выборку ожидающих событий. Один последовательный dispatcher читает их без lease, публикует в RabbitMQ и отмечает `ProcessedOnUtc` только после publisher confirm без returned message. `Attempts` считает неудачные попытки, `Error` содержит последнюю ошибку и очищается при успехе. Сбой между confirm и отметкой допускает повторную доставку и повторный API-запрос; upsert истории предотвращает дубли строк.
 

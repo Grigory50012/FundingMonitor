@@ -30,8 +30,8 @@ public sealed class ArbitrageModuleTests
 
         Assert.NotSame(first, second);
         var pair = Assert.Single(first);
-        Assert.Equal(ExchangeId.Parse("Binance"), pair.ExchangeA);
-        Assert.Equal(ExchangeId.Parse("Bybit"), pair.ExchangeB);
+        Assert.Equal(ExchangeId.Parse("Binance"), pair.A.Exchange);
+        Assert.Equal(ExchangeId.Parse("Bybit"), pair.B.Exchange);
         Assert.Equal(pair, Assert.Single(second));
     }
 
@@ -70,8 +70,8 @@ public sealed class ArbitrageModuleTests
         var token = TestContext.Current.CancellationToken;
 
         var pair = Assert.Single(await detector.DetectAsync(token));
-        Assert.Equal(ExchangeId.Parse("Binance"), pair.ShortExchange);
-        Assert.Equal(ExchangeId.Parse("Bybit"), pair.LongExchange);
+        Assert.Equal(ExchangeId.Parse("Binance"), pair.Short.Exchange);
+        Assert.Equal(ExchangeId.Parse("Bybit"), pair.Long.Exchange);
 
         time.Now = payment;
         Assert.Empty(await detector.DetectAsync(token));
@@ -395,7 +395,6 @@ public sealed class ArbitrageModuleTests
             DateTimeOffset.UtcNow.AddHours(1),
             lastSeenOnUtc ?? DateTimeOffset.UtcNow,
             isActive,
-            apr,
-            0m) { BidPrice = markPrice, AskPrice = markPrice };
+            apr) { BidPrice = markPrice, AskPrice = markPrice };
     }
 }

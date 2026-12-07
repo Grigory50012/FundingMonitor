@@ -22,36 +22,10 @@ internal sealed class CurrentFundingRateCollector(
             return;
         }
 
-        var observedRates = response.Value.Select(Map).ToArray();
-        var eventCount = await repository.StoreSnapshotAsync(exchange, observedRates, cancellationToken);
+        var eventCount = await repository.StoreSnapshotAsync(exchange, response.Value, cancellationToken);
         logger.LogInformation(
             "[{Exchange}] Current-rate cycle completed: {Rates} rates, {Events} events in {DurationMs} ms",
-            exchange.Value, observedRates.Length, eventCount,
+            exchange.Value, response.Value.Count, eventCount,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-    }
-
-    private static CurrentFundingRate Map(CurrentRateSnapshot snapshot)
-    {
-        var parts = snapshot.Symbol.Value.Split('-', 2, StringSplitOptions.RemoveEmptyEntries);
-        return new CurrentFundingRate
-        {
-            Exchange = snapshot.Exchange,
-            Symbol = snapshot.Symbol,
-            BaseAsset = parts[0],
-            QuoteAsset = parts[1],
-            MarkPrice = snapshot.MarkPrice,
-            IndexPrice = snapshot.IndexPrice,
-            BidPrice = snapshot.BidPrice,
-            AskPrice = snapshot.AskPrice,
-            Volume24hUsd = snapshot.Volume24hUsd,
-            OpenInterestUsd = snapshot.OpenInterestUsd,
-            FundingRateCap = snapshot.FundingRateCap,
-            FundingRateFloor = snapshot.FundingRateFloor,
-            FundingRate = snapshot.FundingRate,
-            FundingIntervalHours = snapshot.FundingIntervalHours,
-            NextFundingTime = snapshot.NextFundingTime,
-            LastSeenOnUtc = snapshot.ObservedOnUtc,
-            IsActive = true
-        };
     }
 }

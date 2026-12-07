@@ -90,28 +90,21 @@ internal sealed partial class BinanceExchangeGateway
     }
 
     /// <summary>Funding interval and rate limits per symbol, from the same fundingInfo request.</summary>
-    private async Task<Dictionary<string, (int IntervalHours, decimal? Cap, decimal? Floor)>> GetFundingInfoAsync(
-        CancellationToken cancellationToken)
-    {
-        var result = await ExecuteAsync(
-            "GetFundingIntervals",
-            async token =>
-            {
-                var response = await _client.UsdFuturesApi.ExchangeData.GetFundingInfoAsync(token);
-                EnsureSuccess(response);
-                var intervals = response.Data
-                    ?? throw new InvalidOperationException("Binance returned no funding intervals.");
+    private Task<Dictionary<string, (int IntervalHours, decimal? Cap, decimal? Floor)>> GetFundingInfoAsync(
+        CancellationToken cancellationToken) =>
+        GetOptionalAsync("GetFundingIntervals", async () =>
+        {
+            var response = await _client.UsdFuturesApi.ExchangeData.GetFundingInfoAsync(cancellationToken);
+            EnsureSuccess(response);
+            var intervals = response.Data
+                ?? throw new InvalidOperationException("Binance returned no funding intervals.");
 
-                return intervals
-                    .Where(info => ExchangeCatalog.IsValidSymbol(Exchange, info.Symbol) && info.FundingIntervalHours > 0)
-                    .ToDictionary(
-                        info => info.Symbol,
-                        info => (info.FundingIntervalHours, (decimal?)info.AdjustedFundingRateCap,
-                            (decimal?)info.AdjustedFundingRateFloor),
-                        StringComparer.OrdinalIgnoreCase);
-            },
-            cancellationToken);
-
-        return result.Value ?? new(StringComparer.OrdinalIgnoreCase);
-    }
+            return intervals
+                .Where(info => ExchangeCatalog.IsValidSymbol(Exchange, info.Symbol) && info.FundingIntervalHours > 0)
+                .ToDictionary(
+                    info => info.Symbol,
+                    info => (info.FundingIntervalHours, (decimal?)info.AdjustedFundingRateCap,
+                        (decimal?)info.AdjustedFundingRateFloor),
+                    StringComparer.OrdinalIgnoreCase);
+        }, cancellationToken);
 }

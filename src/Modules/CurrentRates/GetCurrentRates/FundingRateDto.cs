@@ -7,7 +7,7 @@ public sealed record FundingRateDto(
     string Symbol,
     decimal MarkPrice,
     decimal FundingRate,
-    decimal APR,
+    decimal Apr,
     int NumberOfPaymentsPerDay,
     [property: JsonRequired] DateTime? NextFundingTime,
     string ExchangeUrl);

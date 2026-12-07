@@ -15,19 +15,17 @@ try
 {
     builder.Services.AddControllers().AddJsonOptions(options =>
         options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict);
+    // The OpenAPI generator reads these options: without Strict, numbers are described as "number | string".
     builder.Services.ConfigureHttpJsonOptions(options =>
         options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
     builder.Services.AddOpenApi();
     builder.Services.AddProblemDetails();
-    builder.Services.AddAuthorization();
     builder.Services.AddExchangeIntegrationModule();
     builder.Services.AddCurrentRatesModule(builder.Configuration);
     builder.Services.AddHistoricalRatesModule(builder.Configuration);
     builder.Services.AddArbitrageModule(builder.Configuration);
     builder.Services.AddCors(options => options.AddPolicy("AllowAll", policy =>
         policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
-    builder.Services.AddResponseCaching();
-    builder.Services.AddMemoryCache();
     builder.Services.AddHealthChecks();
 
     var app = builder.Build();
@@ -41,8 +39,6 @@ try
 
     app.UseHttpsRedirection();
     app.UseCors("AllowAll");
-    app.UseResponseCaching();
-    app.UseAuthorization();
     app.MapControllers();
     app.MapHealthChecks("/health");
 

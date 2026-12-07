@@ -1,3 +1,5 @@
+using FundingMonitor.SharedKernel;
+
 namespace FundingMonitor.Arbitrage.FundingHistory;
 
 internal readonly record struct FundingPoint(DateTimeOffset Time, decimal Rate);
@@ -189,5 +191,5 @@ internal static class HistoricalSpreadCalculator
     }
 
     private static decimal? Annualize(decimal rate, decimal? intervalHours) =>
-        intervalHours is > 0m ? rate * 100m * 24m / intervalHours.Value * 365m : null;
+        intervalHours is > 0m ? FundingApr.Calculate(rate, intervalHours.Value) : null;
 }

@@ -34,14 +34,12 @@ public sealed class GetFundingArbitrageHandler
         IReadOnlyList<FundingArbitrageOpportunity> opportunities,
         GetFundingArbitrageQuery query)
     {
-        IEnumerable<FundingArbitrageOpportunity> filtered = opportunities;
-
-        filtered = filtered.Where(opportunity =>
-            ArbitragePair.Matches(opportunity.Symbol, opportunity.ExchangeA, opportunity.ExchangeB,
-                query.Symbol, query.Exchanges));
-
-        // Equal rates earn nothing: such pairs are never an entry, whatever the other filters.
-        filtered = filtered.Where(opportunity => opportunity.AprSpread is not 0m);
+        var filtered = opportunities.Where(opportunity =>
+            ArbitragePair.Matches(opportunity.Symbol, opportunity.A.Exchange, opportunity.B.Exchange,
+                query.Symbol, query.Exchanges) &&
+            // Equal rates earn nothing: such pairs are never an entry, whatever the other filters.
+            opportunity.AprSpread != 0m &&
+            ArbitragePair.HasVolume(opportunity.A.Volume24hUsd, opportunity.B.Volume24hUsd, query.MinVolume24hUsd));
 
         if (query.MinAprPercent is { } minAprPercent)
             filtered = filtered.Where(opportunity => opportunity.AprSpread >= minAprPercent);
@@ -49,13 +47,8 @@ public sealed class GetFundingArbitrageHandler
         if (query.MaxAdversePriceSpreadPercent is { } maxAdverseSpreadPercent)
             filtered = filtered.Where(opportunity => opportunity.PriceSpreadPercent >= -maxAdverseSpreadPercent);
 
-        if (query.MinVolume24hUsd is not null)
-            filtered = filtered.Where(opportunity =>
-                ArbitragePair.HasVolume(opportunity.Volume24hUsdA, opportunity.Volume24hUsdB, query.MinVolume24hUsd));
-
         if (query.SameFundingIntervalOnly)
             filtered = filtered.Where(opportunity =>
-                opportunity.FundingIntervalHoursA is > 0 &&
                 opportunity.FundingIntervalHoursA == opportunity.FundingIntervalHoursB);
 
         return filtered.OrderByDescending(opportunity => opportunity.AprSpread);
@@ -66,62 +59,64 @@ public sealed class GetFundingArbitrageHandler
         IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]>? history,
         DateTimeOffset now)
     {
-        if (history is null || opportunity.ShortExchange is not { } shortExchange || opportunity.LongExchange is not { } longExchange)
+        if (history is null ||
+            !history.TryGetValue((opportunity.Short.Exchange, opportunity.Symbol), out var shortPayments) ||
+            !history.TryGetValue((opportunity.Long.Exchange, opportunity.Symbol), out var longPayments))
             return null;
-        if (!history.TryGetValue((shortExchange, opportunity.Symbol), out var shortPayments) ||
-            !history.TryGetValue((longExchange, opportunity.Symbol), out var longPayments))
-            return null;
-        var shortIsA = shortExchange == opportunity.ExchangeA;
         return HistoricalSpreadCalculator.Calculate(
             shortPayments,
             longPayments,
             now,
-            shortIsA ? opportunity.FundingIntervalHoursA : opportunity.FundingIntervalHoursB,
-            shortIsA ? opportunity.FundingIntervalHoursB : opportunity.FundingIntervalHoursA);
+            opportunity.Short.FundingIntervalHours,
+            opportunity.Long.FundingIntervalHours);
     }
 
-    private static FundingArbitrageDto ToDto(FundingArbitrageOpportunity opportunity, HistoricalSpreadStats? stats) => new(
-        opportunity.Symbol.Value,
-        opportunity.ExchangeA.Value,
-        opportunity.ExchangeB.Value,
-        opportunity.BidPriceA,
-        opportunity.AskPriceA,
-        opportunity.BidPriceB,
-        opportunity.AskPriceB,
-        opportunity.PriceSpread,
-        opportunity.PriceSpreadPercent,
-        opportunity.FundingRateA,
-        opportunity.FundingRateB,
-        opportunity.FundingRateSpread,
-        opportunity.AprA,
-        opportunity.AprB,
-        opportunity.AprSpread,
-        opportunity.FundingIntervalHoursA,
-        opportunity.FundingIntervalHoursB,
-        opportunity.PaymentsA,
-        opportunity.PaymentsB,
-        opportunity.ShortExchange?.Value,
-        opportunity.LongExchange?.Value,
-        ExchangeCatalog.GetTradeUrl(opportunity.ExchangeA, opportunity.Symbol),
-        ExchangeCatalog.GetTradeUrl(opportunity.ExchangeB, opportunity.Symbol),
-        opportunity.NextFundingTimeA,
-        opportunity.NextFundingTimeB,
-        Round(stats?.Apr1d),
-        Round(stats?.Apr3d),
-        Round(stats?.Apr7d),
-        stats?.PositiveShare7d,
-        stats?.HistoryDays,
-        opportunity.LastSeenOnUtcA,
-        opportunity.LastSeenOnUtcB,
-        stats?.PositiveStreakDays,
-        opportunity.Volume24hUsdA,
-        opportunity.Volume24hUsdB,
-        opportunity.OpenInterestUsdA,
-        opportunity.OpenInterestUsdB,
-        opportunity.FundingRateCapA,
-        opportunity.FundingRateCapB,
-        opportunity.FundingRateFloorA,
-        opportunity.FundingRateFloorB);
+    private static FundingArbitrageDto ToDto(FundingArbitrageOpportunity opportunity, HistoricalSpreadStats? stats)
+    {
+        var (a, b) = (opportunity.A, opportunity.B);
+        return new FundingArbitrageDto(
+            opportunity.Symbol.Value,
+            a.Exchange.Value,
+            b.Exchange.Value,
+            a.BidPrice!.Value,
+            a.AskPrice!.Value,
+            b.BidPrice!.Value,
+            b.AskPrice!.Value,
+            opportunity.PriceSpread,
+            opportunity.PriceSpreadPercent,
+            opportunity.FundingRateA,
+            opportunity.FundingRateB,
+            opportunity.FundingRateSpread,
+            a.Apr,
+            b.Apr,
+            opportunity.AprSpread,
+            opportunity.FundingIntervalHoursA,
+            opportunity.FundingIntervalHoursB,
+            opportunity.PaymentsA,
+            opportunity.PaymentsB,
+            opportunity.Short.Exchange.Value,
+            opportunity.Long.Exchange.Value,
+            ExchangeCatalog.GetTradeUrl(a.Exchange, opportunity.Symbol),
+            ExchangeCatalog.GetTradeUrl(b.Exchange, opportunity.Symbol),
+            a.NextFundingTime!.Value,
+            b.NextFundingTime!.Value,
+            Round(stats?.Apr1d),
+            Round(stats?.Apr3d),
+            Round(stats?.Apr7d),
+            stats?.PositiveShare7d,
+            stats?.HistoryDays,
+            a.LastSeenOnUtc,
+            b.LastSeenOnUtc,
+            stats?.PositiveStreakDays,
+            a.Volume24hUsd,
+            b.Volume24hUsd,
+            a.OpenInterestUsd,
+            b.OpenInterestUsd,
+            a.FundingRateCap,
+            b.FundingRateCap,
+            a.FundingRateFloor,
+            b.FundingRateFloor);
+    }
 
     private static decimal? Round(decimal? value) => value is { } number ? Math.Round(number, 4) : null;
 }
