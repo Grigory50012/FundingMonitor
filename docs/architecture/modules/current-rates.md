@@ -19,7 +19,7 @@ flowchart LR
 | --- | --- |
 | `GetCurrentRates` | Контроллер, DTO и чтение ставок через `ICurrentRatesModule` |
 | `CollectCurrentRates` | Независимые циклы опроса, сборщик и настройки |
-| `PublishPendingEvents` | Издатель Outbox, фоновый цикл и настройки |
+| `PublishPendingEvents` | Издатель Outbox, фоновый цикл, очистка опубликованных событий и настройки |
 | `Persistence` | Общие DbContext, репозиторий, EF-сущности и миграции |
 
 Три среза находятся в одном проекте `FundingMonitor.CurrentRates`. `ApiHost` подключает модуль целиком, а `DatabaseMigrator` регистрирует только БД. Отдельный `CurrentRates.Contracts` содержит интерфейс чтения для `Arbitrage` и тип события для `HistoricalRates`. Сборщик получает котировки через `ExchangeIntegration.Contracts`.
@@ -112,6 +112,8 @@ sequenceDiagram
         end
     end
 ```
+`OutboxCleanupService` при старте и затем раз в сутки удаляет опубликованные строки (`ProcessedOnUtc` задан), которые старше `CurrentRatesOutbox:RetentionDays` (по умолчанию 7 дней). Неопубликованные строки не удаляются независимо от возраста.
+
 
 Секция `CurrentRatesOutbox` задаёт опрос: по умолчанию каждые 2 секунды (`PollIntervalSeconds`) пакетами до 100 событий (`BatchSize`). Publisher confirm ожидается не дольше `RabbitMq:PublisherConfirmTimeoutSeconds` (10 секунд); без подтверждения публикация считается ошибкой. Неотправленная строка остаётся pending и будет выбрана снова. После confirm, но до отметки `ProcessedOnUtc`, возможна повторная публикация. Это `at-least-once`, не `exactly-once`. Текущий dispatcher не использует lease или распределённый захват строк и рассчитан на один экземпляр backend. Дальнейшая доставка и идемпотентное сохранение истории описаны в [сквозном сценарии](../scenarios.md).
 
@@ -124,7 +126,7 @@ sequenceDiagram
 - [Циклы сбора](../../../src/Modules/CurrentRates/CollectCurrentRates/CurrentCollectionBackgroundService.cs) и [сборщик](../../../src/Modules/CurrentRates/CollectCurrentRates/CurrentFundingRateCollector.cs)
 - [Доменные расчёты](../../../src/Modules/CurrentRates/CurrentFundingRate.cs)
 - [Repository и транзакция](../../../src/Modules/CurrentRates/Persistence/CurrentRatesRepository.cs)
-- [Цикл публикации](../../../src/Modules/CurrentRates/PublishPendingEvents/OutboxPublisherBackgroundService.cs) и [обработка ожидающих событий](../../../src/Modules/CurrentRates/PublishPendingEvents/OutboxPublisher.cs)
+- [Цикл публикации](../../../src/Modules/CurrentRates/PublishPendingEvents/OutboxPublisherBackgroundService.cs) и [обработка ожидающих событий](../../../src/Modules/CurrentRates/PublishPendingEvents/OutboxPublisher.cs), [очистка Outbox](../../../src/Modules/CurrentRates/PublishPendingEvents/OutboxCleanupService.cs)
 - [HTTP-сценарий чтения](../../../src/Modules/CurrentRates/GetCurrentRates/FundingRatesController.cs) и [реализация межмодульного контракта](../../../src/Modules/CurrentRates/GetCurrentRates/CurrentRatesReader.cs)
 - [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentRates.UnitTests/CurrentFundingRateCollectorTests.cs) и [интеграционные тесты записи](../../../tests/FundingMonitor.CurrentRates.IntegrationTests/Outbox/CurrentRatesOutboxTests.cs)
 
