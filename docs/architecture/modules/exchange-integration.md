@@ -55,7 +55,7 @@ sequenceDiagram
     M-->>Caller: Result<CurrentRateSnapshot[]>
 ```
 
-Binance параллельно получает mark prices, интервалы funding, bid/ask и объёмы за 24 ч (через `BinanceLiquidityCache`). Метод `GetBookQuotesAsync` загружает bid/ask одним пакетным запросом book ticker. При сбое загрузки интервалов шлюз записывает предупреждение `GetFundingIntervals` и продолжает сбор с пустым словарём. Пары без корректного интервала исключаются. Bybit получает ставки, интервалы и bid/ask одним запросом linear tickers. OKX параллельно получает список swap-инструментов, mark/index prices, funding rates и bid/ask из swap tickers.
+Binance параллельно получает mark prices, интервалы funding, bid/ask и объёмы за 24 ч (через `BinanceMarketDataCache`). Метод `GetBookQuotesAsync` загружает bid/ask одним пакетным запросом book ticker. При сбое загрузки интервалов шлюз записывает предупреждение `GetFundingIntervals` и берёт последние успешно полученные интервалы из `BinanceMarketDataCache`, если им не больше часа: интервалы меняются редко, а без них из цикла выпали бы все пары. Если сохранённых интервалов нет или они старше часа, пары без корректного интервала исключаются. Bybit получает ставки, интервалы и bid/ask одним запросом linear tickers. OKX параллельно получает список swap-инструментов, mark/index prices, funding rates и bid/ask из swap tickers.
 
 Шлюз OKX строит множество допустимых swap-символов и фильтрует по нему ставки без учёта регистра. `GetBookQuotesAsync` собирает bid/ask из одного пакетного запроса swap-тикеров.
 
@@ -65,7 +65,7 @@ Binance параллельно получает mark prices, интервалы 
 |---|---|---|
 | Bybit | `turnover24h` из тех же linear tickers | `singleOpenInterestValue` оттуда же — одна сторона, как на сайте Bybit и у других бирж (`openInterestValue` считает лонги и шорты вместе и вдвое больше). Если `singleOpenInterestValue` нет, берётся `openInterestValue / 2` |
 | OKX | `volCcy24h` swap-тикеров (в монетах; в SDK это `QuoteVolume`) × последняя цена | один пакетный запрос `public/open-interest`, поле `oiUsd` |
-| Binance | `quoteVolume` одного пакетного запроса `ticker/24hr` (вес 40), кэшируется в `BinanceLiquidityCache` на минуту | `openInterest` отдаётся только по одному символу, поэтому его читает фоновый `BinanceLiquidityCache` (singleton): за цикл 20 давно не обновлявшихся символов, 4 запроса параллельно, вес 1. Значение в монетах умножается на mark price. После старта API полный обход занимает около 2,5 минуты, до этого OI у Binance пустой |
+| Binance | `quoteVolume` одного пакетного запроса `ticker/24hr` (вес 40), кэшируется в `BinanceMarketDataCache` на минуту | `openInterest` отдаётся только по одному символу, поэтому его читает фоновый `BinanceMarketDataCache` (singleton): за цикл 20 давно не обновлявшихся символов, 4 запроса параллельно, вес 1. Значение в монетах умножается на mark price. После старта API полный обход занимает около 2,5 минуты, до этого OI у Binance пустой |
 
 Лимиты ставки за выплату (`FundingRateCap`, `FundingRateFloor`, доли) берутся из уже выполняемых запросов: Binance — `adjustedFundingRateCap/Floor` из `fundingInfo`, Bybit — `fundingCap` из linear tickers (одно значение на обе стороны, нижний лимит = −cap), OKX — `maxFundingRate`/`minFundingRate` из `funding-rate`. Лишнего веса запросов нет.
 
@@ -144,7 +144,7 @@ Binance использует ping, Bybit и OKX — server time. Каждый ш
 
 `BaseExchangeGateway` переводит большинство сбоев в `Result.Failure` с кодами `Exchange.Timeout`, `Exchange.RateLimited`, `Exchange.GeoRestricted`, `Exchange.Authentication`, `Exchange.InvalidRequest`, `Exchange.AccessDenied`, `Exchange.InvalidResponse`, `Exchange.Network` или `Exchange.UpstreamUnavailable`. Шлюз использует типы ошибок SDK для лимитов и десериализации. HTTP-статус и текст ответа помогают различить неоднозначные сбои, например геоблокировку и обычный `403`.
 
-Запрошенная вызывающей стороной отмена (`CancellationToken`) пробрасывается как `OperationCanceledException`. Шлюз регистрирует длительность и ошибки запросов в метриках. В SDK включён собственный rate limiter. Решение о повторе исторической задачи принимает `HistoricalRates`.
+Запрошенная вызывающей стороной отмена (`CancellationToken`), например при остановке приложения, пробрасывается как `OperationCanceledException`. SDK сообщает об оборванном запросе неудачным результатом, а не исключением, поэтому любой сбой при уже отменённом токене тоже считается отменой: он не логируется как ошибка биржи и не попадает в метрики ошибок. Шлюз регистрирует длительность и ошибки запросов в метриках. В SDK включён собственный rate limiter. Решение о повторе исторической задачи принимает `HistoricalRates`.
 
 Health checks выполняются параллельно для всех зарегистрированных gateways и сортируются по имени биржи. Для текущих и исторических ставок выбирается только gateway запрошенной биржи.
 

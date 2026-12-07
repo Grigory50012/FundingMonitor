@@ -57,6 +57,12 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
         {
             throw;
         }
+        catch (Exception exception) when (cancellationToken.IsCancellationRequested)
+        {
+            // The SDK reports a request aborted by the caller (for example on shutdown) as a failed
+            // result, not as an exception: it is a cancellation, not an exchange error.
+            throw new OperationCanceledException("The exchange request was cancelled.", exception, cancellationToken);
+        }
         catch (Exception exception)
         {
             var error = Classify(exception);
