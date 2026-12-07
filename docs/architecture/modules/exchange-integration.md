@@ -77,7 +77,7 @@ USD-M Futures ограничивает вес запросов 2400 в мину�
 
 ## Исторические ставки
 
-Шлюз выбирает `ExchangeMarketDataModule`. Каждый шлюз запрашивает одну страницу истории и преобразует ответ в `HistoricalRatePoint`.
+Шлюз выбирает `ExchangeMarketDataModule`. Шлюз читает всё окно `[From, To]` и преобразует ответ в `HistoricalRatePoint`.
 
 ```mermaid
 sequenceDiagram
@@ -90,13 +90,19 @@ sequenceDiagram
     M->>G: GetHistoricalRatesAsync(request)
     G->>N: FormatSymbol(exchange, symbol)
     N-->>G: Формат символа API биржи
-    G->>SDK: Funding history
-    SDK-->>G: Точки выплаты
+    loop Пока страница полная и не дошли до From
+        G->>SDK: Funding history до конца страницы
+        SDK-->>G: Точки выплаты, новые первыми
+    end
     G-->>M: Result<HistoricalRatePoint[]>
     M-->>Caller: Result<HistoricalRatePoint[]>
 ```
 
-`HistoricalRatesRequest` содержит биржу, символ, диапазон времени и лимит. Bybit использует `IFundingRateRestClient` из `CryptoExchange.Net`. SDK передаёт обе границы в HTTP-запросе, сортирует точки и применяет диапазон `[From, To)` к ответу.
+`HistoricalRatesRequest` содержит биржу, символ, диапазон времени и лимит страницы. Биржи ограничивают размер страницы по-разному:
+
+- Bybit отдаёт не больше 200 записей, OKX — не больше 100, обе начиная с самых новых. `BaseExchangeGateway.ReadNewestFirstPagesAsync` читает окно постранично назад: следующая страница заканчивается на 1 мс раньше самой старой записи предыдущей. Чтение останавливается на неполной странице, на `From` или после 50 страниц (с предупреждением в логе). Месяц часовых выплат — до 4 запросов к Bybit и до 8 к OKX; пары с выплатой раз в 8 часов укладываются в один запрос.
+- Binance отдаёт до 1000 записей, начиная со старых, поэтому месяц читается одним запросом. Окно длиннее месяца для часовых пар потребует постраничного чтения вперёд.
+- Bybit вызывается через V5 API напрямую (`/v5/market/funding/history`): общий клиент `CryptoExchange.Net` отбрасывает запись на границе диапазона, из-за чего полная страница выглядела бы неполной.
 
 Binance и OKX используют прямые методы SDK с обеими границами. В Shared API закреплённых версий Binance опускает `endTime`, а OKX — `before`. Прямые вызовы сохраняют точки из ответа биржи. Лимит OKX составляет 100 точек на запрос.
 

@@ -6,6 +6,8 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal sealed partial class BinanceExchangeGateway
 {
+    // One request is enough: Binance returns up to 1000 records, oldest first from the start time,
+    // and a month of hourly payments is at most 744. A longer window would need forward paging.
     public override Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
         HistoricalRatesRequest request,
         CancellationToken cancellationToken) =>

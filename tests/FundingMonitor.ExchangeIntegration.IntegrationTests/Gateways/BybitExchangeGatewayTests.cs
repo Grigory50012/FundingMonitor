@@ -47,6 +47,33 @@ public sealed class BybitExchangeGatewayTests
     }
 
     [Fact]
+    public async Task GetHistoricalRatesAsync_FullPage_ReadsOlderPagesUntilShortPage()
+    {
+        const string path = "/v5/market/funding/history";
+        var to = GatewayAssertions.FundingTime;
+        await using var server = CreateServer();
+        server.RespondInOrder(path, Page(to, 0, 200), Page(to, 200, 5));
+
+        var result = await CreateGateway(server).GetHistoricalRatesAsync(
+            new HistoricalRatesRequest(ExchangeId.Parse("Bybit"), Symbol.Create("BTC-USDT"), to.AddDays(-30), to, 1000),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        Assert.Equal(205, result.Value!.Count);
+        Assert.Equal(to.AddHours(-204), result.Value[0].FundingTime);
+        Assert.Equal(to, result.Value[^1].FundingTime);
+        Assert.Equal(2, server.CountRequests(path));
+        Assert.Contains(server.Requests, request =>
+            request.Contains($"endTime={to.AddHours(-199).AddMilliseconds(-1).ToUnixTimeMilliseconds()}", StringComparison.Ordinal));
+        Assert.All(server.Requests, request => Assert.Contains("limit=200", request));
+
+        // Records newest first, one per hour, starting `skip` hours before `to`.
+        static string Page(DateTimeOffset to, int skip, int count) =>
+            "{\"retCode\":0,\"result\":{\"category\":\"linear\",\"list\":[" + string.Join(",", Enumerable.Range(skip, count).Select(hour =>
+                $"{{\"symbol\":\"BTCUSDT\",\"fundingRate\":\"0.001\",\"fundingRateTimestamp\":\"{to.AddHours(-hour).ToUnixTimeMilliseconds()}\"}}")) + "]}}";
+    }
+
+    [Fact]
     public async Task GetHistoricalRatesAsync_UsesRequestedDateRange()
     {
         const string path = "/v5/market/funding/history";
@@ -69,8 +96,12 @@ public sealed class BybitExchangeGatewayTests
         var result = await gateway.GetHistoricalRatesAsync(request, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        Assert.Equal(new HistoricalRatePoint(gateway.Exchange, symbol, 0.001m, from, GatewayAssertions.ObservedOnUtc),
-            Assert.Single(result.Value!));
+        Assert.Equal(
+            [
+                new HistoricalRatePoint(gateway.Exchange, symbol, 0.001m, from, GatewayAssertions.ObservedOnUtc),
+                new HistoricalRatePoint(gateway.Exchange, symbol, 0.002m, to, GatewayAssertions.ObservedOnUtc)
+            ],
+            result.Value!);
         var target = Assert.Single(server.Requests);
         Assert.StartsWith(path, target);
         Assert.Contains($"startTime={from.ToUnixTimeMilliseconds()}", target);

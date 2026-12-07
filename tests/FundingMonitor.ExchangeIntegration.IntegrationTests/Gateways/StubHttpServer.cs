@@ -10,6 +10,7 @@ internal sealed class StubHttpServer : IAsyncDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly ConcurrentDictionary<string, StubResponse> _responses = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ConcurrentQueue<StubResponse>> _sequences = new(StringComparer.Ordinal);
     private readonly ConcurrentBag<string> _requests = [];
     private Task? _acceptLoop;
 
@@ -27,6 +28,14 @@ internal sealed class StubHttpServer : IAsyncDisposable
 
     internal void Respond(string path, string json, HttpStatusCode statusCode = HttpStatusCode.OK) =>
         _responses[path] = new StubResponse(statusCode, json);
+
+    /// <summary>Answers successive requests to the path with the given bodies; the last one repeats.</summary>
+    internal void RespondInOrder(string path, params string[] jsons) =>
+        _sequences[path] = new ConcurrentQueue<StubResponse>(
+            jsons.Select(json => new StubResponse(HttpStatusCode.OK, json)));
+
+    internal int CountRequests(string path) =>
+        _requests.Count(request => request.Split('?', 2)[0] == path);
 
     internal bool ReceivedPath(string path) =>
         _requests.Any(request => request.StartsWith(path, StringComparison.Ordinal));
@@ -65,9 +74,10 @@ internal sealed class StubHttpServer : IAsyncDisposable
             }
 
             var path = target.Split('?', 2)[0];
-            var response = _responses.TryGetValue(path, out var configured)
-                ? configured
-                : new StubResponse(HttpStatusCode.NotFound, "{}");
+            var response = NextSequenced(path)
+                ?? (_responses.TryGetValue(path, out var configured)
+                    ? configured
+                    : new StubResponse(HttpStatusCode.NotFound, "{}"));
             var body = Encoding.UTF8.GetBytes(response.Json);
             var headers = Encoding.ASCII.GetBytes(
                 $"HTTP/1.1 {(int)response.StatusCode} {response.StatusCode}\r\n" +
@@ -96,6 +106,18 @@ internal sealed class StubHttpServer : IAsyncDisposable
         }
 
         _stopping.Dispose();
+    }
+
+    private StubResponse? NextSequenced(string path)
+    {
+        if (!_sequences.TryGetValue(path, out var queue))
+            return null;
+        lock (queue)
+        {
+            if (queue.Count > 1 && queue.TryDequeue(out var next))
+                return next;
+            return queue.TryPeek(out var last) ? last : null;
+        }
     }
 
     private sealed record StubResponse(HttpStatusCode StatusCode, string Json);
