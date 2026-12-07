@@ -6,6 +6,7 @@ using Bybit.Net.Clients;
 using Bybit.Net.Objects.Options;
 using CryptoExchange.Net.Objects.Options;
 using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.ExchangeIntegration.GetExchangeHealth;
 using FundingMonitor.ExchangeIntegration.Gateways;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

@@ -1,6 +1,6 @@
 # HistoricalRates
 
-`HistoricalRates` получает задания из RabbitMQ, запрашивает историю funding rates через `ExchangeIntegration`, сохраняет её идемпотентным upsert и предоставляет HTTP API истории. Модуль владеет schema `historical_rates` и не читает таблицы `CurrentRates`.
+`HistoricalRates` получает задания из RabbitMQ, запрашивает историю funding rates через `ExchangeIntegration`, сохраняет её идемпотентным upsert и предоставляет HTTP API истории. Модуль владеет schema `historical_rates` и не читает таблицы `CurrentMarketData`.
 
 ## Сценарии и границы
 
@@ -24,7 +24,7 @@ flowchart LR
 | `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период |
 | `Persistence` | Общие DbContext, запрос чтения, миграции и `IHistoricalRatesRepository` для чтения и записи |
 
-Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentRates.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
+Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentMarketData.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
 
 ## Topology и workers
 
@@ -71,7 +71,7 @@ sequenceDiagram
     W->>Q: BasicAck
 ```
 
-`NextFundingTime` в событии служит триггером на стороне `CurrentRates`, но `HistoricalRates` не восстанавливает состояние на этот момент. Handler при каждом событии запрашивает всю историю от `now - MaxHistoryMonths` до `now` (по умолчанию один месяц). Поэтому пропуск в любом месте окна, например после недоступности биржи, закрывается следующим событием этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
+`NextFundingTime` в событии служит триггером на стороне `CurrentMarketData`, но `HistoricalRates` не восстанавливает состояние на этот момент. Handler при каждом событии запрашивает всю историю от `now - MaxHistoryMonths` до `now` (по умолчанию один месяц). Поэтому пропуск в любом месте окна, например после недоступности биржи, закрывается следующим событием этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
 
 Inbox отсутствует. Повторная доставка того же `EventId` снова вызывает API биржи. Batch upsert по `(Exchange, NormalizedSymbol, FundingTime)` атомарно вставляет новые точки, а существующую строку обновляет (`FundingRate` и `CollectedOnUtc`), только если биржа изменила ставку. Поэтому повторное чтение всего окна не перезаписывает неизменённые строки и не нагружает VACUUM. Пустой успешный ответ не выполняет SQL и также допускает ACK.
 

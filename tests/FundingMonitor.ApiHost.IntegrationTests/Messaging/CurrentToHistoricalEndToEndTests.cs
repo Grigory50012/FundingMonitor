@@ -4,14 +4,13 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using FundingMonitor.CurrentRates.CollectCurrentRates;
-using FundingMonitor.CurrentRates;
-using FundingMonitor.CurrentRates.Persistence;
+using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
+using FundingMonitor.CurrentMarketData;
+using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.DatabaseMigrator;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.HistoricalRates;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.Messaging;
 using FundingMonitor.Messaging.Abstractions;
@@ -76,7 +75,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         await EventuallyAsync(async () =>
         {
             await using var scope = _host.Services.CreateAsyncScope();
-            var current = scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>();
+            var current = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
             var history = scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>();
             return await current.OutboxMessages.CountAsync(row => row.ProcessedOnUtc != null, Ct) == 3
                 && await history.HistoricalFundingRates.CountAsync(Ct) == 2;
@@ -104,16 +103,16 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         // A repeated delivery fetches again; the history upsert prevents duplicate rows.
         await using (var scope = _host.Services.CreateAsyncScope())
         {
-            var rows = await scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>()
+            var rows = await scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>()
                 .OutboxMessages.AsNoTracking().ToListAsync(Ct);
             var row = Assert.Single(rows, item => item.Symbol == "BTC-USDT");
-            var message = new FundingMonitor.CurrentRates.Contracts.FundingRateChangedIntegrationEvent(
+            var message = new FundingMonitor.CurrentMarketData.Contracts.FundingRateChangedIntegrationEvent(
                 row.Id, row.OccurredOnUtc, ExchangeId.Parse(row.Exchange),
                 Symbol.Create(row.Symbol), row.NextFundingTime);
             Assert.Equal(MessagePublishResult.Success,
                 await _host.Services.GetRequiredService<IMessagePublisher>().PublishAsync(
                     RabbitMqTopology.ExchangeName, RabbitMqTopology.GetRoutingKey(message.Exchange),
-                    new MessageEnvelope<FundingMonitor.CurrentRates.Contracts.FundingRateChangedIntegrationEvent>(
+                    new MessageEnvelope<FundingMonitor.CurrentMarketData.Contracts.FundingRateChangedIntegrationEvent>(
                         message.EventId, message.EventId, message.OccurredOnUtc, "funding-rate.changed", 1, message),
                     null, Ct));
         }
@@ -192,7 +191,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         await EventuallyAsync(async () =>
         {
             await using var scope = _host.Services.CreateAsyncScope();
-            var current = scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>();
+            var current = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
             var history = scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>();
             var outbox = await current.OutboxMessages.AsNoTracking().SingleAsync(Ct);
             return outbox.ProcessedOnUtc is not null
@@ -214,7 +213,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         await fault.Reached.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
         int attemptsBeforeLoss;
         await using (var scope = _host.Services.CreateAsyncScope())
-            attemptsBeforeLoss = (await scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>()
+            attemptsBeforeLoss = (await scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>()
                 .OutboxMessages.AsNoTracking().SingleAsync(Ct)).Attempts;
         if (afterConfirm)
             await EventuallyAsync(async () =>
@@ -226,7 +225,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         await _host.StopAsync(Ct);
         await using (var scope = _host.Services.CreateAsyncScope())
         {
-            var current = scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>();
+            var current = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
             var row = await current.OutboxMessages.AsNoTracking().SingleAsync(Ct);
             Assert.Null(row.ProcessedOnUtc);
             Assert.Equal(attemptsBeforeLoss, row.Attempts); // Cancellation leaves the event pending without counting a failed attempt.
@@ -239,7 +238,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         await EventuallyAsync(async () =>
         {
             await using var scope = _host.Services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>()
+            return await scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>()
                        .OutboxMessages.AllAsync(row => row.ProcessedOnUtc != null, Ct)
                    && await scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>().HistoricalFundingRates.CountAsync(Ct) == 1;
         }, "restarted hosted publisher completed pending delivery");
@@ -260,7 +259,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
             ["RabbitMq:Port"] = _rabbit.GetMappedPublicPort(5672).ToString(),
             ["RabbitMq:Username"] = "guest", ["RabbitMq:Password"] = "guest",
             ["CurrentDataCollectionOptions:UpdateIntervalSeconds"] = "3600",
-            ["CurrentRatesOutbox:PollIntervalSeconds"] = "1",
+            ["CurrentMarketDataOutbox:PollIntervalSeconds"] = "1",
             ["HistoricalDataCollectionOptions:DefaultConcurrencyPerExchange"] = "1",
             ["HistoricalDataCollectionOptions:ExchangeConcurrency:Binance"] = "1",
             ["HistoricalDataCollectionOptions:ExchangeConcurrency:Bybit"] = "1",
@@ -268,7 +267,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
             ["HistoricalDataCollectionOptions:RetryDelaySeconds"] = "1"
         });
         builder.Services.AddSingleton<IExchangeMarketDataModule>(_market);
-        builder.Services.AddCurrentRatesModule(builder.Configuration);
+        builder.Services.AddCurrentMarketDataModule(builder.Configuration);
         builder.Services.AddHistoricalRatesModule(builder.Configuration);
         if (fault is not null)
         {
@@ -279,7 +278,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         }
         var host = builder.Build();
         await using var scope = host.Services.CreateAsyncScope();
-        await new ModuleDatabaseMigrator(scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>(),
+        await new ModuleDatabaseMigrator(scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>(),
             scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>()).MigrateAsync(Ct);
         return host;
     }
@@ -289,7 +288,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         await using var scope = _host!.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<CurrentFundingRateCollector>()
             .CollectAsync(ExchangeId.Parse("Binance"), Ct);
-        var current = scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>();
+        var current = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
         Assert.Equal(expected, await current.CurrentFundingRates.CountAsync(Ct));
         Assert.Equal(expected, await current.OutboxMessages.CountAsync(row => row.ProcessedOnUtc == null, Ct));
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>().HistoricalFundingRates.ToListAsync(Ct));

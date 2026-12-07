@@ -1,10 +1,8 @@
-using FundingMonitor.CurrentRates.Infrastructure.Persistence;
-using FundingMonitor.CurrentRates;
-using FundingMonitor.CurrentRates.Persistence;
+using FundingMonitor.CurrentMarketData.Persistence;
+using FundingMonitor.CurrentMarketData;
 using FundingMonitor.DatabaseMigrator;
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
-using FundingMonitor.HistoricalRates;
 using FundingMonitor.HistoricalRates.Persistence;
+using FundingMonitor.HistoricalRates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,7 +38,7 @@ public sealed class ModuleDatabaseMigratorTests
                 ["ConnectionStrings:DefaultConnection"] = container.GetConnectionString()
             }).Build();
         var services = new ServiceCollection();
-        services.AddCurrentRatesPersistence(configuration);
+        services.AddCurrentMarketDataPersistence(configuration);
         services.AddHistoricalRatesPersistence(configuration);
         services.AddScoped<ModuleDatabaseMigrator>();
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
@@ -54,9 +52,9 @@ public sealed class ModuleDatabaseMigratorTests
         await migrator.MigrateAsync(cancellationToken);
         // A second migration run must preserve independently recorded migrations and owned schema.
         await migrator.MigrateAsync(cancellationToken);
-        var currentRates = scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>();
+        var currentMarketData = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
         var historicalRates = scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>();
-        Assert.False(currentRates.Database.HasPendingModelChanges());
+        Assert.False(currentMarketData.Database.HasPendingModelChanges());
         Assert.False(historicalRates.Database.HasPendingModelChanges());
 
         await using var connection = new NpgsqlConnection(container.GetConnectionString());

@@ -1,4 +1,4 @@
-using FundingMonitor.CurrentRates.Persistence;
+using FundingMonitor.CurrentMarketData.Persistence;
 
 namespace FundingMonitor.ApiHost.IntegrationTests.TestData;
 

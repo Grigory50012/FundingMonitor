@@ -1,5 +1,4 @@
-using FundingMonitor.CurrentRates.Persistence;
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -25,7 +24,7 @@ public sealed class FundingMonitorApiFactory(string connectionString)
                              "FundingMonitor.", StringComparison.Ordinal) == true).ToArray())
                 services.Remove(descriptor);
 
-            ReplaceContext<CurrentRatesDbContext>(services, "current_rates");
+            ReplaceContext<CurrentMarketDataDbContext>(services, "current_rates");
             ReplaceContext<HistoricalRatesDbContext>(services, "historical_rates");
         });
     }

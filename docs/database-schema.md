@@ -1,6 +1,6 @@
 # Схема базы данных
 
-Одна PostgreSQL 17 database содержит две независимые схемы. `CurrentRatesDbContext` владеет `current_rates`, `HistoricalRatesDbContext` — `historical_rates`. Каждый контекст имеет собственные миграции, model snapshot и таблицу `__EFMigrationsHistory` в своей схеме. Cross-schema queries, foreign keys и EF navigation properties между модулями запрещены.
+Одна PostgreSQL 17 database содержит две независимые схемы. `CurrentMarketDataDbContext` владеет `current_rates`, `HistoricalRatesDbContext` — `historical_rates`. Каждый контекст имеет собственные миграции, model snapshot и таблицу `__EFMigrationsHistory` в своей схеме. Cross-schema queries, foreign keys и EF navigation properties между модулями запрещены.
 
 `Arbitrage` вычисляет результат в памяти и не имеет schema или DbContext. `ExchangeIntegration` не использует persistence. Доступ к данным другого модуля возможен через его `Contracts`, см. [архитектуру](architecture/index.md).
 
@@ -28,7 +28,7 @@
 
 ## Outbox
 
-`current_rates."OutboxMessages"` записывается в одной транзакции с текущими ставками. Поля: `Id` (UUID, PK и идентификатор события), `OccurredOnUtc`, `Exchange` (`varchar(32)`), `Symbol` (`varchar(64)`), nullable `NextFundingTime` (`timestamptz`), nullable `ProcessedOnUtc`, `Attempts`, nullable `Error`. `Exchange`, `Symbol` и `NextFundingTime` — снимок события на момент записи, а не ссылка на изменяемую текущую ставку. При публикации событие собирается из этих колонок. Опубликованные строки старше `CurrentRatesOutbox:RetentionDays` (7 дней) раз в сутки удаляет `OutboxCleanupService`.
+`current_rates."OutboxMessages"` записывается в одной транзакции с текущими ставками. Поля: `Id` (UUID, PK и идентификатор события), `OccurredOnUtc`, `Exchange` (`varchar(32)`), `Symbol` (`varchar(64)`), nullable `NextFundingTime` (`timestamptz`), nullable `ProcessedOnUtc`, `Attempts`, nullable `Error`. `Exchange`, `Symbol` и `NextFundingTime` — снимок события на момент записи, а не ссылка на изменяемую текущую ставку. При публикации событие собирается из этих колонок. Опубликованные строки старше `CurrentMarketDataOutbox:RetentionDays` (7 дней) раз в сутки удаляет `OutboxCleanupService`.
 
 Индекс `(ProcessedOnUtc, OccurredOnUtc)` обслуживает выборку ожидающих событий. Один последовательный dispatcher читает их без lease, публикует в RabbitMQ и отмечает `ProcessedOnUtc` только после publisher confirm без returned message. `Attempts` считает неудачные попытки, `Error` содержит последнюю ошибку и очищается при успехе. Сбой между confirm и отметкой допускает повторную доставку и повторный API-запрос; upsert истории предотвращает дубли строк.
 
@@ -52,7 +52,7 @@ Inbox отсутствует. Каждая доставка вызывает с�
 
 Исходники миграций и model snapshots находятся в:
 
-- [Миграции CurrentRates](../src/Modules/CurrentRates/Persistence/Migrations)
+- [Миграции CurrentMarketData](../src/Modules/CurrentMarketData/Persistence/Migrations)
 - [Миграции HistoricalRates](../src/Modules/HistoricalRates/Persistence/Migrations)
 
 Применение из корня репозитория:

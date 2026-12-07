@@ -1,16 +1,16 @@
-using FundingMonitor.CurrentRates.Persistence;
+using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace FundingMonitor.DatabaseMigrator;
 
 public sealed class ModuleDatabaseMigrator(
-    CurrentRatesDbContext currentRates,
+    CurrentMarketDataDbContext currentMarketData,
     HistoricalRatesDbContext historicalRates)
 {
     public async Task MigrateAsync(CancellationToken cancellationToken = default)
     {
-        await currentRates.Database.MigrateAsync(cancellationToken);
+        await currentMarketData.Database.MigrateAsync(cancellationToken);
         await historicalRates.Database.MigrateAsync(cancellationToken);
     }
 }

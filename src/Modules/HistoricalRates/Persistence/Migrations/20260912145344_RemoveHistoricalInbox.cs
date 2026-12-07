@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace FundingMonitor.HistoricalRates.Infrastructure.Persistence.Migrations
+namespace FundingMonitor.HistoricalRates.Persistence.Migrations
 {
     /// <inheritdoc />
     public partial class RemoveHistoricalInbox : Migration

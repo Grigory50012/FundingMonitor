@@ -17,13 +17,13 @@ public sealed class ProjectReferenceRulesTests
             ["FundingMonitor.ApiHost"] =
             [
                 "FundingMonitor.ExchangeIntegration",
-                "FundingMonitor.CurrentRates",
+                "FundingMonitor.CurrentMarketData",
                 "FundingMonitor.HistoricalRates",
                 "FundingMonitor.Arbitrage"
             ],
             ["FundingMonitor.DatabaseMigrator"] =
             [
-                "FundingMonitor.CurrentRates",
+                "FundingMonitor.CurrentMarketData",
                 "FundingMonitor.HistoricalRates"
             ]
         };
@@ -34,17 +34,17 @@ public sealed class ProjectReferenceRulesTests
             "FundingMonitor.ExchangeIntegration.Contracts",
             "FundingMonitor.SharedKernel"
         ];
-        allowed["FundingMonitor.CurrentRates.Contracts"] = ["FundingMonitor.SharedKernel"];
+        allowed["FundingMonitor.CurrentMarketData.Contracts"] = ["FundingMonitor.SharedKernel"];
         allowed["FundingMonitor.HistoricalRates.Contracts"] = ["FundingMonitor.SharedKernel"];
         allowed["FundingMonitor.HistoricalRates"] =
         [
             "FundingMonitor.SharedKernel", "FundingMonitor.ExchangeIntegration.Contracts",
-            "FundingMonitor.CurrentRates.Contracts", "FundingMonitor.HistoricalRates.Contracts",
+            "FundingMonitor.CurrentMarketData.Contracts", "FundingMonitor.HistoricalRates.Contracts",
             "FundingMonitor.Messaging"
         ];
-        allowed["FundingMonitor.CurrentRates"] =
+        allowed["FundingMonitor.CurrentMarketData"] =
         [
-            "FundingMonitor.CurrentRates.Contracts",
+            "FundingMonitor.CurrentMarketData.Contracts",
             "FundingMonitor.ExchangeIntegration.Contracts",
             "FundingMonitor.SharedKernel",
             "FundingMonitor.Messaging"
@@ -52,7 +52,7 @@ public sealed class ProjectReferenceRulesTests
         allowed["FundingMonitor.Arbitrage"] =
         [
             "FundingMonitor.SharedKernel",
-            "FundingMonitor.CurrentRates.Contracts",
+            "FundingMonitor.CurrentMarketData.Contracts",
             "FundingMonitor.HistoricalRates.Contracts"
         ];
 

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.Messaging;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;

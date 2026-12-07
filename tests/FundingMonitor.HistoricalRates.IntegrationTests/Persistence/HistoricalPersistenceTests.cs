@@ -1,7 +1,6 @@
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
-using FundingMonitor.HistoricalRates.IntegrationTests.Infrastructure;
 using FundingMonitor.HistoricalRates.Persistence;
+using FundingMonitor.HistoricalRates.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;

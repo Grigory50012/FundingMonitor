@@ -1,4 +1,4 @@
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
@@ -9,7 +9,7 @@ namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 /// </summary>
 internal sealed record FundingArbitrageOpportunity
 {
-    private FundingArbitrageOpportunity(CurrentRateView a, CurrentRateView b)
+    private FundingArbitrageOpportunity(CurrentMarketDataView a, CurrentMarketDataView b)
     {
         A = a;
         B = b;
@@ -19,10 +19,10 @@ internal sealed record FundingArbitrageOpportunity
         Long = ReferenceEquals(Short, a) ? b : a;
     }
 
-    public CurrentRateView A { get; }
-    public CurrentRateView B { get; }
-    public CurrentRateView Short { get; }
-    public CurrentRateView Long { get; }
+    public CurrentMarketDataView A { get; }
+    public CurrentMarketDataView B { get; }
+    public CurrentMarketDataView Short { get; }
+    public CurrentMarketDataView Long { get; }
 
     public Symbol Symbol => A.Symbol;
     public decimal FundingRateA => A.FundingRate!.Value;
@@ -42,7 +42,7 @@ internal sealed record FundingArbitrageOpportunity
     internal static FundingArbitrageOpportunity? TryCreate(ArbitragePair pair, DateTimeOffset now) =>
         HasFunding(pair.A, now) && HasFunding(pair.B, now) ? new FundingArbitrageOpportunity(pair.A, pair.B) : null;
 
-    private static bool HasFunding(CurrentRateView rate, DateTimeOffset now) =>
+    private static bool HasFunding(CurrentMarketDataView rate, DateTimeOffset now) =>
         rate is { FundingRate: not null, FundingIntervalHours: > 0, BidPrice: not null, AskPrice: not null } &&
         rate.NextFundingTime > now;
 }

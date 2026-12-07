@@ -1,4 +1,5 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.ExchangeIntegration.GetExchangeHealth;
 using FundingMonitor.ExchangeIntegration.Gateways;
 using FundingMonitor.SharedKernel;
 using Microsoft.AspNetCore.Mvc;

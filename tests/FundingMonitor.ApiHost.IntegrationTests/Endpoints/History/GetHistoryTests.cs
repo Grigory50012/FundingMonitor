@@ -1,7 +1,6 @@
 using System.Net.Http.Json;
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
-using FundingMonitor.HistoricalRates.GetHistory;
 using FundingMonitor.HistoricalRates.Persistence;
+using FundingMonitor.HistoricalRates.GetHistory;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

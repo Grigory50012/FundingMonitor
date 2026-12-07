@@ -47,7 +47,7 @@ DashboardPage
 
 `FuturesPanel` загружает `/Arbitrage/futures` своим `useQuery`. Общий таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга и строки выбранной в истории монеты (`historyOpportunities`, из них — живые ставки графика); текущие ставки не опрашиваются; при остановленном автообновлении таймер ничего не запускает. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключения в `features/arbitrage`: `FuturesPanel.tsx` импортирует `CompactFilter` из `features/filters`, а `FuturesPanel.tsx` и `ArbitrageControls.tsx` — `parsePercent` из `widgets/dashboard/useDashboardData`.
 
-Backend состоит из модулей `CurrentRates`, `HistoricalRates`, `Arbitrage` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
+Backend состоит из модулей `CurrentMarketData`, `HistoricalRates`, `Arbitrage` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
 
 ## State
 

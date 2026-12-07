@@ -18,9 +18,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ExchangeIntegration", "Exch
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.ExchangeIntegration.Contracts", "src\Modules\ExchangeIntegration\FundingMonitor.ExchangeIntegration.Contracts\FundingMonitor.ExchangeIntegration.Contracts.csproj", "{AC9B10FF-98CA-4923-9759-BF128BB47EAC}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "CurrentRates", "CurrentRates", "{7C226067-E8DA-F62A-8C9D-CC0CCD916F22}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "CurrentMarketData", "CurrentMarketData", "{7C226067-E8DA-F62A-8C9D-CC0CCD916F22}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.CurrentRates.Contracts", "src\Modules\CurrentRates\FundingMonitor.CurrentRates.Contracts\FundingMonitor.CurrentRates.Contracts.csproj", "{5B2BFC90-0A32-44E2-843A-9FF0130489E9}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.CurrentMarketData.Contracts", "src\Modules\CurrentMarketData\FundingMonitor.CurrentMarketData.Contracts\FundingMonitor.CurrentMarketData.Contracts.csproj", "{5B2BFC90-0A32-44E2-843A-9FF0130489E9}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.DatabaseMigrator", "src\FundingMonitor.DatabaseMigrator\FundingMonitor.DatabaseMigrator.csproj", "{565557BE-C6E4-4A78-9CDD-47F02CB7277F}"
 EndProject
@@ -30,9 +30,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.ExchangeInte
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.ExchangeIntegration.IntegrationTests", "tests\FundingMonitor.ExchangeIntegration.IntegrationTests\FundingMonitor.ExchangeIntegration.IntegrationTests.csproj", "{445B07C5-6313-47AF-BE59-775F208E57D6}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.CurrentRates.UnitTests", "tests\FundingMonitor.CurrentRates.UnitTests\FundingMonitor.CurrentRates.UnitTests.csproj", "{B95E3082-6B0B-4F05-8A5F-BAB8E72AB9A0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.CurrentMarketData.UnitTests", "tests\FundingMonitor.CurrentMarketData.UnitTests\FundingMonitor.CurrentMarketData.UnitTests.csproj", "{B95E3082-6B0B-4F05-8A5F-BAB8E72AB9A0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.CurrentRates.IntegrationTests", "tests\FundingMonitor.CurrentRates.IntegrationTests\FundingMonitor.CurrentRates.IntegrationTests.csproj", "{ACA54BFE-E3BC-4EF1-9346-9B5D2B7D5304}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.CurrentMarketData.IntegrationTests", "tests\FundingMonitor.CurrentMarketData.IntegrationTests\FundingMonitor.CurrentMarketData.IntegrationTests.csproj", "{ACA54BFE-E3BC-4EF1-9346-9B5D2B7D5304}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.HistoricalRates.UnitTests", "tests\FundingMonitor.HistoricalRates.UnitTests\FundingMonitor.HistoricalRates.UnitTests.csproj", "{528C078B-251F-4FA4-A488-2C696471D0D2}"
 EndProject
@@ -42,7 +42,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.Arbitrage.Un
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.Arbitrage", "src\Modules\Arbitrage\FundingMonitor.Arbitrage.csproj", "{AAC854C3-3894-45E6-802B-1E134958CE72}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.CurrentRates", "src\Modules\CurrentRates\FundingMonitor.CurrentRates.csproj", "{FB22EE1A-1FE3-4317-B50E-95CCD4D0B447}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.CurrentMarketData", "src\Modules\CurrentMarketData\FundingMonitor.CurrentMarketData.csproj", "{FB22EE1A-1FE3-4317-B50E-95CCD4D0B447}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FundingMonitor.HistoricalRates", "src\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj", "{20C30304-9FBF-4F02-BC34-4B65F9C83917}"
 EndProject

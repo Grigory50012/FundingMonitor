@@ -2,7 +2,7 @@ using FundingMonitor.ExchangeIntegration.Gateways;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
-namespace FundingMonitor.ExchangeIntegration;
+namespace FundingMonitor.ExchangeIntegration.GetExchangeHealth;
 
 [ApiController]
 [Route("api/v1/exchanges")]

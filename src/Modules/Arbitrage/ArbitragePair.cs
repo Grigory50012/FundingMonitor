@@ -1,9 +1,9 @@
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage;
 
-internal sealed record ArbitragePair(CurrentRateView A, CurrentRateView B)
+internal sealed record ArbitragePair(CurrentMarketDataView A, CurrentMarketDataView B)
 {
     internal static decimal CalculatePriceSpreadPercent(decimal bidShort, decimal askLong) =>
         100m * (bidShort - askLong) / ((bidShort + askLong) / 2m);

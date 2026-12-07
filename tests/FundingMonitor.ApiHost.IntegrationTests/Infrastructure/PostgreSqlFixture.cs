@@ -1,7 +1,6 @@
-using FundingMonitor.CurrentRates.Persistence;
+using FundingMonitor.CurrentMarketData.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using FundingMonitor.DatabaseMigrator;
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using Testcontainers.PostgreSql;
 using Xunit;
@@ -28,7 +27,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             await new ModuleDatabaseMigrator(
-                scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>(),
+                scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>(),
                 scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>())
                 .MigrateAsync(TestContext.Current.CancellationToken);
         }
@@ -52,7 +51,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
     internal async Task SeedAsync(params CurrentFundingRateDb[] rates)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<CurrentRatesDbContext>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
         dbContext.CurrentFundingRates.AddRange(rates);
         await dbContext.SaveChangesAsync();
     }

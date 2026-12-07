@@ -12,7 +12,7 @@ namespace FundingMonitor.ArchitectureTests;
 internal static class ArchitectureGuard
 {
     private const string ArbitrageAssembly = "FundingMonitor.Arbitrage";
-    private const string CurrentRatesAssembly = "FundingMonitor.CurrentRates";
+    private const string CurrentMarketDataAssembly = "FundingMonitor.CurrentMarketData";
     private const string HistoricalRatesAssembly = "FundingMonitor.HistoricalRates";
     private const string ExchangeIntegrationAssembly = "FundingMonitor.ExchangeIntegration";
     private const string ExchangeIntegrationContracts = "FundingMonitor.ExchangeIntegration.Contracts";
@@ -51,9 +51,9 @@ internal static class ArchitectureGuard
             foreach (var handle in metadata.TypeReferences)
             {
                 var reference = metadata.GetTypeReference(handle);
-                if (metadata.GetString(reference.Namespace) == "FundingMonitor.CurrentRates.Contracts" &&
+                if (metadata.GetString(reference.Namespace) == "FundingMonitor.CurrentMarketData.Contracts" &&
                     metadata.GetString(reference.Name) != "FundingRateChangedIntegrationEvent")
-                    failures.Add($"{owner}: only the CurrentRates funding event may be referenced");
+                    failures.Add($"{owner}: only the CurrentMarketData funding event may be referenced");
             }
         }
         foreach (var handle in metadata.TypeDefinitions)
@@ -99,21 +99,21 @@ internal static class ArchitectureGuard
             return owner == "FundingMonitor.ApiHost"
                 ? null : "only the host may reference the ExchangeIntegration module";
         if (owner == ArbitrageAssembly)
-            return target is "FundingMonitor.SharedKernel" or "FundingMonitor.CurrentRates.Contracts"
+            return target is "FundingMonitor.SharedKernel" or "FundingMonitor.CurrentMarketData.Contracts"
                 or "FundingMonitor.HistoricalRates.Contracts"
                 ? null : "foreign module dependency outside the approved matrix";
         if (target == ArbitrageAssembly)
             return owner == "FundingMonitor.ApiHost"
                 ? null : "only the host may reference the Arbitrage module";
-        if (owner == CurrentRatesAssembly)
-            return target is "FundingMonitor.CurrentRates.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
+        if (owner == CurrentMarketDataAssembly)
+            return target is "FundingMonitor.CurrentMarketData.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
                 or "FundingMonitor.SharedKernel" or "FundingMonitor.Messaging"
                 ? null : "foreign module dependency outside the approved matrix";
-        if (target == CurrentRatesAssembly)
+        if (target == CurrentMarketDataAssembly)
             return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
-                ? null : "foreign module dependency on CurrentRates implementation";
+                ? null : "foreign module dependency on CurrentMarketData implementation";
         if (owner == HistoricalRatesAssembly)
-            return target is "FundingMonitor.CurrentRates.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
+            return target is "FundingMonitor.CurrentMarketData.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
                 or "FundingMonitor.HistoricalRates.Contracts"
                 or "FundingMonitor.SharedKernel" or "FundingMonitor.Messaging"
                 ? null : "foreign module dependency outside the approved matrix";

@@ -17,7 +17,7 @@ APR (Annual Percentage Rate) — ключевая метрика для арби
 ### Текущий APR (на одну ставку)
 
 ```csharp
-// SharedKernel/FundingApr.cs; CurrentRatesReader returns 0 when the rate or interval is unknown
+// SharedKernel/FundingApr.cs; CurrentMarketDataReader returns 0 when the rate or interval is unknown
 public static decimal Calculate(decimal rate, decimal intervalHours) =>
     rate * 100m * 24m / intervalHours * 365m;
 ```

@@ -1,6 +1,4 @@
-using FundingMonitor.CurrentRates.Infrastructure.Persistence;
-using FundingMonitor.CurrentRates.Persistence;
-using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
+using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -19,7 +17,7 @@ public sealed class MessagingSchemaUpgradeTests
         var ct = TestContext.Current.CancellationToken;
         await using var container = new PostgreSqlBuilder("postgres:17-alpine").Build();
         await container.StartAsync(ct);
-        await using var current = new CurrentRatesDbContext(new DbContextOptionsBuilder<CurrentRatesDbContext>()
+        await using var current = new CurrentMarketDataDbContext(new DbContextOptionsBuilder<CurrentMarketDataDbContext>()
             .UseNpgsql(container.GetConnectionString(), options => options.MigrationsHistoryTable("__EFMigrationsHistory", "current_rates")).Options);
         await using var history = new HistoricalRatesDbContext(new DbContextOptionsBuilder<HistoricalRatesDbContext>()
             .UseNpgsql(container.GetConnectionString(), options => options.MigrationsHistoryTable("__EFMigrationsHistory", "historical_rates")).Options);
@@ -31,7 +29,7 @@ public sealed class MessagingSchemaUpgradeTests
         await using (var seed = new NpgsqlCommand("""
             INSERT INTO current_rates."OutboxMessages"
                 ("Id", "Type", "Payload", "OccurredOnUtc", "Attempts", "Error", "LockOwner", "LockedUntilUtc")
-            VALUES ('20000000-0000-0000-0000-000000000001', 'FundingMonitor.CurrentRates.Contracts.FundingRateChangedIntegrationEvent',
+            VALUES ('20000000-0000-0000-0000-000000000001', 'FundingMonitor.CurrentMarketData.Contracts.FundingRateChangedIntegrationEvent',
                 @payload::jsonb, '2026-09-12T00:00:00Z', 2, 'offline', 'stopped-instance', '2099-01-01T00:00:00Z');
             INSERT INTO current_rates."CurrentFundingRates"
                 ("Exchange", "NormalizedSymbol", "BaseAsset", "QuoteAsset", "MarkPrice", "IndexPrice",

@@ -44,7 +44,7 @@ docker exec funding_monitor_rabbitmq rabbitmqctl list_queues name consumers mess
 
 При работающем ApiHost каждая collection queue имеет по умолчанию 10 consumers: три независимых worker pool с `prefetch=1` и manual ACK. `historical-rates.dead` не имеет автоматического consumer. Просмотр и replay выполняются оператором вручную после устранения причины ошибки.
 
-CurrentRates отправляет события через PostgreSQL Outbox и publisher confirms. HistoricalRates сохраняет историю одним атомарным upsert до ACK. Inbox отсутствует; повторная доставка повторяет API-запрос, но не создаёт дубли строк. Retry/DLQ также подтверждаются брокером перед ACK исходного сообщения. После остановки ApiHost число consumers становится нулевым; ошибки внешних бирж и географические ограничения диагностируются отдельно от topology брокера.
+CurrentMarketData отправляет события через PostgreSQL Outbox и publisher confirms. HistoricalRates сохраняет историю одним атомарным upsert до ACK. Inbox отсутствует; повторная доставка повторяет API-запрос, но не создаёт дубли строк. Retry/DLQ также подтверждаются брокером перед ACK исходного сообщения. После остановки ApiHost число consumers становится нулевым; ошибки внешних бирж и географические ограничения диагностируются отдельно от topology брокера.
 
 ## Consumer acknowledgement timeout
 

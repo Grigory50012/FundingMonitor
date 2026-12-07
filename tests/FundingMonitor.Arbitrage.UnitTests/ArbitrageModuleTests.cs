@@ -1,6 +1,6 @@
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
 using FundingMonitor.Arbitrage.GetFuturesArbitrage;
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +15,7 @@ public sealed class ArbitrageModuleTests
     public async Task SeparateRequests_RecalculatePairsInStableOrder()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<ICurrentRatesModule>(new StubCurrentRatesModule([
+        services.AddSingleton<ICurrentMarketDataModule>(new StubCurrentMarketDataModule([
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true),
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true)
         ]));
@@ -39,7 +39,7 @@ public sealed class ArbitrageModuleTests
     public async Task DetectAsync_DropsRatesWhenTheyBecomeStale()
     {
         var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
-        var current = new StubCurrentRatesModule([
+        var current = new StubCurrentMarketDataModule([
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true, time.Now),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true, time.Now)
         ]);
@@ -58,7 +58,7 @@ public sealed class ArbitrageModuleTests
     {
         var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
         var payment = time.Now.AddSeconds(10);
-        var current = new StubCurrentRatesModule([
+        var current = new StubCurrentMarketDataModule([
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0m, 0m, true, time.Now)
                 with { NextFundingTime = payment },
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true, time.Now),
@@ -87,7 +87,7 @@ public sealed class ArbitrageModuleTests
     public void AddArbitrageModule_ResolvesGetFundingArbitrageHandler()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<ICurrentRatesModule>(new StubCurrentRatesModule([]));
+        services.AddSingleton<ICurrentMarketDataModule>(new StubCurrentMarketDataModule([]));
         services.AddArbitrageModule(new ConfigurationManager());
 
         using var provider = services.BuildServiceProvider();
@@ -101,7 +101,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_TwoFreshExchanges_ReturnsCalculatedOpportunity()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true)
@@ -125,7 +125,7 @@ public sealed class ArbitrageModuleTests
     {
         var binanceSeen = DateTimeOffset.UtcNow.AddSeconds(-2);
         var bybitSeen = DateTimeOffset.UtcNow.AddSeconds(-90);
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true, binanceSeen),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true, bybitSeen)
@@ -142,7 +142,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_ReturnsLiquidityAndRateLimitsOfEachLeg()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true) with
                 { Volume24hUsd = 5_000_000m, OpenInterestUsd = 2_000_000m, FundingRateCap = 0.02m, FundingRateFloor = -0.015m },
@@ -165,7 +165,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_MinVolume_KeepsPairsWhereBothLegsTradeEnough()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true) with { Volume24hUsd = 5_000_000m },
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true) with { Volume24hUsd = 1_000_000m },
@@ -186,7 +186,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_PairWithZeroAprSpread_IsHidden()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0m, 0m, true),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, 0m, 0m, true),
@@ -204,7 +204,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_InactiveRate_ReturnsEmpty()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, false),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true)
@@ -220,7 +220,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_StaleRate_ReturnsEmpty()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create(
                 "Binance",
@@ -243,7 +243,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_ResultCannotBeMutated()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true)
@@ -260,7 +260,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_AppliesAllFiltersAndInclusiveBoundaries()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 99m, 0.00002m, 3m, true),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 101m, 0.00001m, 1m, true),
@@ -286,7 +286,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_ZeroPriceLimitKeepsFavorableSpreads()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 99m, 0.00001m, 1m, true),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 101m, 0.00002m, 3m, true),
@@ -302,7 +302,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task HandleAsync_UnknownIntervalIsExcluded()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 101m, 0.00002m, 3m, true),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, 0.00001m, 0m, true, intervalHours: null)
@@ -320,7 +320,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task FuturesSelectsPriceDirectionAndAppliesInclusiveFilters()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 99m, 0.00002m, 10m, true),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 101m, 0.00001m, 2m, true),
@@ -346,7 +346,7 @@ public sealed class ArbitrageModuleTests
     [Fact]
     public async Task FuturesWithUnknownAprIsAvailableOnlyWithoutAprLimit()
     {
-        var current = new StubCurrentRatesModule(
+        var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 99m, 0m, 0m, true)
                 with { FundingRate = null },
@@ -362,22 +362,22 @@ public sealed class ArbitrageModuleTests
         Assert.Empty(await handler.HandleAsync(query with { MaxAdverseAprPercent = 100m }, token));
     }
 
-    private sealed class StubCurrentRatesModule(IReadOnlyList<CurrentRateView> rates) : ICurrentRatesModule
+    private sealed class StubCurrentMarketDataModule(IReadOnlyList<CurrentMarketDataView> rates) : ICurrentMarketDataModule
     {
-        public Task<IReadOnlyList<CurrentRateView>> GetCurrentRatesAsync(
-            CurrentRatesQuery query,
+        public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(
+            CurrentMarketDataQuery query,
             CancellationToken cancellationToken) => Task.FromResult(rates);
     }
 
     private static GetFundingArbitrageHandler CreateHandler(
-        ICurrentRatesModule currentRates,
+        ICurrentMarketDataModule currentMarketData,
         FundingArbitrageOptions options) =>
         new(
-            new FundingArbitrageDetector(new ArbitrageQuotes(currentRates, Options.Create(options), TimeProvider.System)));
+            new FundingArbitrageDetector(new ArbitrageQuotes(currentMarketData, Options.Create(options), TimeProvider.System)));
 
     private static class TestCurrentRate
     {
-        public static CurrentRateView Create(
+        public static CurrentMarketDataView Create(
             string exchange,
             string symbol,
             decimal markPrice,

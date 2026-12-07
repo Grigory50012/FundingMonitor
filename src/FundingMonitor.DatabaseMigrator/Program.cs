@@ -1,4 +1,4 @@
-using FundingMonitor.CurrentRates;
+using FundingMonitor.CurrentMarketData;
 using FundingMonitor.HistoricalRates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -17,7 +17,7 @@ internal static class Program
         try
         {
 
-            builder.Services.AddCurrentRatesPersistence(builder.Configuration);
+            builder.Services.AddCurrentMarketDataPersistence(builder.Configuration);
             builder.Services.AddHistoricalRatesPersistence(builder.Configuration);
             builder.Services.AddScoped<ModuleDatabaseMigrator>();
             using var host = builder.Build();
