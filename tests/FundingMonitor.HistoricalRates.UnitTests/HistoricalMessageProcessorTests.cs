@@ -246,10 +246,6 @@ public sealed class HistoricalMessageProcessorTests
         public Task<IReadOnlyList<HistoricalFundingRate>> GetHistoryAsync(
             HistoricalRatesQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<DateTimeOffset?> GetLastFundingTimeAsync(
-            ExchangeId exchange, Symbol symbol, CancellationToken cancellationToken) =>
-            Task.FromResult<DateTimeOffset?>(null);
-
         public Task StoreHistoryAsync(
             IReadOnlyCollection<HistoricalFundingRate> rates, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
