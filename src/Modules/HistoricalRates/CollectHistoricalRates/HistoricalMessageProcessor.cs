@@ -146,8 +146,8 @@ internal sealed class HistoricalMessageProcessor(
             integrationEvent.EventId,
             integrationEvent.EventId,
             integrationEvent.OccurredOnUtc,
-            "funding-rate.changed",
-            1,
+            FundingRateChangedIntegrationEvent.MessageType,
+            FundingRateChangedIntegrationEvent.MessageVersion,
             integrationEvent);
         var headers = new Dictionary<string, object?>
         {

@@ -67,12 +67,12 @@ internal sealed class OutboxPublisher(
                 message.Id,
                 message.Id,
                 message.OccurredOnUtc,
-                "funding-rate.changed",
-                1,
+                FundingRateChangedIntegrationEvent.MessageType,
+                FundingRateChangedIntegrationEvent.MessageVersion,
                 integrationEvent);
             var publishResult = await messagePublisher.PublishAsync(
-                "current-rates.events",
-                $"funding-rate.changed.{integrationEvent.Exchange.Value.ToLowerInvariant()}",
+                FundingRateChangedIntegrationEvent.ExchangeName,
+                FundingRateChangedIntegrationEvent.GetRoutingKey(integrationEvent.Exchange),
                 envelope,
                 null,
                 cancellationToken);

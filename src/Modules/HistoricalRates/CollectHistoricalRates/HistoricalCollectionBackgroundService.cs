@@ -148,7 +148,8 @@ internal sealed class HistoricalCollectionBackgroundService(
         var integrationEvent = envelope.Payload;
         if (envelope.MessageId == Guid.Empty || integrationEvent is null ||
             integrationEvent.EventId != envelope.MessageId || integrationEvent.Exchange != exchange ||
-            envelope.MessageType != "funding-rate.changed" || envelope.Version != 1)
+            envelope.MessageType != FundingRateChangedIntegrationEvent.MessageType ||
+            envelope.Version != FundingRateChangedIntegrationEvent.MessageVersion)
             throw new JsonException("Message envelope violates queue invariants.");
 
         return (integrationEvent, ReadRetryCount(delivery.BasicProperties.Headers));
