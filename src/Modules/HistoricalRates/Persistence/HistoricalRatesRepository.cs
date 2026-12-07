@@ -57,6 +57,14 @@ internal sealed class HistoricalRatesRepository(
         return dbContext.Database.ExecuteSqlRawAsync(sql, parameters, cancellationToken);
     }
 
+    public Task<DateTimeOffset?> GetLastFundingTimeAsync(
+        ExchangeId exchange,
+        Symbol symbol,
+        CancellationToken cancellationToken) =>
+        dbContext.HistoricalFundingRates.AsNoTracking()
+            .Where(item => item.Exchange == exchange.Value && item.NormalizedSymbol == symbol.Value)
+            .MaxAsync(item => (DateTimeOffset?)item.FundingTime, cancellationToken);
+
     public async Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
         DateTimeOffset since,
         DateTimeOffset until,
