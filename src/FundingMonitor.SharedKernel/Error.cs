@@ -3,8 +3,6 @@ namespace FundingMonitor.SharedKernel;
 public enum ErrorType
 {
     Validation,
-    NotFound,
-    Conflict,
     Timeout,
     Unavailable
 }

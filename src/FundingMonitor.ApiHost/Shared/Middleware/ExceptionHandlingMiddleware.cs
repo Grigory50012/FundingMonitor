@@ -1,6 +1,5 @@
 using FundingMonitor.ApiHost.Shared.ProblemDetails;
 using System.Diagnostics;
-using System.Net;
 using System.Text.Json;
 
 namespace FundingMonitor.ApiHost.Shared.Middleware;
@@ -8,26 +7,23 @@ namespace FundingMonitor.ApiHost.Shared.Middleware;
 /// <summary>
 ///     Middleware для глобальной обработки исключений в HTTP pipeline
 /// </summary>
-public class ExceptionHandlingMiddleware
+public class ExceptionHandlingMiddleware(
+    RequestDelegate next,
+    ILogger<ExceptionHandlingMiddleware> logger,
+    IHostApplicationLifetime? lifetime = null)
 {
-    private readonly ILogger<ExceptionHandlingMiddleware> _logger;
-    private readonly RequestDelegate _next;
-    private readonly IHostApplicationLifetime? _lifetime;
+    private const string ErrorTypeBase = "https://api.fundingmonitor.dev/errors/";
 
-    public ExceptionHandlingMiddleware(
-        RequestDelegate next,
-        ILogger<ExceptionHandlingMiddleware> logger, IHostApplicationLifetime? lifetime = null)
+    private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        _next = next;
-        _logger = logger;
-        _lifetime = lifetime;
-    }
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
 
     public async Task InvokeAsync(HttpContext context)
     {
         try
         {
-            await _next(context);
+            await next(context);
         }
         catch (Exception ex)
         {
@@ -39,159 +35,62 @@ public class ExceptionHandlingMiddleware
     {
         var requestId = Activity.Current?.Id ?? context.TraceIdentifier;
         var path = context.Request.Path;
-        var method = context.Request.Method;
-
-        // Определяем тип ошибки и статус код
-        int statusCode;
-        ApiProblemDetails problemDetails;
-
-        switch (exception)
-        {
-            // Ошибки валидации (ArgumentException и производные)
-            case ArgumentException argEx:
-                statusCode = (int)HttpStatusCode.BadRequest;
-                problemDetails = CreateValidationProblemDetails(argEx, path, requestId);
-                break;
-
-            // Ошибки "не найдено"
-            case KeyNotFoundException:
-                statusCode = (int)HttpStatusCode.NotFound;
-                problemDetails = CreateNotFoundProblemDetails(path, requestId);
-                break;
-
-            // Ошибки API бирж (не пробрасываем детали наружу)
-            case HttpRequestException:
-                statusCode = (int)HttpStatusCode.BadGateway;
-                problemDetails = CreateServerProblemDetails(path, requestId, "Exchange API error");
-                break;
-
-            // Таймауты
-            case TimeoutException:
-                statusCode = (int)HttpStatusCode.GatewayTimeout;
-                problemDetails = CreateTimeoutProblemDetails(path, requestId);
-                break;
-
-            // Операция отменена (не считаем ошибкой)
-            case OperationCanceledException:
-                statusCode = (int)HttpStatusCode.ServiceUnavailable;
-                problemDetails = CreateServiceUnavailableProblemDetails(path, requestId);
-                break;
-
-            // Все остальные исключения — 500
-            default:
-                statusCode = (int)HttpStatusCode.InternalServerError;
-                problemDetails = CreateServerProblemDetails(path, requestId);
-                break;
-        }
+        var problemDetails = CreateProblemDetails(exception, path, requestId);
 
         var cancelled = exception is OperationCanceledException &&
-            (context.RequestAborted.IsCancellationRequested || _lifetime?.ApplicationStopping.IsCancellationRequested == true);
+            (context.RequestAborted.IsCancellationRequested || lifetime?.ApplicationStopping.IsCancellationRequested == true);
         var level = cancelled ? LogLevel.Information
-            : statusCode < 500 ? LogLevel.Warning : LogLevel.Error;
+            : problemDetails.Status < 500 ? LogLevel.Warning : LogLevel.Error;
         context.Items[RequestLoggingMiddleware.ExceptionKey] = exception;
         if (!context.Items.ContainsKey(RequestLoggingMiddleware.ActiveKey))
-            _logger.Log(level, cancelled ? null : exception,
-                "Request failed: {Method} {Path} [RequestId={RequestId}]", method, path, requestId);
+            logger.Log(level, cancelled ? null : exception,
+                "Request failed: {Method} {Path} [RequestId={RequestId}]", context.Request.Method, path, requestId);
         if (cancelled)
             context.Items["FundingMonitor.RequestCancelled"] = true;
 
-        // Формируем ответ
         context.Response.ContentType = "application/problem+json";
-        context.Response.StatusCode = statusCode;
-
-        var options = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            WriteIndented = false
-        };
-
-        var json = JsonSerializer.Serialize(problemDetails, options);
-        await context.Response.WriteAsync(json);
+        context.Response.StatusCode = problemDetails.Status;
+        // Serialize the runtime type so the validation errors are included.
+        await context.Response.WriteAsync(
+            JsonSerializer.Serialize(problemDetails, problemDetails.GetType(), JsonOptions));
     }
 
-    private static ApiValidationProblemDetails CreateValidationProblemDetails(
-        ArgumentException ex,
-        string path,
-        string requestId)
-    {
-        return new ApiValidationProblemDetails
+    private static ApiProblemDetails CreateProblemDetails(Exception exception, string path, string requestId) =>
+        exception switch
         {
-            Type = "https://api.fundingmonitor.dev/errors/validation-error",
-            Title = "Validation Error",
-            Status = 400,
-            Detail = ex.Message,
-            Instance = path,
-            RequestId = requestId,
-            Timestamp = DateTime.UtcNow,
-            Errors = new Dictionary<string, string[]>
+            ArgumentException argEx => new ApiValidationProblemDetails
             {
-                { ex.ParamName ?? "unknown", new[] { ex.Message } }
-            }
+                Type = ErrorTypeBase + "validation-error",
+                Title = "Validation Error",
+                Status = StatusCodes.Status400BadRequest,
+                Detail = argEx.Message,
+                Instance = path,
+                RequestId = requestId,
+                Timestamp = DateTime.UtcNow,
+                Errors = new Dictionary<string, string[]> { [argEx.ParamName ?? "unknown"] = [argEx.Message] }
+            },
+            KeyNotFoundException => Create(StatusCodes.Status404NotFound, "not-found", "Not Found",
+                "The requested resource was not found", path, requestId),
+            // Exchange API errors: the details are not passed to the client.
+            HttpRequestException => Create(StatusCodes.Status502BadGateway, "server-error", "Bad Gateway",
+                "Exchange API error", path, requestId),
+            TimeoutException => Create(StatusCodes.Status504GatewayTimeout, "timeout", "Gateway Timeout",
+                "The upstream server failed to respond in time", path, requestId),
+            OperationCanceledException => Create(StatusCodes.Status503ServiceUnavailable, "service-unavailable",
+                "Service Unavailable", "The service is temporarily unavailable", path, requestId),
+            _ => Create(StatusCodes.Status500InternalServerError, "server-error", "Internal Server Error",
+                "An error occurred while processing your request", path, requestId)
         };
-    }
 
-    private static ApiNotFoundProblemDetails CreateNotFoundProblemDetails(
-        string path,
-        string requestId)
+    private static ApiProblemDetails Create(
+        int status, string type, string title, string detail, string path, string requestId) => new()
     {
-        return new ApiNotFoundProblemDetails
-        {
-            Type = "https://api.fundingmonitor.dev/errors/not-found",
-            Title = "Not Found",
-            Status = 404,
-            Detail = "The requested resource was not found",
-            Instance = path,
-            RequestId = requestId,
-            Timestamp = DateTime.UtcNow
-        };
-    }
-
-    private static ApiServerProblemDetails CreateServerProblemDetails(
-        string path,
-        string requestId,
-        string? detail = null)
-    {
-        return new ApiServerProblemDetails
-        {
-            Type = "https://api.fundingmonitor.dev/errors/server-error",
-            Title = "Internal Server Error",
-            Status = 500,
-            Detail = detail ?? "An error occurred while processing your request",
-            Instance = path,
-            RequestId = requestId,
-            Timestamp = DateTime.UtcNow
-        };
-    }
-
-    private static ApiTimeoutProblemDetails CreateTimeoutProblemDetails(
-        string path,
-        string requestId)
-    {
-        return new ApiTimeoutProblemDetails
-        {
-            Type = "https://api.fundingmonitor.dev/errors/timeout",
-            Title = "Gateway Timeout",
-            Status = 504,
-            Detail = "The upstream server failed to respond in time",
-            Instance = path,
-            RequestId = requestId,
-            Timestamp = DateTime.UtcNow
-        };
-    }
-
-    private static ApiServiceUnavailableProblemDetails CreateServiceUnavailableProblemDetails(
-        string path,
-        string requestId)
-    {
-        return new ApiServiceUnavailableProblemDetails
-        {
-            Type = "https://api.fundingmonitor.dev/errors/service-unavailable",
-            Title = "Service Unavailable",
-            Status = 503,
-            Detail = "The service is temporarily unavailable",
-            Instance = path,
-            RequestId = requestId,
-            Timestamp = DateTime.UtcNow
-        };
-    }
+        Type = ErrorTypeBase + type,
+        Title = title,
+        Status = status,
+        Detail = detail,
+        Instance = path,
+        RequestId = requestId,
+        Timestamp = DateTime.UtcNow
+    };
 }
