@@ -1,4 +1,5 @@
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
+using FundingMonitor.CurrentRates.Contracts;
 using FundingMonitor.SharedKernel;
 using Xunit;
 
@@ -6,33 +7,37 @@ namespace FundingMonitor.Arbitrage.UnitTests;
 
 public sealed class ArbitrageCalculatorTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
+
     [Fact]
     public void CalculatedProperties_UseAprDirectionAndSignedEntrySpread()
     {
-        var opportunity = new FundingArbitrageOpportunity
-        {
-            Symbol = Symbol.Create("BTC-USDT"),
-            ExchangeA = ExchangeId.Parse("Binance"),
-            ExchangeB = ExchangeId.Parse("Bybit"),
-            BidPriceA = 98m,
-            AskPriceA = 100m,
-            BidPriceB = 99m,
-            AskPriceB = 101m,
-            FundingRateA = 0.001m,
-            FundingRateB = -0.001m,
-            AprA = -109.5m,
-            AprB = 109.5m,
-            FundingIntervalHoursA = 8,
-            FundingIntervalHoursB = 1,
-            PaymentsA = 3,
-            PaymentsB = 3
-        };
+        var opportunity = FundingArbitrageOpportunity.TryCreate(new ArbitragePair(
+            Rate("Binance", bid: 98m, ask: 100m, fundingRate: 0.001m, intervalHours: 8, apr: -109.5m),
+            Rate("Bybit", bid: 99m, ask: 101m, fundingRate: -0.001m, intervalHours: 1, apr: 109.5m)), Now);
 
+        Assert.NotNull(opportunity);
         Assert.Equal(-1m, opportunity.PriceSpread);
         Assert.Equal(-100m / 99.5m, opportunity.PriceSpreadPercent);
         Assert.Equal(0.002m, opportunity.FundingRateSpread);
         Assert.Equal(219m, opportunity.AprSpread);
-        Assert.Equal(ExchangeId.Parse("Bybit"), opportunity.ShortExchange);
-        Assert.Equal(ExchangeId.Parse("Binance"), opportunity.LongExchange);
+        Assert.Equal((3, 24), (opportunity.PaymentsA, opportunity.PaymentsB));
+        Assert.Equal(ExchangeId.Parse("Bybit"), opportunity.Short.Exchange);
+        Assert.Equal(ExchangeId.Parse("Binance"), opportunity.Long.Exchange);
     }
+
+    [Fact]
+    public void TryCreate_RejectsLegWithoutKnownInterval()
+    {
+        var pair = new ArbitragePair(
+            Rate("Binance", 100m, 100m, 0.001m, intervalHours: null, apr: 0m),
+            Rate("Bybit", 100m, 100m, 0.001m, intervalHours: 8, apr: 109.5m));
+
+        Assert.Null(FundingArbitrageOpportunity.TryCreate(pair, Now));
+    }
+
+    private static CurrentRateView Rate(
+        string exchange, decimal bid, decimal ask, decimal fundingRate, int? intervalHours, decimal apr) => new(
+        ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), bid, bid, fundingRate, intervalHours,
+        Now.AddHours(1), Now, true, apr) { BidPrice = bid, AskPrice = ask };
 }

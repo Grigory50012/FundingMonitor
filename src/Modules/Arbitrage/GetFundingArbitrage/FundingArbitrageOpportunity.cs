@@ -1,49 +1,48 @@
+using FundingMonitor.CurrentRates.Contracts;
 using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 
+/// <summary>
+/// Two legs of one symbol on different exchanges, both with a known funding rate, interval
+/// and upcoming payment. Short is the leg with the higher APR (ties: the exchange name first in order).
+/// </summary>
 internal sealed record FundingArbitrageOpportunity
 {
-    public required Symbol Symbol { get; init; }
-    public required ExchangeId ExchangeA { get; init; }
-    public required ExchangeId ExchangeB { get; init; }
-    public required decimal BidPriceA { get; init; }
-    public required decimal AskPriceA { get; init; }
-    public required decimal BidPriceB { get; init; }
-    public required decimal AskPriceB { get; init; }
-    private decimal BidShort => ShortExchange == ExchangeA ? BidPriceA : BidPriceB;
-    private decimal AskLong => ShortExchange == ExchangeA ? AskPriceB : AskPriceA;
-    public decimal PriceSpread => BidShort - AskLong;
-    public decimal PriceSpreadPercent => ArbitragePair.CalculatePriceSpreadPercent(BidShort, AskLong);
-    public required decimal FundingRateA { get; init; }
-    public required decimal FundingRateB { get; init; }
-    public decimal FundingRateSpread => FundingRateA - FundingRateB;
-    public required decimal AprA { get; init; }
-    public required decimal AprB { get; init; }
-    public int? FundingIntervalHoursA { get; init; }
-    public int? FundingIntervalHoursB { get; init; }
-    private bool HasKnownIntervals => FundingIntervalHoursA is > 0 && FundingIntervalHoursB is > 0;
-    public decimal? AprSpread => HasKnownIntervals ? Math.Abs(AprA - AprB) : null;
-    public DateTimeOffset NextFundingTimeA { get; init; }
-    public DateTimeOffset NextFundingTimeB { get; init; }
-    public required int PaymentsA { get; init; }
-    public required int PaymentsB { get; init; }
-    public DateTimeOffset LastSeenOnUtcA { get; init; }
-    public DateTimeOffset LastSeenOnUtcB { get; init; }
-    public decimal? Volume24hUsdA { get; init; }
-    public decimal? Volume24hUsdB { get; init; }
-    public decimal? OpenInterestUsdA { get; init; }
-    public decimal? OpenInterestUsdB { get; init; }
-    public decimal? FundingRateCapA { get; init; }
-    public decimal? FundingRateCapB { get; init; }
-    public decimal? FundingRateFloorA { get; init; }
-    public decimal? FundingRateFloorB { get; init; }
-    public ExchangeId? ShortExchange => HasKnownIntervals
-        ? (AprA > AprB || (AprA == AprB && string.CompareOrdinal(ExchangeA.Value, ExchangeB.Value) < 0)
-            ? ExchangeA : ExchangeB)
-        : null;
+    private FundingArbitrageOpportunity(CurrentRateView a, CurrentRateView b)
+    {
+        A = a;
+        B = b;
+        Short = a.Apr > b.Apr || (a.Apr == b.Apr && string.CompareOrdinal(a.Exchange.Value, b.Exchange.Value) < 0)
+            ? a
+            : b;
+        Long = ReferenceEquals(Short, a) ? b : a;
+    }
 
-    public ExchangeId? LongExchange => ShortExchange is { } shortExchange
-        ? (shortExchange == ExchangeA ? ExchangeB : ExchangeA)
-        : null;
+    public CurrentRateView A { get; }
+    public CurrentRateView B { get; }
+    public CurrentRateView Short { get; }
+    public CurrentRateView Long { get; }
+
+    public Symbol Symbol => A.Symbol;
+    public decimal FundingRateA => A.FundingRate!.Value;
+    public decimal FundingRateB => B.FundingRate!.Value;
+    public int FundingIntervalHoursA => A.FundingIntervalHours!.Value;
+    public int FundingIntervalHoursB => B.FundingIntervalHours!.Value;
+    public int PaymentsA => 24 / FundingIntervalHoursA;
+    public int PaymentsB => 24 / FundingIntervalHoursB;
+
+    public decimal PriceSpread => Short.BidPrice!.Value - Long.AskPrice!.Value;
+    public decimal PriceSpreadPercent =>
+        ArbitragePair.CalculatePriceSpreadPercent(Short.BidPrice!.Value, Long.AskPrice!.Value);
+    public decimal FundingRateSpread => FundingRateA - FundingRateB;
+    public decimal AprSpread => Math.Abs(A.Apr - B.Apr);
+
+    /// <summary>Returns null when a leg lacks a funding rate, an interval or a future payment time.</summary>
+    internal static FundingArbitrageOpportunity? TryCreate(ArbitragePair pair, DateTimeOffset now) =>
+        HasFunding(pair.A, now) && HasFunding(pair.B, now) ? new FundingArbitrageOpportunity(pair.A, pair.B) : null;
+
+    private static bool HasFunding(CurrentRateView rate, DateTimeOffset now) =>
+        rate is { FundingRate: not null, FundingIntervalHours: > 0, BidPrice: not null, AskPrice: not null } &&
+        rate.NextFundingTime > now;
 }
