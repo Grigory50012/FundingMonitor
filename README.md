@@ -82,9 +82,9 @@ npm run generate:api-types
 
 | Область | Стек |
 | --- | --- |
-| Backend | .NET 10, ASP.NET Core / EF Core 10.0.15, NLog 6.1.4 |
+| Backend | .NET 10, ASP.NET Core / EF Core 10.0.15, NLog 6.3.0 |
 | Database | PostgreSQL 17 |
-| Queue | RabbitMQ 4.2, RabbitMQ.Client 7.2.1 |
+| Queue | RabbitMQ 4.2, RabbitMQ.Client 7.3.0 |
 | Exchange APIs | Binance.Net 13.9.0, Bybit.Net 7.8.0, JK.OKX.Net 5.8.0 |
 | API contract | Microsoft.AspNetCore.OpenApi 10.0.15, Microsoft.OpenApi 2.13.1, Scalar 2.16.11, openapi-typescript 7.10.1 |
 | Frontend | React 19.1, TypeScript 5.8, Vite 7, TanStack Query 5, Tailwind CSS 4.2, Recharts 3.8, Axios 1.13 |
