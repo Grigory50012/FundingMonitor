@@ -116,7 +116,8 @@ public sealed class ProjectReferenceRulesTests
             .Single();
         var document = XDocument.Load(projectFile);
         return document.Descendants("ProjectReference")
-            .Select(node => Path.GetFileNameWithoutExtension(node.Attribute("Include")!.Value))
+            // MSBuild paths use '\' even on Unix, where Path does not treat it as a separator.
+            .Select(node => Path.GetFileNameWithoutExtension(node.Attribute("Include")!.Value.Replace('\\', '/')))
             .ToArray();
     }
 
