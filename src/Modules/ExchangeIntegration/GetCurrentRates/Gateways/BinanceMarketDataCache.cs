@@ -3,17 +3,27 @@ using Microsoft.Extensions.Logging;
 
 namespace FundingMonitor.ExchangeIntegration.Gateways;
 
+/// <summary>Funding interval and rate limits of one symbol, from the fundingInfo request.</summary>
+internal readonly record struct BinanceFundingInfo(int IntervalHours, decimal? Cap, decimal? Floor);
+
 /// <summary>
-/// Binance liquidity data that is too heavy to read every 5-second cycle (request weight limit
-/// 2400 a minute per IP). Open interest comes one symbol per request: a batch of the oldest
-/// symbols is refreshed in the background and the last value (in coins) is kept. The 24h volume
-/// of all symbols costs weight 40, so it is read at most once a minute.
+/// Binance data kept between 5-second cycles; the gateway itself is created per cycle.
+/// <list type="bullet">
+/// <item>Liquidity is too heavy to read every cycle (request weight limit 2400 a minute per IP).
+/// Open interest comes one symbol per request: a batch of the oldest symbols is refreshed in the
+/// background and the last value (in coins) is kept. The 24h volume of all symbols costs weight 40,
+/// so it is read at most once a minute.</item>
+/// <item>Funding intervals are read every cycle, but the last successful read is reused for up to
+/// <see cref="FundingInfoMaxAge"/> when a request fails: without intervals every pair would be
+/// dropped from the cycle.</item>
+/// </list>
 /// </summary>
-internal sealed class BinanceLiquidityCache(TimeProvider timeProvider, ILogger<BinanceLiquidityCache> logger)
+internal sealed class BinanceMarketDataCache(TimeProvider timeProvider, ILogger<BinanceMarketDataCache> logger)
 {
     /// <summary>Symbols refreshed per cycle: weight 20, about 240 a minute with 5-second cycles.</summary>
     internal const int BatchSize = 20;
     internal static readonly TimeSpan VolumeMaxAge = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan FundingInfoMaxAge = TimeSpan.FromHours(1);
     private const int Parallelism = 4;
 
     private readonly ConcurrentDictionary<string, (decimal Coins, DateTimeOffset UpdatedOnUtc)> _values =
@@ -21,6 +31,7 @@ internal sealed class BinanceLiquidityCache(TimeProvider timeProvider, ILogger<B
     private int _refreshing;
     private readonly SemaphoreSlim _volumeLock = new(1, 1);
     private (Dictionary<string, decimal> Values, DateTimeOffset FetchedOnUtc)? _volumes;
+    private FundingInfoSnapshot? _fundingInfo;
 
     /// <summary>Last known open interest in coins, or null when the symbol was not read yet.</summary>
     public decimal? Get(string symbol) => _values.TryGetValue(symbol, out var value) ? value.Coins : null;
@@ -86,6 +97,28 @@ internal sealed class BinanceLiquidityCache(TimeProvider timeProvider, ILogger<B
         }
     }
 
+    /// <summary>
+    /// Keeps a successful read of funding intervals and returns it; for a failed (empty) read returns
+    /// the last kept one while it is younger than <see cref="FundingInfoMaxAge"/>.
+    /// </summary>
+    public Dictionary<string, BinanceFundingInfo> RememberFundingInfo(Dictionary<string, BinanceFundingInfo> fresh)
+    {
+        var now = timeProvider.GetUtcNow();
+        if (fresh.Count > 0)
+        {
+            _fundingInfo = new FundingInfoSnapshot(fresh, now);
+            return fresh;
+        }
+
+        if (_fundingInfo is { } cached && now - cached.FetchedOnUtc <= FundingInfoMaxAge)
+        {
+            logger.LogInformation("Binance funding intervals reused from {FetchedOnUtc}", cached.FetchedOnUtc);
+            return cached.Values;
+        }
+
+        return fresh;
+    }
+
     internal IReadOnlyList<string> SelectBatch(IEnumerable<string> symbols) =>
         symbols
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -93,4 +126,7 @@ internal sealed class BinanceLiquidityCache(TimeProvider timeProvider, ILogger<B
             .ThenBy(symbol => symbol, StringComparer.OrdinalIgnoreCase)
             .Take(BatchSize)
             .ToArray();
+
+    // A reference type, so a cycle never sees a half-written snapshot.
+    private sealed record FundingInfoSnapshot(Dictionary<string, BinanceFundingInfo> Values, DateTimeOffset FetchedOnUtc);
 }

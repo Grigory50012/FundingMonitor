@@ -48,12 +48,12 @@ internal sealed partial class BinanceExchangeGateway
                         quote.Bid,
                         quote.Ask,
                         volumes.TryGetValue(item.Symbol, out var volume) ? volume : null,
-                        ToUsd(_liquidity.Get(item.Symbol), item.MarkPrice),
+                        ToUsd(_cache.Get(item.Symbol), item.MarkPrice),
                         info.Cap,
                         info.Floor));
                 }
 
-                _liquidity.StartRefresh(symbols, FetchOpenInterestAsync);
+                _cache.StartRefresh(symbols, FetchOpenInterestAsync);
                 return rates;
             },
             cancellationToken);
@@ -73,7 +73,7 @@ internal sealed partial class BinanceExchangeGateway
 
     /// <summary>24h volume in USDT (quote volume) for every symbol: one request of weight 40, cached for a minute.</summary>
     private Task<Dictionary<string, decimal>> GetVolumesAsync(CancellationToken cancellationToken) =>
-        _liquidity.GetVolumesAsync(() => GetOptionalAsync("GetVolumes", async () =>
+        _cache.GetVolumesAsync(() => GetOptionalAsync("GetVolumes", async () =>
         {
             var response = await _client.UsdFuturesApi.ExchangeData.GetTickersAsync(cancellationToken);
             EnsureSuccess(response);
@@ -90,9 +90,9 @@ internal sealed partial class BinanceExchangeGateway
     }
 
     /// <summary>Funding interval and rate limits per symbol, from the same fundingInfo request.</summary>
-    private Task<Dictionary<string, (int IntervalHours, decimal? Cap, decimal? Floor)>> GetFundingInfoAsync(
+    private async Task<Dictionary<string, BinanceFundingInfo>> GetFundingInfoAsync(
         CancellationToken cancellationToken) =>
-        GetOptionalAsync("GetFundingIntervals", async () =>
+        _cache.RememberFundingInfo(await GetOptionalAsync("GetFundingIntervals", async () =>
         {
             var response = await _client.UsdFuturesApi.ExchangeData.GetFundingInfoAsync(cancellationToken);
             EnsureSuccess(response);
@@ -103,8 +103,8 @@ internal sealed partial class BinanceExchangeGateway
                 .Where(info => ExchangeCatalog.IsValidSymbol(Exchange, info.Symbol) && info.FundingIntervalHours > 0)
                 .ToDictionary(
                     info => info.Symbol,
-                    info => (info.FundingIntervalHours, (decimal?)info.AdjustedFundingRateCap,
-                        (decimal?)info.AdjustedFundingRateFloor),
+                    info => new BinanceFundingInfo(info.FundingIntervalHours, info.AdjustedFundingRateCap,
+                        info.AdjustedFundingRateFloor),
                     StringComparer.OrdinalIgnoreCase);
-        }, cancellationToken);
+        }, cancellationToken));
 }
