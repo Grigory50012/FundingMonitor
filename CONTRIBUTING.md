@@ -145,7 +145,7 @@ dotnet format                      # Автоисправление
 
 ## Testing
 
-Backend использует отдельные модульные unit/integration suites, architecture tests и `ApiHost.IntegrationTests`. Полный прогон: `dotnet test FundingMonitor.sln`; для PostgreSQL/RabbitMQ Testcontainers нужен работающий Docker. HTTP-тесты используют `WebApplicationFactory<Program>`, подменяя внешние биржи. Во frontend обязательны `npm run lint` и `npm run build`. Добавляйте релевантные тесты вместе с изменением поведения.
+Backend использует отдельные модульные unit/integration suites, architecture tests и `ApiHost.IntegrationTests`. Полный прогон: `dotnet test FundingMonitor.sln`; для PostgreSQL/RabbitMQ Testcontainers нужен работающий Docker. HTTP-тесты используют `WebApplicationFactory<Program>`, подменяя внешние биржи. Во frontend обязательны `npm run lint`, `npm test` и `npm run build`. Добавляйте релевантные тесты вместе с изменением поведения.
 
 ---
 
