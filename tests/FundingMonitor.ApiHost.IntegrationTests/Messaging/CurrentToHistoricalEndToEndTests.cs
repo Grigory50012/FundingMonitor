@@ -304,7 +304,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
             && queue.TryGetProperty("messages_ready", out var ready) && ready.GetInt32() == 0
             && queue.TryGetProperty("message_stats", out var stats)
             && stats.TryGetProperty("ack", out var acknowledgements) && acknowledgements.GetInt32() >= expectedAcks
-            && queue.GetProperty("consumers").GetInt32() == 1;
+            && queue.TryGetProperty("consumers", out var consumers) && consumers.GetInt32() == 1;
     }, "manual ACK: queue has one live hosted consumer and no ready or unacknowledged messages");
 
     private async Task EventuallyAsync(Func<Task<bool>> predicate, string expectation)
