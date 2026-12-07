@@ -44,7 +44,6 @@ internal sealed class CurrentMarketDataReader(
         ExchangeId.Parse(row.Exchange),
         Symbol.Create(row.NormalizedSymbol),
         row.MarkPrice,
-        row.IndexPrice,
         row.FundingRate,
         row.FundingIntervalHours,
         row.NextFundingTime,

@@ -20,7 +20,8 @@ public sealed class OkxExchangeGatewayTests
         ConfigureCurrent(server);
 
         var rate = await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/api/v5/public/instruments");
-        Assert.Equal(6, server.Requests.Count);
+        Assert.Equal(5, server.Requests.Count);
+        Assert.DoesNotContain(server.Requests, path => path.Contains("index-tickers"));
         // volCcy24h is in coins: 5 BTC at the last price of 100.
         Assert.Equal(500m, rate.Volume24hUsd);
         Assert.Equal(1000m, rate.OpenInterestUsd);
@@ -125,9 +126,6 @@ public sealed class OkxExchangeGatewayTests
             """);
         server.Respond("/api/v5/public/mark-price", $$"""
             {"code":"0","msg":"","data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","markPx":"100","ts":"{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}"}]}
-            """);
-        server.Respond("/api/v5/market/index-tickers", $$"""
-            {"code":"0","msg":"","data":[{"instId":"BTC-USDT","idxPx":"99","high24h":"101","sodUtc0":"99","open24h":"99","low24h":"98","sodUtc8":"99","ts":"{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}"}]}
             """);
         server.Respond("/api/v5/public/funding-rate", $$"""
             {"code":"0","msg":"","data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","method":"current_period","formulaType":"withRate","fundingRate":"0.001","fundingTime":"{{GatewayAssertions.NextFundingTime.ToUnixTimeMilliseconds()}}","nextFundingTime":"{{GatewayAssertions.NextFundingTime.AddHours(8).ToUnixTimeMilliseconds()}}","minFundingRate":"-0.01","maxFundingRate":"0.01","settFundingRate":"0.001","settState":"settled","ts":"{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}"}]}

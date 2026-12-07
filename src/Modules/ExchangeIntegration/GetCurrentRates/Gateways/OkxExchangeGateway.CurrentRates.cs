@@ -15,16 +15,13 @@ internal sealed partial class OkxExchangeGateway
             {
                 var swapSymbolsTask = GetSwapSymbolsAsync(token);
                 var markPricesTask = GetMarkPricesMapAsync(token);
-                var indexPricesTask = GetIndexPricesMapAsync(token);
                 var fundingRatesTask = _client.UnifiedApi.ExchangeData.GetFundingRatesAsync("ANY", token);
                 var tickersTask = GetTickersAsync(token);
                 var openInterestTask = GetOpenInterestAsync(token);
-                await Task.WhenAll(swapSymbolsTask, markPricesTask, indexPricesTask, fundingRatesTask, tickersTask,
-                    openInterestTask);
+                await Task.WhenAll(swapSymbolsTask, markPricesTask, fundingRatesTask, tickersTask, openInterestTask);
 
                 var swapSymbols = await swapSymbolsTask;
                 var markPrices = await markPricesTask;
-                var indexPrices = await indexPricesTask;
                 var fundingResult = await fundingRatesTask;
                 EnsureSuccess(fundingResult);
                 var fundingRates = fundingResult.Data
@@ -42,7 +39,6 @@ internal sealed partial class OkxExchangeGateway
                     rates.Add(CreateCurrentRate(
                         rate.Symbol,
                         markPrice,
-                        indexPrices.GetValueOrDefault(rate.Symbol),
                         rate.FundingRate,
                         rate.FundingTime,
                         CalculateFundingIntervalHours(rate.FundingTime, rate.NextFundingTime),
@@ -110,23 +106,6 @@ internal sealed partial class OkxExchangeGateway
                 item => item.Symbol,
                 item => item.MarkPrice ?? 0,
                 StringComparer.OrdinalIgnoreCase);
-    }
-
-    private async Task<Dictionary<string, decimal>> GetIndexPricesMapAsync(
-        CancellationToken cancellationToken)
-    {
-        var result = await _client.UnifiedApi.ExchangeData.GetIndexTickersAsync(
-            "USDT",
-            ct: cancellationToken);
-        EnsureSuccess(result);
-        var data = result.Data
-                   ?? throw new InvalidOperationException("OKX returned no index prices.");
-        return data.ToDictionary(
-            item => item.Symbol.EndsWith("-SWAP", StringComparison.OrdinalIgnoreCase)
-                ? item.Symbol
-                : $"{item.Symbol}-SWAP",
-            item => item.IndexPrice ?? 0,
-            StringComparer.OrdinalIgnoreCase);
     }
 
     private static int? CalculateFundingIntervalHours(DateTime fundingTime, DateTime nextFundingTime)

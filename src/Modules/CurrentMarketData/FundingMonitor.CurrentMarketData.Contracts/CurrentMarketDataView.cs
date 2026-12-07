@@ -6,7 +6,6 @@ public sealed record CurrentMarketDataView(
     ExchangeId Exchange,
     Symbol Symbol,
     decimal MarkPrice,
-    decimal IndexPrice,
     decimal? FundingRate,
     int? FundingIntervalHours,
     DateTimeOffset? NextFundingTime,

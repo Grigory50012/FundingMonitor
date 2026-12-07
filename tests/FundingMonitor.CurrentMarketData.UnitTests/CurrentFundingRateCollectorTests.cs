@@ -89,7 +89,6 @@ public sealed class CurrentFundingRateCollectorTests
                     exchange,
                     Symbol.Create("BTC-USDT"),
                     100m,
-                    100m,
                     0.0001m,
                     8,
                     DateTimeOffset.UtcNow.AddHours(8),
