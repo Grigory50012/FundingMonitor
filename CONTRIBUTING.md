@@ -32,7 +32,7 @@ npm run dev
 ### 1. Ветвление
 
 ```
-main
+develop
   └── feature/short-description     # Новые фичи
   └── fix/short-description         # Багфиксы
   └── docs/short-description        # Документация
@@ -40,7 +40,7 @@ main
   └── chore/short-description       # Зависимости, конфиг, CI
 ```
 
-Имена веток: `kebab-case`, префикс обязателен.
+Имена веток: `kebab-case`, префикс обязателен. Разработка идёт в `develop`; `master` — ветка по умолчанию на GitHub, в неё попадают изменения из `develop`.
 
 ### 2. Коммиты
 
@@ -61,18 +61,19 @@ main
 ```
 feat(api): add arbitrage opportunities endpoint
 fix(collector): handle null funding rate from Bybit
-docs(adr): add ADR 0009 for rate limiting
+docs(adr): add ADR 0014 for rate limiting
 refactor(core): extract exchange parser to separate class
 ```
 
 ### 3. Pull Request
 
-1. Создайте PR в `main`
-2. Заполните описание PR (шаблон `.github/pull_request_template.md` — опционально)
+1. Создайте PR в `develop`
+2. Заполните описание PR: что изменилось, зачем и как проверено
 3. Убедитесь, что проходят проверки:
    - `dotnet build` — сборка
    - `dotnet test` — тесты (если есть)
    - `npm run lint` — frontend линтинг
+   - `npm test` — frontend тесты (`node --test`)
    - `npm run build` — frontend сборка
 4. Минимум 1 approval от maintainer
 5. Squash & merge
@@ -83,7 +84,6 @@ refactor(core): extract exchange parser to separate class
 
 ### Backend (C#)
 
-- **EditorConfig** — настроен в репозитории (`.editorconfig`), настройки применяются автоматически в Rider/VS
 - **Nullable** — `enable` везде, избегайте `!` и `?` без нужды
 - **Implicit usings** — включены
 - **Records** — предпочтительнее классов для DTO/Entities
@@ -104,12 +104,14 @@ dotnet format                      # Автоисправление
 - **Скрипты**:
   ```bash
   npm run lint      # Проверка
+  npm test          # Тесты *Model.ts через node --test
   npm run build     # Сборка + проверка типов
   ```
 - **TypeScript**: `strict: true`, избегайте `any`
 - **Компоненты**: Functional + Hooks, именуйте `PascalCase`
-- **Хуки**: `use` prefix, выносите в `hooks/`
-- **API типы**: `npm run generate:api-types` обновляет `src/types/generated/api.ts` из работающего `/openapi/v1.json`; Axios client остаётся ручным
+- **Структура**: `app`, `widgets`, `features`, `entities`, `shared`; хуки с префиксом `use` лежат рядом с фичей или виджетом, которые их используют
+- **Логика**: выносите в `*Model.ts` без runtime-импортов (допустим `import type`), чтобы `node --test` мог транспилировать файл напрямую
+- **API типы**: `npm run generate:api-types` обновляет `src/types/generated/api.ts` из работающего `https://localhost:5001/openapi/v1.json`; Axios client остаётся ручным
 
 ---
 
@@ -117,8 +119,8 @@ dotnet format                      # Автоисправление
 
 ### Новые биржи (Exchange)
 
-1. Добавьте адаптер в `src/Modules/ExchangeIntegration/FundingMonitor.ExchangeIntegration.Infrastructure`.
-2. Используйте публичные интерфейсы `ExchangeIntegration.Contracts`; SDK-типы не должны выходить за Infrastructure.
+1. Добавьте gateway `*ExchangeGateway` (реализация `IExchangeGateway`) в `src/Modules/ExchangeIntegration/Gateways`.
+2. Используйте публичные интерфейсы `ExchangeIntegration.Contracts`; SDK-типы не должны выходить за пределы модуля `ExchangeIntegration`.
 3. Зарегистрируйте адаптер в DI модуля и обновите поддерживаемые биржи и конфигурацию worker pools.
 4. Проверьте нормализацию, health и модульные тесты. Другие модули используют только Contracts.
 
@@ -127,17 +129,17 @@ dotnet format                      # Автоисправление
 1. Наследуйтесь от `BackgroundService`
 2. Инжектируйте `ILogger<T>`, сервисы через конструктор
 3. Уважайте `CancellationToken` — проверяйте в циклах
-4. Размещайте сервис в Infrastructure владельца и регистрируйте через DI этого модуля
+4. Размещайте сервис в слайсе модуля-владельца (например, `CollectHistoricalRates/`) и регистрируйте через DI этого модуля
 
 ### Database Changes
 
 1. Измените persistence-модель и DbContext владельца: CurrentRates или HistoricalRates.
-2. Создайте миграцию в `Infrastructure/Persistence/Migrations` этого модуля, указав его Infrastructure project и нужный `--context`; startup project — `src/FundingMonitor.DatabaseMigrator`.
+2. Создайте миграцию в `Persistence/Migrations` этого модуля, указав проект `src/Modules/<Module>/FundingMonitor.<Module>.csproj` и нужный `--context`; startup project — `src/FundingMonitor.DatabaseMigrator`.
 3. Проверьте SQL, snapshot и integration tests; коммитьте миграцию вместе с моделью.
 4. Примените `dotnet run --project src/FundingMonitor.DatabaseMigrator` до запуска ApiHost.
 5. Не редактируйте уже применённые миграции и не добавляйте cross-schema queries/FK. Arbitrage не имеет persistence.
 
-Границы четырёх модулей и пяти слоёв описаны в [архитектуре](docs/architecture/index.md) и [ADR 0012](docs/adr/0012-strict-modular-monolith.md).
+Границы четырёх модулей и их вертикальные слайсы описаны в [архитектуре](docs/architecture/index.md) и [ADR 0012](docs/adr/0012-strict-modular-monolith.md).
 
 ---
 
