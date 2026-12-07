@@ -20,5 +20,5 @@ internal sealed partial class BinanceExchangeGateway : BaseExchangeGateway
         _liquidity = liquidity;
     }
 
-    public override ExchangeId Exchange => ExchangeId.Parse("Binance");
+    public override ExchangeId Exchange { get; } = ExchangeId.Parse("Binance");
 }

@@ -17,5 +17,5 @@ internal sealed partial class OkxExchangeGateway : BaseExchangeGateway
         _client = client;
     }
 
-    public override ExchangeId Exchange => ExchangeId.Parse("OKX");
+    public override ExchangeId Exchange { get; } = ExchangeId.Parse("OKX");
 }
