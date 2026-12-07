@@ -25,7 +25,9 @@ public class ExceptionHandlingMiddleware(
         {
             await next(context);
         }
-        catch (Exception ex)
+        // Once headers are sent the status cannot change and a problem body would corrupt the
+        // response: let the exception through so the server aborts the connection.
+        catch (Exception ex) when (!context.Response.HasStarted)
         {
             await HandleExceptionAsync(context, ex);
         }
@@ -46,7 +48,7 @@ public class ExceptionHandlingMiddleware(
             logger.Log(level, cancelled ? null : exception,
                 "Request failed: {Method} {Path} [RequestId={RequestId}]", context.Request.Method, path, requestId);
         if (cancelled)
-            context.Items["FundingMonitor.RequestCancelled"] = true;
+            context.Items[RequestLoggingMiddleware.CancelledKey] = true;
 
         context.Response.ContentType = "application/problem+json";
         context.Response.StatusCode = problemDetails.Status;
