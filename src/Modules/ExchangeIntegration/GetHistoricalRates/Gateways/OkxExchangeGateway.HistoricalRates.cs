@@ -6,33 +6,31 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal sealed partial class OkxExchangeGateway
 {
+    /// <summary>OKX returns at most 100 funding records per request.</summary>
+    private const int PageLimit = 100;
+
     public override Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
         HistoricalRatesRequest request,
         CancellationToken cancellationToken) =>
         ExecuteAsync<IReadOnlyList<HistoricalRatePoint>>(
             "GetHistoricalRates",
-            async token =>
+            token => ReadNewestFirstPagesAsync(request, Math.Min(request.Limit, PageLimit), async (pageEnd, pageToken) =>
             {
-                var pageLimit = Math.Min(request.Limit, 100);
-                Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}, limit {Limit}",
-                    Exchange.Value, request.Symbol.Value, request.From, request.To, pageLimit);
-                var exchangeSymbol = ExchangeCatalog.FormatSymbol(Exchange, request.Symbol);
+                Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}",
+                    Exchange.Value, request.Symbol.Value, request.From, pageEnd);
                 var result = await _client.UnifiedApi.ExchangeData.GetFundingRateHistoryAsync(
-                    exchangeSymbol,
+                    ExchangeCatalog.FormatSymbol(Exchange, request.Symbol),
                     request.From.UtcDateTime,
-                    request.To.UtcDateTime,
-                    pageLimit,
-                    token);
+                    pageEnd.UtcDateTime,
+                    Math.Min(request.Limit, PageLimit),
+                    pageToken);
                 EnsureSuccess(result);
 
                 var data = result.Data
                            ?? throw new InvalidOperationException("OKX returned no funding history.");
                 return data
-                    .Select(rate => CreateHistoricalRate(
-                        rate.Symbol,
-                        rate.FundingRate,
-                        rate.FundingTime))
+                    .Select(rate => CreateHistoricalRate(rate.Symbol, rate.FundingRate, rate.FundingTime))
                     .ToArray();
-            },
+            }, token),
             cancellationToken);
 }

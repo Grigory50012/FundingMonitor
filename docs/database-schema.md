@@ -42,9 +42,9 @@
 | `NormalizedSymbol` | `varchar(64)` | Часть PK |
 | `FundingTime` | `timestamptz` | Часть PK, время выплаты |
 | `FundingRate` | `numeric(20,12)` | Ставка |
-| `CollectedOnUtc` | `timestamptz` | Время сбора |
+| `CollectedOnUtc` | `timestamptz` | Время первого сбора или последнего изменения ставки |
 
-Composite PK `(Exchange, NormalizedSymbol, FundingTime)` делает сохранение идемпотентным. Дополнительные индексы: `(Exchange, NormalizedSymbol)` и `FundingTime`. Пакетная запись использует параметризованный PostgreSQL `INSERT ... ON CONFLICT ... DO UPDATE`; повторная выплата обновляет `FundingRate` и `CollectedOnUtc` без создания дубля.
+Composite PK `(Exchange, NormalizedSymbol, FundingTime)` делает сохранение идемпотентным. Дополнительные индексы: `(Exchange, NormalizedSymbol)` и `FundingTime`. Пакетная запись использует параметризованный PostgreSQL `INSERT ... ON CONFLICT ... DO UPDATE`; повторно полученная выплата не создаёт дубль и обновляет `FundingRate` и `CollectedOnUtc`, только если ставка изменилась.
 
 Inbox отсутствует. Каждая доставка вызывает сбор истории; один SQL upsert атомарно сохраняет пакет, затем consumer отправляет manual ACK. При ошибке записи используется штатный retry/DLQ workflow. Пустой успешный результат не требует записи в БД.
 

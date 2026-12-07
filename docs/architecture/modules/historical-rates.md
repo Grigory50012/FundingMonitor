@@ -62,8 +62,7 @@ sequenceDiagram
     W->>W: Проверить envelope, version, type, EventId и exchange
     W->>P: ProcessAsync(event, retryCount)
     P->>H: CollectAsync(exchange, symbol)
-    H->>DB: Время последней сохранённой выплаты
-    H->>EI: История с последней выплаты − 1 день
+    H->>EI: История за MaxHistoryMonths
     EI-->>H: HistoricalRatePoint[]
     H->>DB: Atomic batch upsert
     DB-->>H: Commit
@@ -72,14 +71,9 @@ sequenceDiagram
     W->>Q: BasicAck
 ```
 
-`NextFundingTime` в событии служит триггером на стороне `CurrentRates`, но `HistoricalRates` не восстанавливает состояние на этот момент. Сборщик запрашивает историю инкрементально:
+`NextFundingTime` в событии служит триггером на стороне `CurrentRates`, но `HistoricalRates` не восстанавливает состояние на этот момент. Handler при каждом событии запрашивает всю историю от `now - MaxHistoryMonths` до `now` (по умолчанию один месяц). Поэтому пропуск в любом месте окна, например после недоступности биржи, закрывается следующим событием этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
 
-- для новой пары — от `now - MaxHistoryMonths` до `now` (по умолчанию один месяц и до 1000 точек за запрос);
-- для известной пары — от последней сохранённой выплаты минус один день до `now`, но не раньше `now - MaxHistoryMonths`.
-
-Перекрытие в один день позволяет подхватить ставки, которые биржа уточнила задним числом; upsert просто перезапишет их.
-
-Inbox отсутствует. Повторная доставка того же `EventId` снова вызывает API биржи. Batch upsert по `(Exchange, NormalizedSymbol, FundingTime)` атомарно вставляет новые точки и обновляет `FundingRate`/`CollectedOnUtc` существующих. Пустой успешный ответ не выполняет SQL и также допускает ACK.
+Inbox отсутствует. Повторная доставка того же `EventId` снова вызывает API биржи. Batch upsert по `(Exchange, NormalizedSymbol, FundingTime)` атомарно вставляет новые точки, а существующую строку обновляет (`FundingRate` и `CollectedOnUtc`), только если биржа изменила ставку. Поэтому повторное чтение всего окна не перезаписывает неизменённые строки и не нагружает VACUUM. Пустой успешный ответ не выполняет SQL и также допускает ACK.
 
 ## Retry, DLQ и malformed messages
 

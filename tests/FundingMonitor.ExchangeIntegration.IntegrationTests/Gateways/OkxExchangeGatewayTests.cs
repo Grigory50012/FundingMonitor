@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using System.Net;
+using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.ExchangeIntegration.Gateways;
+using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Options;
 using OKX.Net;
 using OKX.Net.Clients;
@@ -36,6 +38,32 @@ public sealed class OkxExchangeGatewayTests
             """);
 
         await GatewayAssertions.HistoryMapsAsync(CreateGateway(server), server, "/api/v5/public/funding-rate-history");
+    }
+
+    [Fact]
+    public async Task GetHistoricalRatesAsync_FullPage_ReadsOlderPagesUntilShortPage()
+    {
+        const string path = "/api/v5/public/funding-rate-history";
+        var to = GatewayAssertions.FundingTime;
+        await using var server = CreateServer();
+        server.RespondInOrder(path, Page(to, 0, 100), Page(to, 100, 20));
+
+        var result = await CreateGateway(server).GetHistoricalRatesAsync(
+            new HistoricalRatesRequest(ExchangeId.Parse("OKX"), Symbol.Create("BTC-USDT"), to.AddDays(-30), to, 1000),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        Assert.Equal(120, result.Value!.Count);
+        Assert.Equal(to.AddHours(-119), result.Value[0].FundingTime);
+        Assert.Equal(to, result.Value[^1].FundingTime);
+        Assert.Equal(2, server.CountRequests(path));
+        Assert.Contains(server.Requests, request =>
+            request.Contains($"after={to.AddHours(-99).AddMilliseconds(-1).ToUnixTimeMilliseconds()}", StringComparison.Ordinal));
+
+        // Records newest first, one per hour, starting `skip` hours before `to`.
+        static string Page(DateTimeOffset to, int skip, int count) =>
+            "{\"code\":\"0\",\"msg\":\"\",\"data\":[" + string.Join(",", Enumerable.Range(skip, count).Select(hour =>
+                $"{{\"instType\":\"SWAP\",\"instId\":\"BTC-USDT-SWAP\",\"fundingRate\":\"0.001\",\"fundingTime\":\"{to.AddHours(-hour).ToUnixTimeMilliseconds()}\",\"method\":\"actual\",\"formulaType\":\"withRate\",\"realizedRate\":\"0.001\"}}")) + "]}";
     }
 
     [Fact]
