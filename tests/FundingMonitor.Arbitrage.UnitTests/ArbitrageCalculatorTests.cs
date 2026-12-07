@@ -38,6 +38,6 @@ public sealed class ArbitrageCalculatorTests
 
     private static CurrentMarketDataView Rate(
         string exchange, decimal bid, decimal ask, decimal fundingRate, int? intervalHours, decimal apr) => new(
-        ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), bid, bid, fundingRate, intervalHours,
+        ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), bid, fundingRate, intervalHours,
         Now.AddHours(1), Now, true, apr) { BidPrice = bid, AskPrice = ask };
 }

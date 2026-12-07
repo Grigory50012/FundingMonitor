@@ -85,7 +85,6 @@ internal sealed class CurrentMarketDataRepository(
     private static void Apply(CurrentRateSnapshot snapshot, CurrentFundingRateDb entity)
     {
         entity.MarkPrice = snapshot.MarkPrice;
-        entity.IndexPrice = snapshot.IndexPrice;
         entity.BidPrice = snapshot.BidPrice;
         entity.AskPrice = snapshot.AskPrice;
         entity.Volume24hUsd = snapshot.Volume24hUsd;

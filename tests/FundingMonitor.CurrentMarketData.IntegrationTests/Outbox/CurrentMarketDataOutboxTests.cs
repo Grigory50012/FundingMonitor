@@ -156,7 +156,6 @@ public sealed class CurrentMarketDataOutboxTests(CurrentMarketDataPostgreSqlFixt
         ExchangeId.Parse("Binance"),
         Symbol.Create("BTC-USDT"),
         MarkPrice: 100m,
-        IndexPrice: 100m,
         FundingRate: 0.0001m,
         FundingIntervalHours: 8,
         NextFundingTime: new DateTimeOffset(2026, 9, 6, 16, 0, 0, TimeSpan.Zero),

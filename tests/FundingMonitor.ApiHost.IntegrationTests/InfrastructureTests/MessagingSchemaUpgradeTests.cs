@@ -29,7 +29,7 @@ public sealed class MessagingSchemaUpgradeTests
         await using (var seed = new NpgsqlCommand("""
             INSERT INTO current_rates."OutboxMessages"
                 ("Id", "Type", "Payload", "OccurredOnUtc", "Attempts", "Error", "LockOwner", "LockedUntilUtc")
-            VALUES ('20000000-0000-0000-0000-000000000001', 'FundingMonitor.CurrentMarketData.Contracts.FundingRateChangedIntegrationEvent',
+            VALUES ('20000000-0000-0000-0000-000000000001', 'FundingMonitor.CurrentRates.Contracts.FundingRateChangedIntegrationEvent',
                 @payload::jsonb, '2026-09-12T00:00:00Z', 2, 'offline', 'stopped-instance', '2099-01-01T00:00:00Z');
             INSERT INTO current_rates."CurrentFundingRates"
                 ("Exchange", "NormalizedSymbol", "BaseAsset", "QuoteAsset", "MarkPrice", "IndexPrice",

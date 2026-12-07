@@ -8,7 +8,6 @@ internal sealed class FundingRateBuilder
     private string _exchange = "Binance";
     private int _fundingIntervalHours = 8;
     private decimal _fundingRate = 0.0001m;
-    private readonly decimal _indexPrice = 64_990m;
     private bool _isActive = true;
     private DateTime _lastSeenAt = DateTime.UtcNow;
     private decimal _markPrice = 65_000.50m;
@@ -65,7 +64,6 @@ internal sealed class FundingRateBuilder
             BaseAsset = _baseAsset,
             QuoteAsset = _quoteAsset,
             MarkPrice = _markPrice,
-            IndexPrice = _indexPrice,
             FundingRate = _fundingRate,
             FundingIntervalHours = _fundingIntervalHours,
             NextFundingTime = _nextFundingTime,

@@ -24,7 +24,6 @@ internal sealed partial class BybitExchangeGateway
                     .Select(item => CreateCurrentRate(
                         item.Symbol,
                         item.MarkPrice,
-                        item.IndexPrice,
                         item.FundingRate,
                         item.NextFundingTime,
                         item.FundingInterval,

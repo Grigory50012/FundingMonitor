@@ -30,7 +30,6 @@ public sealed class CurrentMarketDataReaderTests
         BaseAsset = "BTC",
         QuoteAsset = "USDT",
         MarkPrice = 100m,
-        IndexPrice = 100m,
         BidPrice = 99m,
         AskPrice = 101m,
         FundingRate = fundingRate,

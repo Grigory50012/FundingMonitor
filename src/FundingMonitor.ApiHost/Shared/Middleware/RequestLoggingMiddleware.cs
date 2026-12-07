@@ -6,6 +6,8 @@ public sealed class RequestLoggingMiddleware(RequestDelegate next, ILogger<Reque
 {
     internal static readonly object ActiveKey = new();
     internal static readonly object ExceptionKey = new();
+    internal static readonly object CancelledKey = new();
+
     public async Task InvokeAsync(HttpContext context)
     {
         using var scope = logger.BeginScope(new Dictionary<string, object?>
@@ -27,7 +29,7 @@ public sealed class RequestLoggingMiddleware(RequestDelegate next, ILogger<Reque
         }
         finally
         {
-            var cancelled = context.RequestAborted.IsCancellationRequested || context.Items.ContainsKey("FundingMonitor.RequestCancelled");
+            var cancelled = context.RequestAborted.IsCancellationRequested || context.Items.ContainsKey(CancelledKey);
             var level = cancelled ? LogLevel.Information
                 : !completed || context.Response.StatusCode >= 500 ? LogLevel.Error
                 : context.Response.StatusCode >= 400 ? LogLevel.Warning : LogLevel.Information;

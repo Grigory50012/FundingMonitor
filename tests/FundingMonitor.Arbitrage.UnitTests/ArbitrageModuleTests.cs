@@ -389,7 +389,6 @@ public sealed class ArbitrageModuleTests
             ExchangeId.Parse(exchange),
             Symbol.Create(symbol),
             markPrice,
-            markPrice,
             fundingRate,
             intervalHours,
             DateTimeOffset.UtcNow.AddHours(1),

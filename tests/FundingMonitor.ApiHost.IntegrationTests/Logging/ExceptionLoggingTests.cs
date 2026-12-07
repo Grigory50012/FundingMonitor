@@ -15,7 +15,19 @@ public sealed class ExceptionLoggingTests
         context.Response.Body = new MemoryStream();
         await new ExceptionHandlingMiddleware(_ => throw new OperationCanceledException(), logger).InvokeAsync(context);
         Assert.Contains(LogLevel.Error, logger.Levels);
-        Assert.False(context.Items.ContainsKey("FundingMonitor.RequestCancelled"));
+        Assert.False(context.Items.ContainsKey(RequestLoggingMiddleware.CancelledKey));
+    }
+
+    [Fact]
+    public async Task Exception_after_the_response_started_is_rethrown()
+    {
+        var logger = new RecordingLogger<ExceptionHandlingMiddleware>();
+        var context = new DefaultHttpContext();
+        context.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpResponseFeature>(new StartedResponseFeature());
+        var middleware = new ExceptionHandlingMiddleware(_ => throw new InvalidOperationException("Failed mid-stream"), logger);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => middleware.InvokeAsync(context));
+        Assert.Empty(logger.Levels);
     }
 
     [Theory]
@@ -33,6 +45,11 @@ public sealed class ExceptionLoggingTests
         Assert.DoesNotContain(logger.Levels, level => level >= LogLevel.Error);
         Assert.Equal(cancelled ? 503 : 400, context.Response.StatusCode);
     }
+}
+
+internal sealed class StartedResponseFeature : Microsoft.AspNetCore.Http.Features.HttpResponseFeature
+{
+    public override bool HasStarted => true;
 }
 
 internal sealed class RecordingLogger<T> : ILogger<T>

@@ -143,7 +143,7 @@ public sealed class GetArbitrageTests : IDisposable
             ]);
 
         private static CurrentMarketDataView Rate(string exchange, decimal price, decimal rate, int interval) =>
-            new(ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), price, price, rate, interval,
+            new(ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), price, rate, interval,
                 exchange == "Bybit" ? FirstPayment.AddHours(1) : FirstPayment, DateTimeOffset.UtcNow, true,
                 rate * 100m * 365m * 24m / interval) { BidPrice = price, AskPrice = price };
     }

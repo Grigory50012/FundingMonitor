@@ -41,7 +41,6 @@ internal sealed partial class BinanceExchangeGateway
                     rates.Add(CreateCurrentRate(
                         item.Symbol,
                         item.MarkPrice,
-                        item.IndexPrice,
                         item.FundingRate,
                         item.NextFundingTime,
                         info.IntervalHours,
