@@ -82,4 +82,20 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
         Assert.Equal(0.123m, stored.FundingRate);
         Assert.Equal(point.CollectedOnUtc.AddMinutes(1), stored.CollectedOnUtc);
     }
+
+    [Fact]
+    public async Task UnchangedFundingPoint_KeepsStoredRowUntouched()
+    {
+        await fixture.ResetAsync();
+        await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
+        var store = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
+        var point = TestHistory.BtcPoint;
+        var original = new HistoricalFundingRate(point.Exchange, point.Symbol, point.FundingRate, point.FundingTime, point.CollectedOnUtc);
+        await store.StoreHistoryAsync([original], TestContext.Current.CancellationToken);
+        await store.StoreHistoryAsync([original with { CollectedOnUtc = point.CollectedOnUtc.AddMinutes(1) }], TestContext.Current.CancellationToken);
+
+        await using var verification = await fixture.CreateDbContextAsync();
+        var stored = Assert.Single(await verification.HistoricalFundingRates.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(point.CollectedOnUtc, stored.CollectedOnUtc);
+    }
 }

@@ -8,6 +8,11 @@ namespace FundingMonitor.HistoricalRates.Persistence;
 internal sealed class HistoricalRatesRepository(
     HistoricalRatesDbContext dbContext) : IHistoricalRatesRepository
 {
+    /// <summary>
+    /// Inserts new payments and updates a stored one only when the exchange changed its rate:
+    /// every event re-reads the whole history window, and rewriting unchanged rows would
+    /// turn each of them into a dead tuple for VACUUM.
+    /// </summary>
     public Task StoreHistoryAsync(
         IReadOnlyCollection<HistoricalFundingRate> rates,
         CancellationToken cancellationToken)
@@ -28,7 +33,8 @@ internal sealed class HistoricalRatesRepository(
             ON CONFLICT ("Exchange", "NormalizedSymbol", "FundingTime")
             DO UPDATE SET
                 "FundingRate" = EXCLUDED."FundingRate",
-                "CollectedOnUtc" = EXCLUDED."CollectedOnUtc";
+                "CollectedOnUtc" = EXCLUDED."CollectedOnUtc"
+            WHERE "HistoricalFundingRates"."FundingRate" <> EXCLUDED."FundingRate";
             """;
         var values = rates.ToArray();
         object[] parameters =
