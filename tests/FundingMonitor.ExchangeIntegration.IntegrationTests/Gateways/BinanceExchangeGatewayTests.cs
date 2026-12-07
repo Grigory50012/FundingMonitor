@@ -181,6 +181,20 @@ public sealed class BinanceExchangeGatewayTests
         Assert.Empty((await gateway.GetCurrentRatesAsync(token)).Value!);
     }
 
+    [Fact]
+    public async Task GetCurrentRatesAsync_CancelledByCaller_ThrowsWithoutWarning()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        var logger = new TestLogger<BinanceExchangeGateway>();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateGateway(server, logger).GetCurrentRatesAsync(cancellation.Token));
+        Assert.DoesNotContain(LogLevel.Warning, logger.Levels);
+    }
+
     private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = now;
