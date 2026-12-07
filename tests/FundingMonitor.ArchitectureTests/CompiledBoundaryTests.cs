@@ -16,7 +16,7 @@ public sealed class CompiledBoundaryTests
 
     [Theory]
     [InlineData("FundingMonitor.Arbitrage", CurrentRatesContextReference, "foreign module")]
-    [InlineData("FundingMonitor.CurrentRates", "public class Leak { public FundingMonitor.Arbitrage.GetOpportunities.FundingArbitrageDto Value = null!; }", "only the host")]
+    [InlineData("FundingMonitor.CurrentRates", "public class Leak { public FundingMonitor.Arbitrage.GetFundingArbitrage.FundingArbitrageDto Value = null!; }", "only the host")]
     [InlineData("FundingMonitor.CurrentRates", HistoricalRatesContextReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration", HistoricalRatesContextReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration.Contracts", "public class Leak { public Microsoft.Extensions.Logging.ILogger Value = null!; }", "framework")]

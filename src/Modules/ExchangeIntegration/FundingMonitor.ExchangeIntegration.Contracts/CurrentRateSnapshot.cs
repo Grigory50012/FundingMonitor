@@ -12,4 +12,8 @@ public sealed record CurrentRateSnapshot(
     DateTimeOffset? NextFundingTime,
     DateTimeOffset ObservedOnUtc,
     decimal? BidPrice = null,
-    decimal? AskPrice = null);
+    decimal? AskPrice = null,
+    decimal? Volume24hUsd = null,
+    decimal? OpenInterestUsd = null,
+    decimal? FundingRateCap = null,
+    decimal? FundingRateFloor = null);

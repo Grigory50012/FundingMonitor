@@ -17,8 +17,13 @@ public sealed class OkxExchangeGatewayTests
         await using var server = CreateServer();
         ConfigureCurrent(server);
 
-        await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/api/v5/public/instruments");
-        Assert.Equal(5, server.Requests.Count);
+        var rate = await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/api/v5/public/instruments");
+        Assert.Equal(6, server.Requests.Count);
+        // volCcy24h is in coins: 5 BTC at the last price of 100.
+        Assert.Equal(500m, rate.Volume24hUsd);
+        Assert.Equal(1000m, rate.OpenInterestUsd);
+        Assert.Equal(0.01m, rate.FundingRateCap);
+        Assert.Equal(-0.01m, rate.FundingRateFloor);
         Assert.Contains("/api/v5/public/funding-rate?instId=ANY", server.Requests);
     }
 
@@ -68,6 +73,8 @@ public sealed class OkxExchangeGatewayTests
         Assert.Equal(0.001m, rate.FundingRate);
         Assert.Null(rate.BidPrice);
         Assert.Null(rate.AskPrice);
+        Assert.Null(rate.Volume24hUsd);
+        Assert.Equal(1000m, rate.OpenInterestUsd);
         Assert.Single(logger.Levels, level => level == LogLevel.Warning);
     }
     private static StubHttpServer CreateServer()
@@ -83,7 +90,10 @@ public sealed class OkxExchangeGatewayTests
             {"code":"0","msg":"","data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","uly":"BTC-USDT","instFamily":"BTC-USDT","category":"1","baseCcy":"","quoteCcy":"","settleCcy":"USDT","ctVal":"0.01","ctMult":"1","ctValCcy":"BTC","optType":"","stk":"","listTime":"0","expTime":"","lever":"100","tickSz":"0.1","lotSz":"1","minSz":"1","ctType":"linear","alias":"","state":"live","maxLmtSz":"","maxMktSz":"","maxTwapSz":"","maxIcebergSz":"","maxTriggerSz":"","maxStopSz":""}]}
             """);
         server.Respond("/api/v5/market/tickers", """
-            {"code":"0","msg":"","data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","bidPx":"99","askPx":"100","ts":"1788782400000"}]}
+            {"code":"0","msg":"","data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","bidPx":"99","askPx":"100","last":"100","vol24h":"500","volCcy24h":"5","ts":"1788782400000"}]}
+            """);
+        server.Respond("/api/v5/public/open-interest", """
+            {"code":"0","msg":"","data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","oi":"1000","oiCcy":"10","oiUsd":"1000","ts":"1788782400000"}]}
             """);
         server.Respond("/api/v5/public/mark-price", $$"""
             {"code":"0","msg":"","data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","markPx":"100","ts":"{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}"}]}

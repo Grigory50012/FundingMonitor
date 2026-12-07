@@ -41,18 +41,97 @@
   .dashboard-control {
     @apply inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 font-medium transition-colors;
     font-size: var(--panel-text-size);
-    border-color: var(--tg-border);
+    /* Borderless on a soft fill; the border only shows focus. */
+    border-color: transparent;
     background-color: var(--tg-bg-tertiary);
     color: var(--tg-text);
   }
 
+  /* Segmented switch: a soft track with a raised selected segment (SegmentedControl). */
+  .segmented {
+    @apply inline-flex h-7 shrink-0 items-center gap-0.5 rounded-lg p-0.5;
+    background-color: var(--tg-bg-tertiary);
+  }
+
+  .segmented-item {
+    @apply inline-flex h-6 items-center rounded-md px-2.5 font-medium whitespace-nowrap transition-colors;
+    font-size: var(--panel-text-size);
+    color: var(--tg-text-secondary);
+  }
+
+  .segmented-item:hover {
+    color: var(--tg-text);
+  }
+
+  .segmented-item[aria-pressed="true"],
+  .segmented-item[aria-selected="true"] {
+    background-color: color-mix(in srgb, var(--tg-text) 12%, var(--tg-bg-tertiary));
+    color: var(--tg-text);
+  }
+
+  .segmented-item:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* Square icon button, same height as the other controls. */
+  .icon-button {
+    @apply inline-flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors;
+    font-size: var(--panel-text-size);
+    color: var(--tg-text-secondary);
+    background-color: var(--tg-bg-tertiary);
+  }
+
+  .icon-button:hover {
+    color: var(--tg-text);
+  }
+
+  .icon-button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   .dashboard-control:focus-within {
-    border-color: var(--tg-button);
+    border-color: var(--accent);
   }
 
   button.dashboard-control:focus-visible {
-    outline: 2px solid var(--tg-button);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  /* A filter that is set (data-active) or a toggle that is on (aria-pressed): the accent. */
+  .dashboard-control[data-active="true"],
+  .dashboard-control[aria-pressed="true"] {
+    background-color: color-mix(in srgb, var(--accent) 14%, var(--tg-bg-tertiary));
+    color: var(--accent);
+  }
+
+  .dashboard-control[data-invalid="true"] {
+    background-color: color-mix(in srgb, var(--tg-negative) 14%, var(--tg-bg-tertiary));
+    color: var(--tg-negative);
+  }
+
+  button.dashboard-control:not([data-active="true"]):not([aria-pressed="true"]):hover {
+    background-color: color-mix(in srgb, var(--tg-text) 6%, var(--tg-bg-tertiary));
+  }
+
+  /* Dropdown under a filter: suggestions, exchange list. */
+  .popover {
+    @apply absolute left-0 top-full z-50 mt-1.5 max-h-80 overflow-y-auto rounded-xl p-1 shadow-xl;
+    background-color: var(--tg-bg-secondary);
+    border: 1px solid var(--tg-border);
+  }
+
+  .popover-item {
+    @apply flex h-7 w-full items-center gap-2 rounded-lg px-2.5 text-left font-medium transition-colors;
+    font-size: var(--panel-text-size);
+    color: var(--tg-text);
+  }
+
+  .popover-item:hover,
+  .popover-item[data-highlighted="true"] {
+    background-color: color-mix(in srgb, var(--tg-text) 7%, transparent);
   }
 }
 
@@ -79,6 +158,9 @@
   --tg-link: #0088CC;
   --tg-link-visited: #0088CC;
   --tg-button: #0088CC;
+  /* The one attention colour: "you turned on or chose this" (active filter, sort, selected pair, checked item, focus).
+     View/period switches stay neutral; green/red are only for money and risk. */
+  --accent: #0088CC;
   --tg-button-text: #FFFFFF;
   --tg-border: #2F2F2F;
   --tg-overlay: #000000cc;
@@ -99,6 +181,7 @@
 
 html {
   scrollbar-gutter: stable;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -145,4 +228,11 @@ body {
 
 button {
   transition: all 0.15s ease;
+}
+
+/* Recharts layers get tabindex="-1" and take focus on click, which draws the
+   browser focus ring around the whole plot. They are not keyboard-reachable,
+   so the ring carries no information; keyboard focus (tabindex="0") is kept. */
+.recharts-wrapper [tabindex="-1"]:focus {
+  outline: none;
 }

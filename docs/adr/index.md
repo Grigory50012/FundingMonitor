@@ -22,7 +22,7 @@ ADR — это документ, фиксирующий значимое арх�
 
 | № | Заголовок | Статус | Дата |
 |---|-----------|--------|------|
-| [0001](0001-clean-architecture-layers.md) | Clean Architecture: разделение на Core, Application, Infrastructure, Api | Принято | 2026-06-14 |
+| [0001](0001-clean-architecture-layers.md) | Clean Architecture: разделение на Core, Application, Infrastructure, Api | Заменено ADR 0012 | 2026-06-14 |
 | [0002](0002-background-services-for-data-collection.md) | Фоновые сервисы (BackgroundService) для сбора данных с бирж | Принято | 2026-06-14 |
 | [0003](0003-redis-queue-for-historical-collection.md) | Redis как персистентная очередь для задач сбора истории | Заменено ADR 0010 | 2026-06-14 |
 | [0004](0004-entity-framework-core-with-postgresql.md) | Entity Framework Core + PostgreSQL для хранения данных | Принято | 2026-06-14 |

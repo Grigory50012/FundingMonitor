@@ -7,7 +7,7 @@ FundingMonitor — приложение для мониторинга funding ra
 ### Требования
 
 - .NET SDK 10, см. `global.json`
-- Node.js ^20.19.0 or >=22.12.0
+- Node.js >=22.15.0
 - Docker
 
 ### Инфраструктура
@@ -33,16 +33,18 @@ dotnet run --project src/FundingMonitor.ApiHost
 
 Сначала `DatabaseMigrator` применяет миграции модулей; `ApiHost` запускается только после его успешного завершения и не меняет схему БД. После удаления схем их нужно заново создать запуском `DatabaseMigrator`; одного запуска `ApiHost` недостаточно.
 
+ApiHost слушает `https://localhost:5001` и `http://localhost:5000`; запросы на HTTP перенаправляются на HTTPS.
+
 Документация API в Development (Scalar):
 
 ```text
-http://localhost:5000/scalar
+https://localhost:5001/scalar
 ```
 
 OpenAPI document:
 
 ```text
-http://localhost:5000/openapi/v1.json
+https://localhost:5001/openapi/v1.json
 ```
 
 ### Frontend
@@ -59,7 +61,7 @@ Frontend dev server:
 http://127.0.0.1:5173
 ```
 
-После изменения backend DTO обновите generated frontend types при запущенном API:
+После изменения backend DTO обновите generated frontend types при запущенном API. Скрипт читает `https://localhost:5001/openapi/v1.json` и доверяет dev-сертификату через системное хранилище (`node --use-system-ca`), поэтому сертификат должен быть доверенным: `dotnet dev-certs https --trust`.
 
 ```bash
 cd frontend/FundingMonitor.Web
@@ -70,7 +72,7 @@ npm run generate:api-types
 
 - Независимый сбор текущих funding rates и лучших bid/ask по каждой бирже. Интервал в конфигурации ApiHost составляет 5 секунд.
 - Исторический сбор через независимые RabbitMQ queues Binance, Bybit и OKX.
-- REST API для текущих ставок, истории, APR statistics, arbitrage и health бирж.
+- REST API для текущих ставок, истории, arbitrage и health бирж.
 - React/Vite dashboard с фильтрами по символу и биржам.
 - APR analytics по периодам 1, 2, 3, 7, 14, 21 и 30 дней.
 - Модульный монолит с `ExchangeIntegration`, `CurrentRates`, `HistoricalRates` и `Arbitrage`. Межмодульные зависимости проходят через `Contracts`. Сценарий выдачи арбитража собран в одном проекте.
@@ -80,12 +82,12 @@ npm run generate:api-types
 
 | Область | Стек |
 | --- | --- |
-| Backend | .NET 10, ASP.NET Core / EF Core 10.0.9, NLog 6.1.4 |
+| Backend | .NET 10, ASP.NET Core / EF Core 10.0.15, NLog 6.1.4 |
 | Database | PostgreSQL 17 |
 | Queue | RabbitMQ 4.2, RabbitMQ.Client 7.2.1 |
-| Exchange APIs | Binance.Net 13.1.0, Bybit.Net 7.1.0, JK.OKX.Net 5.1.0 |
-| API contract | Microsoft.AspNetCore.OpenApi 10.0.9, Microsoft.OpenApi 2.10.0, Scalar 2.16.11, openapi-typescript 7.10.1 |
-| Frontend | React 19.1, TypeScript 5.8, Vite 7, Tailwind CSS 4.2, Recharts 3.8, Axios 1.13 |
+| Exchange APIs | Binance.Net 13.9.0, Bybit.Net 7.8.0, JK.OKX.Net 5.8.0 |
+| API contract | Microsoft.AspNetCore.OpenApi 10.0.15, Microsoft.OpenApi 2.13.1, Scalar 2.16.11, openapi-typescript 7.10.1 |
+| Frontend | React 19.1, TypeScript 5.8, Vite 7, TanStack Query 5, Tailwind CSS 4.2, Recharts 3.8, Axios 1.13 |
 | Docs | Markdown, Obsidian, Dataview, Tasks, Templater |
 
 ## Документация
@@ -107,8 +109,8 @@ npm run generate:api-types
 | --- | --- | --- |
 | GET | `/api/v1/FundingRates` | Текущие funding rates |
 | GET | `/api/v1/History` | История funding rates |
-| GET | `/api/v1/History/apr-stats` | APR statistics |
-| GET | `/api/v1/Arbitrage` | Funding arbitrage opportunities |
+| GET | `/api/v1/Arbitrage/funding` | Funding arbitrage opportunities |
+| GET | `/api/v1/Arbitrage/futures` | Futures arbitrage opportunities |
 | GET | `/api/v1/exchanges/health` | Health status бирж |
 | GET | `/health` | Проверка состояния приложения, включая топологию RabbitMQ |
 

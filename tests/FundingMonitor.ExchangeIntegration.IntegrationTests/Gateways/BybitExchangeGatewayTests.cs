@@ -18,11 +18,15 @@ public sealed class BybitExchangeGatewayTests
     {
         await using var server = CreateServer();
         server.Respond("/v5/market/tickers", $$"""
-            {"retCode":0,"retMsg":"OK","result":{"category":"linear","list":[{"symbol":"BTCUSDT","lastPrice":"100","indexPrice":"99","markPrice":"100","prevPrice24h":"99","price24hPcnt":"0.01","highPrice24h":"101","lowPrice24h":"98","prevPrice1h":"99","openInterest":"1","openInterestValue":"100","turnover24h":"1000","volume24h":"10","fundingRate":"0.001","nextFundingTime":"{{GatewayAssertions.NextFundingTime.ToUnixTimeMilliseconds()}}","fundingIntervalHour":"8","ask1Size":"1","bid1Price":"99","ask1Price":"100","bid1Size":"1"}]},"retExtInfo":{},"time":{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}}
+            {"retCode":0,"retMsg":"OK","result":{"category":"linear","list":[{"symbol":"BTCUSDT","lastPrice":"100","indexPrice":"99","markPrice":"100","prevPrice24h":"99","price24hPcnt":"0.01","highPrice24h":"101","lowPrice24h":"98","prevPrice1h":"99","openInterest":"2","openInterestValue":"200","singleOpenInterest":"1","singleOpenInterestValue":"100","turnover24h":"1000","volume24h":"10","fundingRate":"0.001","nextFundingTime":"{{GatewayAssertions.NextFundingTime.ToUnixTimeMilliseconds()}}","fundingIntervalHour":"8","fundingCap":"0.02","ask1Size":"1","bid1Price":"99","ask1Price":"100","bid1Size":"1"}]},"retExtInfo":{},"time":{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}}
             """);
 
-        await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/v5/market/tickers");
+        var rate = await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/v5/market/tickers");
         Assert.Single(server.Requests);
+        Assert.Equal(1000m, rate.Volume24hUsd);
+        Assert.Equal(100m, rate.OpenInterestUsd);
+        Assert.Equal(0.02m, rate.FundingRateCap);
+        Assert.Equal(-0.02m, rate.FundingRateFloor);
     }
 
     [Theory]

@@ -14,6 +14,7 @@ flowchart LR
     CR[CurrentRates] -->|sync via Contracts| EI[ExchangeIntegration]
     HR[HistoricalRates] -->|sync via Contracts| EI
     AR[Arbitrage] -->|sync via Contracts| CR
+    AR -->|sync via Contracts| HR
     CR -->|Outbox event via RabbitMQ| HR
     CR --> CRS[(current_rates schema)]
     HR --> HRS[(historical_rates schema)]
@@ -26,14 +27,14 @@ flowchart LR
 | --- | --- | --- |
 | `ExchangeIntegration` | SDK бирж, нормализация, rate limits и health | Без persistence |
 | `CurrentRates` | Сбор, актуальность и выдача текущих ставок | schema `current_rates`, Outbox |
-| `HistoricalRates` | Исторический сбор, retry/DLQ, история и APR | schema `historical_rates` |
-| `Arbitrage` | Расчёт арбитражных возможностей | Расчёт на запрос |
+| `HistoricalRates` | Исторический сбор, retry/DLQ, выдача выплат | schema `historical_rates` |
+| `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, кэш истории выплат в памяти |
 
 Подробная карта и статус проверки: [модули](modules/index.md). Межмодульные потоки: [сквозные сценарии](scenarios.md).
 
 ## Проекты реализации и контракты
 
-`ExchangeIntegration` и `CurrentRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами, DTO и событиями для других модулей. `HistoricalRates` и `Arbitrage` содержат по одному проекту реализации.
+`ExchangeIntegration`, `CurrentRates` и `HistoricalRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами, DTO и событиями для других модулей. `Arbitrage` содержит один проект реализации и читает `CurrentRates.Contracts` и `HistoricalRates.Contracts`.
 
 `FundingMonitor.SharedKernel` содержит общие примитивы и каталог бирж. Каталог задаёт поддерживаемые биржи, форматы символов и торговые ссылки. `FundingMonitor.Messaging` содержит транспортные абстракции RabbitMQ и формат сообщений. Архитектурные тесты проверяют ссылки между проектами, зависимости сборок, публичные контракты и изоляцию схем базы данных.
 
@@ -49,12 +50,12 @@ flowchart LR
 | --- | --- | --- |
 | GET | `/api/v1/FundingRates` | CurrentRates |
 | GET | `/api/v1/History` | HistoricalRates |
-| GET | `/api/v1/History/apr-stats` | HistoricalRates |
-| GET | `/api/v1/Arbitrage` | Arbitrage |
+| GET | `/api/v1/Arbitrage/funding` | Arbitrage |
+| GET | `/api/v1/Arbitrage/futures` | Arbitrage |
 | GET | `/api/v1/exchanges/health` | ExchangeIntegration |
 | GET | `/health` | ApiHost health checks |
 
-В Development доступны `/openapi/v1.json` и `/scalar`. Frontend отображает рассчитанные backend значения APR, spread и freshness, а также выполняет клиентские фильтрацию и сортировку.
+В Development доступны `/openapi/v1.json` и `/scalar`. Frontend отображает рассчитанные backend значения текущего APR, spread и freshness, а также выполняет клиентские фильтрацию и сортировку. `/api/v1/History` отдаёт сырые выплаты; APR истории за окна считает frontend.
 
 ## Связанные документы
 

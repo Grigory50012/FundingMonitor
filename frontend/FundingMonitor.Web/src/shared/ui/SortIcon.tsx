@@ -12,7 +12,7 @@ export function SortIcon({
   if (direction === "asc") {
     return (
       <svg
-        className={`${className} text-blue-400`}
+        className={`${className} text-[var(--accent)]`}
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
@@ -30,7 +30,7 @@ export function SortIcon({
   if (direction === "desc") {
     return (
       <svg
-        className={`${className} text-blue-400`}
+        className={`${className} text-[var(--accent)]`}
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"

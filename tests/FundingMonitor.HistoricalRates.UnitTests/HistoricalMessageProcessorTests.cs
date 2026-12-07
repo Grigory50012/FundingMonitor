@@ -4,12 +4,10 @@ using System.Text.Json;
 using FundingMonitor.CurrentRates.Contracts;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
-using FundingMonitor.HistoricalRates.GetAprStats;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.Messaging;
 using FundingMonitor.Messaging.Abstractions;
 using FundingMonitor.SharedKernel;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -17,13 +15,10 @@ using Xunit;
 
 namespace FundingMonitor.HistoricalRates.UnitTests;
 
-public sealed class HistoricalMessageProcessorTests : IDisposable
+public sealed class HistoricalMessageProcessorTests
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
-    private readonly MemoryCache cache = new(new MemoryCacheOptions());
     private readonly FakeTimeProvider timeProvider = new();
-
-    public void Dispose() => cache.Dispose();
 
     [Theory]
     [MemberData(nameof(RetryableFailures))]
@@ -186,7 +181,7 @@ public sealed class HistoricalMessageProcessorTests : IDisposable
         });
         var collector = new HistoricalRatesCollector(
             new FailingMarketData(collectionFailure), new UnusedRepository(),
-            options, timeProvider, new AprStatsCacheInvalidation(cache));
+            options, timeProvider);
         return new HistoricalMessageProcessor(
             collector, publisher, timeProvider, options, logger ?? NullLogger<HistoricalMessageProcessor>.Instance);
     }
@@ -245,6 +240,9 @@ public sealed class HistoricalMessageProcessorTests : IDisposable
 
     private sealed class UnusedRepository : IHistoricalRatesRepository
     {
+        public Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
+            DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<HistoricalFundingRate>> GetHistoryAsync(
             HistoricalRatesQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 

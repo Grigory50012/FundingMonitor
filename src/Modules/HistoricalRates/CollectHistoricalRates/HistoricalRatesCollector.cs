@@ -1,5 +1,4 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.HistoricalRates.GetAprStats;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Options;
@@ -10,8 +9,7 @@ internal sealed class HistoricalRatesCollector(
     IExchangeMarketDataModule exchangeMarketData,
     IHistoricalRatesRepository repository,
     IOptions<HistoricalDataCollectionOptions> options,
-    TimeProvider timeProvider,
-    AprStatsCacheInvalidation cacheInvalidation)
+    TimeProvider timeProvider)
 {
     public async Task CollectAsync(
         ExchangeId exchange,
@@ -40,8 +38,6 @@ internal sealed class HistoricalRatesCollector(
         await repository.StoreHistoryAsync(
             rates,
             cancellationToken);
-        if (rates.Length > 0)
-            cacheInvalidation.Invalidate(symbol);
     }
 
     internal sealed class ExchangeRequestException(Error error)

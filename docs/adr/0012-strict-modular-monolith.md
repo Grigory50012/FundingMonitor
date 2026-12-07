@@ -23,7 +23,7 @@ Backend остаётся одним deployable приложением, но ра
 
 С 2026-11-26 [`ExchangeIntegration`](../architecture/modules/exchange-integration.md) использует один проект реализации с тремя срезами и отдельный `ExchangeIntegration.Contracts`. `ApiHost` регистрирует модуль, а потребители ставок подключают контракт.
 
-С 2026-11-25 `Arbitrage` использует один проект с вертикальным срезом [GetOpportunities](../architecture/modules/arbitrage.md). У модуля один HTTP-сценарий и одна межмодульная зависимость, `CurrentRates.Contracts`. `ApiHost` подключает модуль напрямую.
+С 2026-11-25 `Arbitrage` использует один проект с вертикальным срезом [GetOpportunities](../architecture/modules/arbitrage.md). У модуля один HTTP-сценарий и одна межмодульная зависимость, `CurrentRates.Contracts`. `ApiHost` подключает модуль напрямую. С 2026-12-06 добавлена вторая зависимость, `HistoricalRates.Contracts`, для спреда по прошлым выплатам.
 
 `CurrentRates` содержит три вертикальных среза в одном проекте реализации. `ApiHost` подключает модуль, а `DatabaseMigrator` использует его регистрацию БД. Остальные модули подключают только [`CurrentRates.Contracts`](../architecture/modules/current-rates.md).
 
@@ -52,7 +52,7 @@ Backend остаётся одним deployable приложением, но ра
 
 `CurrentRates` и `HistoricalRates` синхронно получают внешние данные через `ExchangeIntegration.Contracts`.
 
-`Arbitrage` синхронно читает актуальные ставки через `CurrentRates.Contracts` и не обращается к чужой schema.
+`Arbitrage` синхронно читает актуальные ставки через `CurrentRates.Contracts` и прошлые выплаты через `HistoricalRates.Contracts` (с 2026-12-06), не обращаясь к чужой schema.
 
 Связь `CurrentRates -> HistoricalRates` становится event-driven:
 

@@ -1,4 +1,4 @@
-using FundingMonitor.Arbitrage.Calculation;
+using FundingMonitor.Arbitrage.GetFundingArbitrage;
 using FundingMonitor.SharedKernel;
 using Xunit;
 

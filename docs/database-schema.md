@@ -16,6 +16,8 @@
 | `BaseAsset`, `QuoteAsset` | `varchar(32)` | Активы пары |
 | `MarkPrice`, `IndexPrice` | `numeric(28,12)` | Цены, обязательные поля |
 | `BidPrice`, `AskPrice` | `numeric(28,12)`, nullable | Лучшие цены покупки и продажи из последнего снимка |
+| `FundingRateCap`, `FundingRateFloor` | `numeric(20,12)`, nullable | Лимиты ставки за выплату (доля): верхний положительный, нижний отрицательный |
+| `Volume24hUsd`, `OpenInterestUsd` | `numeric(24,2)`, nullable | Объём торгов за 24 ч и открытый интерес в USD; пусто, если биржа их не отдала |
 | `FundingRate` | `numeric(20,12)`, nullable | Ставка за период. NULL означает, что биржа не прислала ставку |
 | `FundingIntervalHours` | `integer`, nullable | Интервал выплат |
 | `NextFundingTime` | `timestamptz`, nullable | Следующая выплата |

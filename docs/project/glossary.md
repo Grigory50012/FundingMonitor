@@ -1,7 +1,7 @@
 ---
 type: project
 status: active
-updated: 2026-07-11
+updated: 2026-12-07
 ---
 
 # Глоссарий
@@ -18,9 +18,9 @@ updated: 2026-07-11
 
 Разница между funding rates на разных биржах, которую стоит проверить как потенциальную возможность.
 
-## Exchange Client
+## Exchange Gateway
 
-Инфраструктурный компонент, который получает funding data из API конкретной биржи.
+Адаптер модуля `ExchangeIntegration` (`IExchangeGateway`, реализации `*ExchangeGateway` в `Gateways/`), который получает funding data и цены из API конкретной биржи через её SDK.
 
 ## Snapshot
 

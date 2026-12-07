@@ -55,11 +55,25 @@ sequenceDiagram
     M-->>Caller: Result<CurrentRateSnapshot[]>
 ```
 
-Binance параллельно получает mark prices, интервалы funding и bid/ask. Метод `GetBookQuotesAsync` загружает bid/ask одним пакетным запросом book ticker. При сбое загрузки интервалов шлюз записывает предупреждение `GetFundingIntervals` и продолжает сбор с пустым словарём. Пары без корректного интервала исключаются. Bybit получает ставки, интервалы и bid/ask одним запросом linear tickers. OKX параллельно получает список swap-инструментов, mark/index prices, funding rates и bid/ask из swap tickers.
+Binance параллельно получает mark prices, интервалы funding, bid/ask и объёмы за 24 ч (через `BinanceLiquidityCache`). Метод `GetBookQuotesAsync` загружает bid/ask одним пакетным запросом book ticker. При сбое загрузки интервалов шлюз записывает предупреждение `GetFundingIntervals` и продолжает сбор с пустым словарём. Пары без корректного интервала исключаются. Bybit получает ставки, интервалы и bid/ask одним запросом linear tickers. OKX параллельно получает список swap-инструментов, mark/index prices, funding rates и bid/ask из swap tickers.
 
 Шлюз OKX строит множество допустимых swap-символов и фильтрует по нему ставки без учёта регистра. `GetBookQuotesAsync` собирает bid/ask из одного пакетного запроса swap-тикеров.
 
-При сбое необязательного запроса котировок Binance или OKX снимок возвращается с пустыми bid/ask. В `CurrentRateSnapshot` обе цены заполняются, только если они положительны и bid не превышает ask. За запись и актуальность снимков отвечает модуль `CurrentRates`.
+Снимок также содержит ликвидность ноги в USD: `Volume24hUsd` и `OpenInterestUsd`.
+
+| Биржа | Объём за 24 ч | Открытый интерес |
+|---|---|---|
+| Bybit | `turnover24h` из тех же linear tickers | `singleOpenInterestValue` оттуда же — одна сторона, как на сайте Bybit и у других бирж (`openInterestValue` считает лонги и шорты вместе и вдвое больше). Если `singleOpenInterestValue` нет, берётся `openInterestValue / 2` |
+| OKX | `volCcy24h` swap-тикеров (в монетах; в SDK это `QuoteVolume`) × последняя цена | один пакетный запрос `public/open-interest`, поле `oiUsd` |
+| Binance | `quoteVolume` одного пакетного запроса `ticker/24hr` (вес 40), кэшируется в `BinanceLiquidityCache` на минуту | `openInterest` отдаётся только по одному символу, поэтому его читает фоновый `BinanceLiquidityCache` (singleton): за цикл 20 давно не обновлявшихся символов, 4 запроса параллельно, вес 1. Значение в монетах умножается на mark price. После старта API полный обход занимает около 2,5 минуты, до этого OI у Binance пустой |
+
+Лимиты ставки за выплату (`FundingRateCap`, `FundingRateFloor`, доли) берутся из уже выполняемых запросов: Binance — `adjustedFundingRateCap/Floor` из `fundingInfo`, Bybit — `fundingCap` из linear tickers (одно значение на обе стороны, нижний лимит = −cap), OKX — `maxFundingRate`/`minFundingRate` из `funding-rate`. Лишнего веса запросов нет.
+
+При сбое необязательного запроса котировок, объёма или открытого интереса снимок возвращается без этих полей.
+
+### Лимит запросов Binance
+
+USD-M Futures ограничивает вес запросов 2400 в минуту на IP. При сборе каждые 5 секунд на цикл уходит: premiumIndex 10, bookTicker 5, fundingInfo 1, открытый интерес 20; объём (40) — раз в минуту. Итого около 470 в минуту, около 20% лимита; замер по заголовку `x-mbx-used-weight-1m` 2026-12-06 показал до 430. Без кэша объёма и с пакетом 40 было около 1050. История ставок (`fundingRate`) считается по отдельному лимиту 500 запросов за 5 минут. Клиент SDK работает с `RateLimiterEnabled`, поэтому при приближении к лимиту он задерживает запросы, а не получает 429. В `CurrentRateSnapshot` обе цены заполняются, только если они положительны и bid не превышает ask. За запись и актуальность снимков отвечает модуль `CurrentRates`.
 
 ## Исторические ставки
 

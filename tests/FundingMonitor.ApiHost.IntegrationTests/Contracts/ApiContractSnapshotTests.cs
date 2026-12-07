@@ -30,13 +30,6 @@ public sealed class ApiContractSnapshotTests(PostgreSqlFixture fixture)
             .Order(StringComparer.Ordinal);
         Assert.Equal(["exchanges", "from", "limit", "symbol", "to"], historyParameters);
 
-        var aprOperation = document.RootElement.GetProperty("paths").GetProperty("/api/v1/History/apr-stats")
-            .GetProperty("get");
-        Assert.Equal("History", Assert.Single(aprOperation.GetProperty("tags").EnumerateArray()).GetString());
-        var aprParameters = aprOperation.GetProperty("parameters").EnumerateArray()
-            .Select(parameter => parameter.GetProperty("name").GetString())
-            .Order(StringComparer.Ordinal);
-        Assert.Equal(["exchanges", "symbol"], aprParameters);
 
         using var scalar = await client.GetAsync("/scalar", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, scalar.StatusCode);

@@ -1,6 +1,5 @@
 using System.Net.Http.Json;
 using FundingMonitor.HistoricalRates.Infrastructure.Persistence;
-using FundingMonitor.HistoricalRates.GetAprStats;
 using FundingMonitor.HistoricalRates.GetHistory;
 using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,30 +44,6 @@ public sealed class GetHistoryTests(PostgreSqlFixture database) : IntegrationTes
         var inRange = await client.GetFromJsonAsync<HistoricalFundingRateDto[]>(query, cancellationToken);
         Assert.NotNull(inRange);
         Assert.Equal([22, 21, 20], inRange.Select(payment => payment.FundingTime.Day));
-    }
-
-    [Fact]
-    public async Task GetAprStats_BaseAssetAndExchangeFilter_ReturnsCalculatedApr()
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        var fundingTime = DateTimeOffset.UtcNow.AddMinutes(-5);
-        await using (var scope = Fixture.Factory.Services.CreateAsyncScope())
-        {
-            var history = scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>();
-            history.HistoricalFundingRates.AddRange(
-                Payment("Binance", "BTC-USDT", fundingTime),
-                Payment("OKX", "BTC-USDT", fundingTime));
-            await history.SaveChangesAsync(cancellationToken);
-        }
-
-        using var client = Fixture.Factory.CreateClient();
-        var periods = await client.GetFromJsonAsync<AprPeriodStatsDto[]>(
-            "/api/v1/History/apr-stats?symbol=BTC&exchanges=Binance", cancellationToken);
-        Assert.NotNull(periods);
-        var day = Assert.Single(periods, period => period.Days == 1);
-        Assert.Equal(3.65m, day.Apr);
-        Assert.Equal(1, day.PaymentsCount);
-        Assert.All(periods, period => Assert.Equal("Binance", period.Exchange));
     }
 
     private static HistoricalFundingRateDb Payment(string exchange, string symbol, int day) =>

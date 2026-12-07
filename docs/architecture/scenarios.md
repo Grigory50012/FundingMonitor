@@ -65,16 +65,17 @@ sequenceDiagram
 ```mermaid
 flowchart LR
     UI[React frontend] -->|GET FundingRates| CR[CurrentRates]
-    UI -->|GET History / APR| HR[HistoricalRates]
-    UI -->|GET Arbitrage| AR[Arbitrage / GetOpportunities]
+    UI -->|GET History| HR[HistoricalRates]
+    UI -->|GET Arbitrage/funding| AR[Arbitrage / GetFundingArbitrage]
     UI -->|GET exchanges/health| EI[ExchangeIntegration]
     AR -->|ICurrentRatesModule| CR
+    AR -->|IHistoricalRatesModule, кэш на минуту| HR
     CR --> CRDB[(current_rates)]
     HR --> HRDB[(historical_rates)]
     EI --> EX[Exchange APIs]
 ```
 
-Backend рассчитывает APR и спред, проверяет актуальность ставок и применяет параметры запроса арбитража. В сценарии [GetOpportunities](modules/arbitrage.md#getopportunities) контроллер передаёт фильтры обработчику. Обработчик получает рассчитанные пары, фильтрует их и формирует ответ. Frontend отображает результат и выполняет клиентскую пагинацию.
+Backend рассчитывает текущий APR и спред, проверяет актуальность ставок и применяет параметры запроса арбитража. В сценарии [GetFundingArbitrage](modules/arbitrage.md#getfundingarbitrage) контроллер передаёт фильтры обработчику. Обработчик получает рассчитанные пары и фильтрует их, затем берёт выплаты за 8 дней из `FundingHistoryCache` (перечитывается через `IHistoricalRatesModule` не чаще раза в минуту) и добавляет спред по прошлым выплатам: `spreadApr1d/3d/7d`, `positiveShare7d`, `positiveStreakDays`. `GET History` возвращает сырые выплаты; APR истории за окна считает frontend. Frontend отображает результат и выполняет клиентскую пагинацию.
 
 ## Локальный runtime
 

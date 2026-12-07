@@ -1,6 +1,6 @@
 # HistoryPanel
 
-График исторических funding rates.
+График истории funding rates выбранной пары в секции «История ставок финансирования — {symbol}».
 
 ## Реальная реализация
 
@@ -11,26 +11,45 @@ frontend/FundingMonitor.Web/src/features/historical-rates/HistoryChartPanel.tsx
 ## Props
 
 ```ts
+type HistoryChartView = "spread" | "cumulative" | "exchanges";
+
 interface HistoryPanelProps {
+  /** History of the selected exchanges; may reach before the period, it is cut here. */
   data: HistoricalFundingRateDto[];
   selectedExchanges: ExchangeType[];
+  direction: HistoryDirection; // { short: string; long: string } | null
   timeRange?: TimeRangeType;
+  intervalHoursByExchange?: Partial<Record<ExchangeType, number>>;
+  /** Live funding rates of the selected pair (rate in percent per payment). */
+  currentRates?: CurrentFundingRate[];
+  /** When the live rates were fetched (ms); older than 3 minutes is shown as stale. */
+  currentUpdatedAt?: number;
+  view?: HistoryChartView;
+  /** APR spread over the selected period, as in the APR table; drawn as a dashed line. */
+  averageSpread?: { value: number; label: string; partial: boolean } | null;
 }
 ```
 
 ## Поведение
 
-- Показывает историю funding rates через Recharts.
-- Компактная легенда бирж расположена над графиком справа и переносится на узких экранах. Под графиком остаётся только место для подписей дат; нижняя легенда Recharts не резервирует высоту.
-- Фильтрует данные по выбранным биржам и time range.
-- Переключатель временного диапазона расположен справа от заголовка панели в `DashboardPage`.
-- Данные загружает `useHistoryRates` через TanStack Query. Фоновое обновление запланировано на `HH:01` каждого часа; при возвращении во вкладку или восстановлении сети пропущенное обновление выполняется сразу.
+- Пара выбирается кликом по строке таблицы арбитража (обе вкладки): `DashboardPage` сохраняет символ, две биржи, направление Short/Long и интервалы выплат в основной фильтр (`STORAGE_KEYS.mainFilters`).
+- Шапка секции (в `DashboardPage`): заголовок, под ним ноги `Short` / `Long` (цвета ролей `--tg-negative` / `--tg-positive`), `ExchangeLink` и интервал выплат; разные интервалы выделены оранжевым. Если интервал менялся, рядом пометка «(менялся)» с подсказкой, когда и как (например, «5 дек 08:00: 8ч → 4ч»); смену, о которой биржа сообщила заранее, подсказка помечает «(по данным биржи)».
+- Справа в шапке: переключатель вида `SegmentedControl` «Спред / Накоплено / Биржи» (только при выбранном направлении; сохраняется в `STORAGE_KEYS.historyViewMode`, по умолчанию `spread`) и переключатель периода (`STORAGE_KEYS.timeRange`). В виде «Спред» рядом показан средний спред APR за период («ср. за …»), в виде «Накоплено» — итог фандинга пары за период («итого за …»); `*` — история неполная.
+- Виды графика (Recharts):
+  - «Спред» — спред APR Short − Long по выплатам (`buildSpreadSeries` в `spreadSeries.ts`), область окрашена выше и ниже нуля; средний спред за период — пунктирная линия;
+  - «Накоплено» — сколько пара заработала на фандинге с начала периода, % от размера позиции, без комиссий (`buildCumulativeSeries`);
+  - «Биржи» — линия ставки каждой биржи; линия Short толще. Без направления всегда показывается этот вид.
+- Живые точки: текущие ставки пары (`currentRates` из `historyOpportunities`, обновляются общим 5-секундным таймером) рисуются пунктирным отрезком от последней выплаты до «сейчас». Если данные старше 3 минут (`STALE_CURRENT_MS`), отрезок и точка бледнее.
+- Легенды над графиком нет: роли и цвета линий видны в подсказке при наведении и в таблице APR под графиком. Под графиком — только подпись часового пояса (например, `UTC+3`).
+- Если данных за период нет — «Нет исторических данных для отображения» или «Нет данных по обеим биржам за этот период».
+- Фильтрация по биржам выполняется до компонента: `DashboardPage` передаёт `filterHistoryByExchange(history.data, mainFilters.exchanges)` из `historyChartModel.ts`. Период обрезается внутри компонента.
+- Данные загружает `useHistoryRates` через TanStack Query (по запросу на биржу, `limit: 1000`). Фоновое обновление запланировано на `HH:01` каждого часа; при возвращении во вкладку или восстановлении сети пропущенное обновление выполняется сразу.
 - Успешно загруженные данные считаются свежими до ближайшего `HH:01`. Фоновый запрос сохраняет график на экране; после ошибки выполняются до трёх повторных попыток через 2, 4 и 8 секунд.
-- История и APR обновляются автоматически; отдельной кнопки обновления нет. Скрытая вкладка не опрашивается по таймеру.
-- Модель подготовки данных вынесена в `historyChartModel.ts`.
+- Отдельной кнопки обновления нет. Скрытая вкладка не опрашивается по таймеру.
 
 ## Связанные заметки
 
 - [[HistoryTable]]
+- [[ArbitrageTable]]
 - [[index|Frontend Components]]
 - [[../../architecture/index|Архитектура]]

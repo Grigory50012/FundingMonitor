@@ -12,17 +12,20 @@ internal sealed partial class BinanceExchangeGateway
             async token =>
             {
                 var markPricesTask = _client.UsdFuturesApi.ExchangeData.GetMarkPricesAsync(token);
-                var intervalsTask = GetFundingIntervalsAsync(token);
+                var fundingInfoTask = GetFundingInfoAsync(token);
                 var quotesTask = GetBookQuotesAsync(token);
-                await Task.WhenAll(markPricesTask, intervalsTask, quotesTask);
+                var volumesTask = GetVolumesAsync(token);
+                await Task.WhenAll(markPricesTask, fundingInfoTask, quotesTask, volumesTask);
 
                 var markPrices = await markPricesTask;
                 EnsureSuccess(markPrices);
-                var intervals = await intervalsTask;
+                var fundingInfo = await fundingInfoTask;
                 var quotes = await quotesTask;
+                var volumes = await volumesTask;
                 var data = markPrices.Data
                            ?? throw new InvalidOperationException("Binance returned no mark-price data.");
                 var rates = new List<CurrentRateSnapshot>(data.Length);
+                var symbols = new List<string>(data.Length);
 
                 foreach (var item in data)
                 {
@@ -30,9 +33,10 @@ internal sealed partial class BinanceExchangeGateway
                         continue;
                     if (item.NextFundingTime < item.Timestamp)
                         continue;
-                    if (!intervals.TryGetValue(item.Symbol, out var intervalHours))
+                    if (!fundingInfo.TryGetValue(item.Symbol, out var info))
                         continue;
 
+                    symbols.Add(item.Symbol);
                     var quote = quotes.GetValueOrDefault(item.Symbol);
                     rates.Add(CreateCurrentRate(
                         item.Symbol,
@@ -40,18 +44,23 @@ internal sealed partial class BinanceExchangeGateway
                         item.IndexPrice,
                         item.FundingRate,
                         item.NextFundingTime,
-                        intervalHours,
+                        info.IntervalHours,
                         quote.Bid,
-                        quote.Ask));
+                        quote.Ask,
+                        volumes.TryGetValue(item.Symbol, out var volume) ? volume : null,
+                        ToUsd(_liquidity.Get(item.Symbol), item.MarkPrice),
+                        info.Cap,
+                        info.Floor));
                 }
 
+                _liquidity.StartRefresh(symbols, FetchOpenInterestAsync);
                 return rates;
             },
             cancellationToken);
 
     private Task<Dictionary<string, (decimal? Bid, decimal? Ask)>> GetBookQuotesAsync(
         CancellationToken cancellationToken) =>
-        GetQuotesAsync(async () =>
+        GetOptionalAsync("GetQuotes", async () =>
         {
             var response = await _client.UsdFuturesApi.ExchangeData.GetBookPricesAsync(cancellationToken);
             EnsureSuccess(response);
@@ -62,7 +71,27 @@ internal sealed partial class BinanceExchangeGateway
                 StringComparer.OrdinalIgnoreCase);
         }, cancellationToken);
 
-    private async Task<Dictionary<string, int>> GetFundingIntervalsAsync(CancellationToken cancellationToken)
+    /// <summary>24h volume in USDT (quote volume) for every symbol: one request of weight 40, cached for a minute.</summary>
+    private Task<Dictionary<string, decimal>> GetVolumesAsync(CancellationToken cancellationToken) =>
+        _liquidity.GetVolumesAsync(() => GetOptionalAsync("GetVolumes", async () =>
+        {
+            var response = await _client.UsdFuturesApi.ExchangeData.GetTickersAsync(cancellationToken);
+            EnsureSuccess(response);
+            var tickers = response.Data ?? throw new InvalidOperationException("Exchange returned no ticker data.");
+            return tickers
+                .GroupBy(ticker => ticker.Symbol, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First().QuoteVolume, StringComparer.OrdinalIgnoreCase);
+        }, cancellationToken), cancellationToken);
+
+    private async Task<decimal?> FetchOpenInterestAsync(string symbol, CancellationToken cancellationToken)
+    {
+        var response = await _client.UsdFuturesApi.ExchangeData.GetOpenInterestAsync(symbol, cancellationToken);
+        return response.Success ? response.Data?.OpenInterest : null;
+    }
+
+    /// <summary>Funding interval and rate limits per symbol, from the same fundingInfo request.</summary>
+    private async Task<Dictionary<string, (int IntervalHours, decimal? Cap, decimal? Floor)>> GetFundingInfoAsync(
+        CancellationToken cancellationToken)
     {
         var result = await ExecuteAsync(
             "GetFundingIntervals",
@@ -75,7 +104,11 @@ internal sealed partial class BinanceExchangeGateway
 
                 return intervals
                     .Where(info => ExchangeCatalog.IsValidSymbol(Exchange, info.Symbol) && info.FundingIntervalHours > 0)
-                    .ToDictionary(info => info.Symbol, info => info.FundingIntervalHours, StringComparer.OrdinalIgnoreCase);
+                    .ToDictionary(
+                        info => info.Symbol,
+                        info => (info.FundingIntervalHours, (decimal?)info.AdjustedFundingRateCap,
+                            (decimal?)info.AdjustedFundingRateFloor),
+                        StringComparer.OrdinalIgnoreCase);
             },
             cancellationToken);
 

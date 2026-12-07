@@ -1,6 +1,7 @@
 using FundingMonitor.HistoricalRates.CleanupHistoricalRates;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
-using FundingMonitor.HistoricalRates.GetAprStats;
+using FundingMonitor.HistoricalRates.Contracts;
+using FundingMonitor.HistoricalRates.GetFundingPayments;
 using FundingMonitor.HistoricalRates.GetHistory;
 using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -19,12 +20,8 @@ public static class HistoricalRatesModule
             services.TryAddSingleton(TimeProvider.System);
             services.AddHistoricalRatesPersistence(configuration);
             services.AddScoped<IHistoricalRatesRepository, HistoricalRatesRepository>();
+            services.AddScoped<IHistoricalRatesModule, HistoricalRatesReader>();
 
-            services.AddOptions<AprStatsOptions>()
-                .Bind(configuration.GetSection(AprStatsOptions.SectionName));
-            services.AddMemoryCache(options => options.SizeLimit = 1000);
-            services.AddSingleton<AprStatsCacheInvalidation>();
-            services.AddScoped<AprStatsService>();
             services.AddControllers().AddApplicationPart(typeof(HistoryController).Assembly);
 
             services.AddOptions<HistoricalDataCollectionOptions>()

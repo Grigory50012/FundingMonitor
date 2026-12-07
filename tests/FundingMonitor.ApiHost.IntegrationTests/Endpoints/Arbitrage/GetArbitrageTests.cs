@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using FundingMonitor.Arbitrage.GetOpportunities;
+using FundingMonitor.Arbitrage.GetFundingArbitrage;
 using FundingMonitor.CurrentRates.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
@@ -15,6 +15,8 @@ namespace FundingMonitor.ApiHost.IntegrationTests.Endpoints.Arbitrage;
 
 public sealed class GetArbitrageTests : IDisposable
 {
+    private static readonly DateTimeOffset FirstPayment = DateTimeOffset.UtcNow.AddHours(1);
+
     private readonly WebApplicationFactory<Program> _factory =
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -32,11 +34,12 @@ public sealed class GetArbitrageTests : IDisposable
     {
         using var client = _factory.CreateClient();
         var token = TestContext.Current.CancellationToken;
-        const string endpoint = "/api/v1/Arbitrage";
+        const string endpoint = "/api/v1/Arbitrage/funding";
         const string filters = "?symbol=BTC&exchanges=Binance,Bybit&minAprPercent=1&sameFundingIntervalOnly=true";
         var all = await client.GetFromJsonAsync<FundingArbitrageDto[]>(endpoint, token);
         Assert.NotNull(all);
-        Assert.Equal(3, all.Length);
+        // Binance and OKX both earn 2.19% APR: that pair earns nothing and is hidden.
+        Assert.Equal(2, all.Length);
         var filtered = await client.GetFromJsonAsync<FundingArbitrageDto[]>(
             endpoint + filters + "&maxAdversePriceSpreadPercent=2", token);
         Assert.NotNull(filtered);
@@ -45,6 +48,8 @@ public sealed class GetArbitrageTests : IDisposable
         Assert.Equal(99m, match.BidPriceA);
         Assert.Equal(101m, match.AskPriceB);
         Assert.Equal(8, match.FundingIntervalHoursA);
+        Assert.Equal(FirstPayment, match.NextFundingTimeA);
+        Assert.Equal(FirstPayment.AddHours(1), match.NextFundingTimeB);
 
         var empty = await client.GetFromJsonAsync<FundingArbitrageDto[]>(
             endpoint + filters + "&maxAdversePriceSpreadPercent=1.99", token);
@@ -58,15 +63,23 @@ public sealed class GetArbitrageTests : IDisposable
         using var client = _factory.CreateClient();
         var schema = await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
         using var document = JsonDocument.Parse(schema);
-        var parameters = document.RootElement.GetProperty("paths").GetProperty("/api/v1/Arbitrage")
+        var paths = document.RootElement.GetProperty("paths");
+        Assert.False(paths.TryGetProperty("/api/v1/Arbitrage", out _));
+        var parameters = paths.GetProperty("/api/v1/Arbitrage/funding")
             .GetProperty("get").GetProperty("parameters").EnumerateArray()
             .Select(parameter => parameter.GetProperty("name").GetString());
-        foreach (var name in new[] { "symbol", "exchanges", "minAprPercent", "maxAdversePriceSpreadPercent", "sameFundingIntervalOnly" })
+        foreach (var name in new[] { "symbol", "exchanges", "minAprPercent", "maxAdversePriceSpreadPercent", "sameFundingIntervalOnly", "minVolume24hUsd" })
             Assert.Contains(name, parameters);
+
+        var futuresParameters = paths.GetProperty("/api/v1/Arbitrage/futures")
+            .GetProperty("get").GetProperty("parameters").EnumerateArray()
+            .Select(parameter => parameter.GetProperty("name").GetString()).Order().ToArray();
+        Assert.Equal(new[] { "exchanges", "maxAdverseAprPercent", "minPriceSpreadPercent", "minVolume24hUsd", "symbol" }, futuresParameters);
 
         var properties = document.RootElement.GetProperty("components").GetProperty("schemas")
             .GetProperty(nameof(FundingArbitrageDto)).GetProperty("properties");
-        foreach (var name in new[] { "bidPriceA", "askPriceA", "bidPriceB", "askPriceB" })
+        foreach (var name in new[] { "bidPriceA", "askPriceA", "bidPriceB", "askPriceB", "nextFundingTimeA", "nextFundingTimeB",
+            "volume24hUsdA", "openInterestUsdB", "fundingRateCapA", "fundingRateFloorB" })
             Assert.True(properties.TryGetProperty(name, out _), name);
     }
 
@@ -74,10 +87,44 @@ public sealed class GetArbitrageTests : IDisposable
     [InlineData("minAprPercent=-1")]
     [InlineData("maxAdversePriceSpreadPercent=abc")]
     [InlineData("sameFundingIntervalOnly=abc")]
+    [InlineData("minVolume24hUsd=-1")]
     public async Task InvalidFilterReturnsBadRequest(string query)
     {
         using var client = _factory.CreateClient();
-        using var response = await client.GetAsync("/api/v1/Arbitrage?" + query,
+        using var response = await client.GetAsync("/api/v1/Arbitrage/funding?" + query,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("2", "1.095", 1)]
+    [InlineData("2.01", "1.095", 0)]
+    [InlineData("2", "1.094", 0)]
+    public async Task FuturesUsesPriceDirectionAndLimitsAdverseApr(string minSpread, string maxApr, int expected)
+    {
+        using var client = _factory.CreateClient();
+        var json = await client.GetStringAsync(
+            $"/api/v1/Arbitrage/futures?symbol=btc&exchanges=Binance,Bybit&minPriceSpreadPercent={minSpread}&maxAdverseAprPercent={maxApr}",
+            TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal(expected, document.RootElement.GetArrayLength());
+        if (expected == 1)
+        {
+            var pair = document.RootElement[0];
+            Assert.Equal("Bybit", pair.GetProperty("shortExchange").GetString());
+            Assert.Equal("Binance", pair.GetProperty("longExchange").GetString());
+            Assert.Equal(-1.095m, pair.GetProperty("aprSpread").GetDecimal());
+        }
+    }
+    [Theory]
+    [InlineData("minPriceSpreadPercent=-1")]
+    [InlineData("maxAdverseAprPercent=-1")]
+    [InlineData("minVolume24hUsd=-1")]
+    [InlineData("exchanges=Unknown")]
+    public async Task InvalidFuturesFilterReturnsBadRequest(string query)
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/api/v1/Arbitrage/futures?" + query,
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -97,7 +144,7 @@ public sealed class GetArbitrageTests : IDisposable
 
         private static CurrentRateView Rate(string exchange, decimal price, decimal rate, int interval) =>
             new(ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), price, price, rate, interval,
-                DateTimeOffset.UtcNow.AddHours(1), DateTimeOffset.UtcNow, true,
+                exchange == "Bybit" ? FirstPayment.AddHours(1) : FirstPayment, DateTimeOffset.UtcNow, true,
                 rate * 100m * 365m * 24m / interval, 0m) { BidPrice = price, AskPrice = price };
     }
 }

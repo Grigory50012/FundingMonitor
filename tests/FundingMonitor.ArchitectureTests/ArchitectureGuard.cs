@@ -104,6 +104,7 @@ internal static class ArchitectureGuard
                 ? null : "only the host may reference the ExchangeIntegration module";
         if (owner == ArbitrageAssembly)
             return target is "FundingMonitor.SharedKernel" or "FundingMonitor.CurrentRates.Contracts"
+                or "FundingMonitor.HistoricalRates.Contracts"
                 ? null : "foreign module dependency outside the approved matrix";
         if (target == ArbitrageAssembly)
             return owner == "FundingMonitor.ApiHost"
@@ -117,6 +118,7 @@ internal static class ArchitectureGuard
                 ? null : "foreign module dependency on CurrentRates implementation";
         if (owner == HistoricalRatesAssembly)
             return target is "FundingMonitor.CurrentRates.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
+                or "FundingMonitor.HistoricalRates.Contracts"
                 or "FundingMonitor.SharedKernel" or "FundingMonitor.Messaging"
                 ? null : "foreign module dependency outside the approved matrix";
         if (target == HistoricalRatesAssembly)

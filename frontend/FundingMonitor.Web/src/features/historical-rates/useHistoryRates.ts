@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApiErrorMessage } from "../../shared/api/errors";
 import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
 import { getHistory } from "./api/getHistory";
+import { loadHistoryPerExchange } from "./historyRequests";
 import { historyRefreshOptions } from "./historyRefreshSchedule";
 
 type HistoryParams = {
@@ -20,9 +21,10 @@ export function useHistoryRates(params?: HistoryParams) {
   const exchanges = [...(params?.exchanges ?? [])].sort();
   const query = useQuery({
     queryKey: ["historical-rates", symbol, "history", { exchanges, from, to, limit }],
-    queryFn: ({ signal }) => getHistory({
-      symbol, exchanges: exchanges.length ? exchanges : undefined, from, to, limit,
-    }, signal),
+    queryFn: ({ signal }) => loadHistoryPerExchange(
+      exchanges.length ? exchanges : undefined,
+      (requestExchanges) => getHistory({ symbol, exchanges: requestExchanges, from, to, limit }, signal),
+    ),
     enabled: Boolean(symbol),
     ...historyRefreshOptions,
   });

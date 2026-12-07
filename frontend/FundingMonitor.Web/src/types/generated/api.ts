@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/api/v1/Arbitrage": {
+    "/api/v1/Arbitrage/funding": {
         parameters: {
             query?: never;
             header?: never;
@@ -19,6 +19,7 @@ export interface paths {
                     minAprPercent?: number;
                     maxAdversePriceSpreadPercent?: number;
                     sameFundingIntervalOnly?: boolean;
+                    minVolume24hUsd?: number;
                 };
                 header?: never;
                 path?: never;
@@ -33,6 +34,47 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["FundingArbitrageDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/Arbitrage/futures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    symbol?: string;
+                    exchanges?: string;
+                    minPriceSpreadPercent?: number;
+                    maxAdverseAprPercent?: number;
+                    minVolume24hUsd?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FuturesArbitrageDto"][];
                     };
                 };
             };
@@ -198,75 +240,10 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/History/apr-stats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    symbol?: string;
-                    exchanges?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["AprPeriodStatsDto"][];
-                        "application/json": components["schemas"]["AprPeriodStatsDto"][];
-                        "text/json": components["schemas"]["AprPeriodStatsDto"][];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        AprPeriodStatsDto: {
-            exchange: string;
-            period: string;
-            /** Format: int32 */
-            days: number;
-            /** Format: double */
-            apr: number;
-            /** Format: double */
-            totalFundingRatePercent: number;
-            /** Format: int32 */
-            paymentsCount: number;
-            /** Format: double */
-            avgFundingRatePercent: number;
-        };
         FundingArbitrageDto: {
             symbol: string;
             exchangeA: string;
@@ -307,6 +284,42 @@ export interface components {
             longExchange: null | string;
             exchangeAUrl: string;
             exchangeBUrl: string;
+            /** Format: date-time */
+            nextFundingTimeA: string;
+            /** Format: date-time */
+            nextFundingTimeB: string;
+            /** Format: double */
+            spreadApr1d?: null | number;
+            /** Format: double */
+            spreadApr3d?: null | number;
+            /** Format: double */
+            spreadApr7d?: null | number;
+            /** Format: double */
+            positiveShare7d?: null | number;
+            /** Format: double */
+            historyDays?: null | number;
+            /** Format: date-time */
+            lastSeenOnUtcA?: null | string;
+            /** Format: date-time */
+            lastSeenOnUtcB?: null | string;
+            /** Format: double */
+            positiveStreakDays?: null | number;
+            /** Format: double */
+            volume24hUsdA?: null | number;
+            /** Format: double */
+            volume24hUsdB?: null | number;
+            /** Format: double */
+            openInterestUsdA?: null | number;
+            /** Format: double */
+            openInterestUsdB?: null | number;
+            /** Format: double */
+            fundingRateCapA?: null | number;
+            /** Format: double */
+            fundingRateCapB?: null | number;
+            /** Format: double */
+            fundingRateFloorA?: null | number;
+            /** Format: double */
+            fundingRateFloorB?: null | number;
         };
         FundingRateDto: {
             exchange: string;
@@ -322,6 +335,37 @@ export interface components {
             /** Format: date-time */
             nextFundingTime: null | string;
             exchangeUrl: string;
+        };
+        FuturesArbitrageDto: {
+            symbol: string;
+            exchangeA: string;
+            exchangeB: string;
+            /** Format: double */
+            bidPriceA: number;
+            /** Format: double */
+            askPriceA: number;
+            /** Format: double */
+            bidPriceB: number;
+            /** Format: double */
+            askPriceB: number;
+            /** Format: double */
+            priceSpread: number;
+            /** Format: double */
+            priceSpreadPercent: number;
+            /** Format: double */
+            aprSpread: null | number;
+            shortExchange: string;
+            longExchange: string;
+            exchangeAUrl: string;
+            exchangeBUrl: string;
+            /** Format: double */
+            volume24hUsdA?: null | number;
+            /** Format: double */
+            volume24hUsdB?: null | number;
+            /** Format: double */
+            openInterestUsdA?: null | number;
+            /** Format: double */
+            openInterestUsdB?: null | number;
         };
         HistoricalFundingRateDto: {
             exchange: string;

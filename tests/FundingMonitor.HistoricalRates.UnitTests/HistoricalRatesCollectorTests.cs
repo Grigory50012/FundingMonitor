@@ -1,9 +1,7 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
-using FundingMonitor.HistoricalRates.GetAprStats;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.SharedKernel;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -16,10 +14,8 @@ public sealed class HistoricalRatesCollectorTests
     {
         var market = new Market();
         var store = new Store();
-        using var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 100 });
         var collector = new HistoricalRatesCollector(market, store,
-            Options.Create(new HistoricalDataCollectionOptions()), TimeProvider.System,
-            new AprStatsCacheInvalidation(cache));
+            Options.Create(new HistoricalDataCollectionOptions()), TimeProvider.System);
         var exchange = ExchangeId.Parse("Binance");
         var symbol = Symbol.Create("BTC-USDT");
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -33,6 +29,9 @@ public sealed class HistoricalRatesCollectorTests
 
     private sealed class Store : IHistoricalRatesRepository
     {
+        public Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
+            DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public int Writes { get; private set; }
         public Task<IReadOnlyList<HistoricalFundingRate>> GetHistoryAsync(
             HistoricalRatesQuery query,

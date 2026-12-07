@@ -84,6 +84,22 @@ namespace FundingMonitor.CurrentRates.Infrastructure.Persistence.Migrations
                     b.Property<int?>("FundingIntervalHours")
                         .HasColumnType("integer");
 
+                    b.Property<decimal?>("FundingRateCap")
+                        .HasPrecision(20, 12)
+                        .HasColumnType("numeric(20,12)");
+
+                    b.Property<decimal?>("FundingRateFloor")
+                        .HasPrecision(20, 12)
+                        .HasColumnType("numeric(20,12)");
+
+                    b.Property<decimal?>("OpenInterestUsd")
+                        .HasPrecision(24, 2)
+                        .HasColumnType("numeric(24,2)");
+
+                    b.Property<decimal?>("Volume24hUsd")
+                        .HasPrecision(24, 2)
+                        .HasColumnType("numeric(24,2)");
+
                     b.Property<decimal?>("AskPrice")
                         .HasPrecision(28, 12)
                         .HasColumnType("numeric(28,12)");

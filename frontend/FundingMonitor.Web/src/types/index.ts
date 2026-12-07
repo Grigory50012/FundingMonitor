@@ -11,9 +11,6 @@ export type FundingRateDto = WithExchangeType<ApiSchemas["FundingRateDto"]>;
 export type HistoricalFundingRateDto = WithExchangeType<
   ApiSchemas["HistoricalFundingRateDto"]
 >;
-export type AprPeriodStatsDto = WithExchangeType<
-  ApiSchemas["AprPeriodStatsDto"]
->;
 
 export type FundingArbitrageDto = ApiSchemas["FundingArbitrageDto"];
 

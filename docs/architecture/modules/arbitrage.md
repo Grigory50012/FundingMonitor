@@ -1,59 +1,41 @@
 # Arbitrage
 
-`Arbitrage` рассчитывает возможности между биржами из актуальных ставок `CurrentRates`. `ApiHost` подключает один проект `FundingMonitor.Arbitrage` через `AddArbitrageModule`. Ставки предоставляет `ICurrentRatesModule` из `CurrentRates.Contracts`.
+Модуль рассчитывает межбиржевые возможности на основе котировок `ICurrentRatesModule` и прошлых выплат `IHistoricalRatesModule`. `ApiHost` подключает проект `FundingMonitor.Arbitrage` через `AddArbitrageModule`.
 
-## GetOpportunities
+На каждый HTTP-запрос модуль читает текущие котировки. Общий отбор оставляет активные котировки с положительными `bid` и `ask` при `bid <= ask`, наблюдавшиеся в пределах `FundingArbitrage.MaxRateAgeMinutes` (по умолчанию 5 минут). Затем модуль строит пары разных бирж для одного символа. Оба среза поддерживают поиск по полному символу или базовому активу без учёта регистра. При фильтрации по биржам обе стороны должны входить в выбранный набор. Неизвестная биржа или отрицательный порог возвращают `400 Bad Request`.
 
-В каталоге `GetOpportunities/` находятся HTTP-вход, параметры, фильтры и преобразование в ответ. В `Calculation/` находятся проверка актуальности ставок и расчёт пар.
+## GetFundingArbitrage
 
-```mermaid
-sequenceDiagram
-    participant UI as HTTP client
-    participant C as ArbitrageController
-    participant H as GetOpportunitiesHandler
-    participant D as FundingArbitrageDetector
-    participant CR as CurrentRates.Contracts
-    UI->>C: GET /api/v1/Arbitrage
-    C->>H: GetOpportunitiesQuery
-    H->>D: DetectAsync
-    D->>CR: GetCurrentRatesAsync без фильтров
-    CR-->>D: Текущие ставки
-    D->>D: Отобрать и отсортировать ставки, построить пары
-    D-->>H: Возможности
-    H->>H: Отфильтровать, отсортировать и сформировать DTO
-    H-->>C: Список FundingArbitrageDto
-    C-->>UI: JSON
-```
+`GET /api/v1/Arbitrage/funding` оставляет пары с известными ставками, положительными интервалами и ближайшими выплатами в будущем. Биржа с более высоким APR становится Short. При равенстве используется порядок идентификаторов бирж. Ответ включает время ближайшей выплаты по каждой бирже и `lastSeenOnUtcA`/`lastSeenOnUtcB` — когда котировка стороны обновлялась в последний раз. По ним таблица предупреждает, что данные одной из бирж перестали обновляться (дольше 30 секунд при сборе раз в несколько секунд) и спреду нельзя доверять. Пары с нулевой разницей APR (одинаковые ставки, доход 0) не возвращаются никогда: дашборд ищет, куда войти, а такая пара ничего не зарабатывает. Ответ сортируется по убыванию разницы APR. Оба среза (funding и futures) возвращают `volume24hUsdA/B` и `openInterestUsdA/B` — объём за 24 ч и открытый интерес каждой стороны в USD, если биржа их отдала. Funding-ответ также содержит `fundingRateCapA/B` и `fundingRateFloorA/B` — лимиты ставки каждой стороны. Параметр `minVolume24hUsd` оставляет пары, где объём за 24 ч не меньше порога на обеих биржах; сторона с неизвестным объёмом фильтр не проходит. Отрицательное значение возвращает `400 Bad Request`.
 
-На каждый запрос детектор читает текущие ставки. Для расчёта ставка должна быть активной и наблюдаться в пределах `FundingArbitrage.MaxRateAgeMinutes` (по умолчанию 5 минут). Также нужны положительные bid и ask с `bid <= ask`, известная ставка funding, положительный интервал и время следующего платежа в будущем.
+- `minAprPercent` задаёт включительный минимум разницы APR.
+- `maxAdversePriceSpreadPercent` ограничивает отрицательный ценовой спред. При нуле проходят нулевой и положительный спреды.
+- `sameFundingIntervalOnly=true` оставляет пары с одинаковыми интервалами выплат.
 
-На каждый запрос детектор сортирует подходящие ставки по символу и бирже и строит все пары разных бирж. При трёх биржах получается до трёх пар на символ. Порядок бирж в паре определяется сортировкой ставок. Фильтры применяются к заново рассчитанным парам. Клиентская пагинация использует полученный полный список.
+### Спред по прошлым выплатам
 
-## Формулы
+Текущий APR — снимок одной минуты. Чтобы было видно, держится ли выгода, каждая пара получает поля по истории выплат при текущем направлении Short/Long:
 
-Биржа с большим APR становится Short, с меньшим — Long. При равенстве APR сторона Short определяется порядком идентификаторов бирж.
+- `spreadApr1d`, `spreadApr3d`, `spreadApr7d` — `(Σ ставок Short − Σ ставок Long) × 100 × 365 / дни` по выплатам в окне `(now − дни, now]`. Считается по фактическим выплатам, поэтому пары с разными интервалами сравниваются честно. `null`, если у одной из сторон нет выплат в окне.
+- `positiveShare7d` — доля времени за 7 дней (в процентах), когда спред последних выплат, каждая приведённая к годовым со своим интервалом, был положительным.
+- `historyDays` — сколько дней истории есть у обеих сторон (не больше 7). Окно длиннее этого значения считается неполным.
+- `positiveStreakDays` — сколько дней подряд до текущего момента спред последних выплат был положительным (не больше 7). `0`, если спред по последним выплатам не положителен; отсчёт начинается не раньше, чем у обеих сторон появились выплаты. Интервалы между выплатами округляются до 0,01 ч: биржи ставят метки с разбросом в миллисекунды, и равные ставки иначе дают крошечный «положительный» спред.
 
-```text
-PriceSpread = BidShort - AskLong
-PriceSpreadPercent = 100 * PriceSpread / ((BidShort + AskLong) / 2)
-FundingRateSpread = FundingRateA - FundingRateB
-AprSpread = abs(AprA - AprB)
-PaymentsPerDay = 24 / FundingIntervalHours
-```
+Выплаты всех контрактов за 8 дней хранятся в памяти (`FundingHistoryCache`) и перечитываются не чаще раза в минуту: эндпоинт опрашивается каждые несколько секунд, а история меняется только в моменты выплат. Если история недоступна, поля остаются `null`, а таблица работает по текущим ставкам.
 
-## Фильтры и ответ
+## GetFuturesArbitrage
 
-Все переданные фильтры действуют одновременно. Поиск по символу игнорирует регистр и принимает базовый актив (`BTC`) или полный символ (`BTC-USDT`). Фильтр бирж оставляет пару, если обе биржи входят в заданный набор. Некорректное имя биржи даёт `400 Bad Request`.
+`GET /api/v1/Arbitrage/futures` выбирает направление сделки с большим `BidShort − AskLong` и возвращает пары с положительным спредом по убыванию процентного спреда. Оба среза рассчитывают процент относительно средней цены между `BidShort` и `AskLong`.
 
-`minAprPercent` задаёт включительную нижнюю границу APR пары. `maxAdversePriceSpreadPercent` ограничивает неблагоприятный спред, поэтому пара проходит, если `PriceSpreadPercent >= -maxAdversePriceSpreadPercent`. Нулевой лимит пропускает нулевой и положительный спред. `sameFundingIntervalOnly=true` оставляет пары с одинаковыми положительными интервалами. Ответ отсортирован по убыванию APR пары. DTO включает торговые ссылки Binance, Bybit и OKX.
+В ответе фьючерсов `aprSpread` равен `APR Short − APR Long`. Отрицательное значение означает расход, а `null` означает, что для одной из сторон неизвестна ставка или положительный интервал.
+
+- `minPriceSpreadPercent` задаёт включительный минимум процентного спреда.
+- `maxAdverseAprPercent` пропускает пары с известным `aprSpread >= -maxAdverseAprPercent`. Если лимит опущен, пары с неизвестным APR остаются в выдаче.
 
 ## Где смотреть код
 
-- [HTTP-вход и валидация](../../../src/Modules/Arbitrage/GetOpportunities/ArbitrageController.cs)
-- [Фильтрация и формирование ответа](../../../src/Modules/Arbitrage/GetOpportunities/GetOpportunitiesHandler.cs)
-- [Расчёт пар](../../../src/Modules/Arbitrage/Calculation/FundingArbitrageDetector.cs)
-- [Формулы](../../../src/Modules/Arbitrage/Calculation/FundingArbitrageOpportunity.cs)
-- [Модульные проверки](../../../tests/FundingMonitor.Arbitrage.UnitTests/ArbitrageModuleTests.cs)
-- [HTTP и OpenAPI](../../../tests/FundingMonitor.ApiHost.IntegrationTests/Endpoints/Arbitrage/GetArbitrageTests.cs)
-
-См. также [сквозные сценарии](../scenarios.md), [CurrentRates](current-rates.md) и [ADR 0012](../../adr/0012-strict-modular-monolith.md).
+- [HTTP-вход](../../../src/Modules/Arbitrage/ArbitrageController.cs)
+- [Отбор котировок и построение пар](../../../src/Modules/Arbitrage/ArbitrageQuotes.cs)
+- [Расчёт фандинга](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageDetector.cs)
+- [Спред по прошлым выплатам](../../../src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs) · [кэш истории](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryCache.cs)
+- [Расчёт фьючерсов](../../../src/Modules/Arbitrage/GetFuturesArbitrage/GetFuturesArbitrageHandler.cs)
