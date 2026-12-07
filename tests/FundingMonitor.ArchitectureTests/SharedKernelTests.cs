@@ -5,6 +5,14 @@ namespace FundingMonitor.ArchitectureTests;
 
 public sealed class SharedKernelTests
 {
+    [Theory]
+    [InlineData(0.0001, 8, 10.95)]
+    [InlineData(-0.0001, 8, -10.95)]
+    [InlineData(0.0002, 4, 43.8)]
+    [InlineData(0.0001, 1, 87.6)]
+    public void FundingApr_AnnualizesPerPaymentRateInPercent(decimal rate, int intervalHours, decimal expected) =>
+        Assert.Equal(expected, FundingApr.Calculate(rate, intervalHours));
+
     [Fact]
     public void ExchangeId_SupportedContainsCanonicalNamesInOrder() =>
         Assert.Equal(["Binance", "Bybit", "OKX"], ExchangeId.Supported.Select(exchange => exchange.Value));

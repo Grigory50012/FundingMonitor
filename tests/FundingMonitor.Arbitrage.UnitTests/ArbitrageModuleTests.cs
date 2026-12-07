@@ -395,7 +395,6 @@ public sealed class ArbitrageModuleTests
             DateTimeOffset.UtcNow.AddHours(1),
             lastSeenOnUtc ?? DateTimeOffset.UtcNow,
             isActive,
-            apr,
-            0m) { BidPrice = markPrice, AskPrice = markPrice };
+            apr) { BidPrice = markPrice, AskPrice = markPrice };
     }
 }

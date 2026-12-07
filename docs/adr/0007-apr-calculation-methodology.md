@@ -17,10 +17,9 @@ APR (Annual Percentage Rate) — ключевая метрика для арби
 ### Текущий APR (на одну ставку)
 
 ```csharp
-// CurrentFundingRate entity
-public decimal APR => FundingIntervalHours > 0
-    ? FundingRate * 100m * (365m * 24m / FundingIntervalHours)
-    : 0m;
+// SharedKernel/FundingApr.cs; CurrentRatesReader returns 0 when the rate or interval is unknown
+public static decimal Calculate(decimal rate, decimal intervalHours) =>
+    rate * 100m * 24m / intervalHours * 365m;
 ```
 
 При формировании HTTP-ответа `FundingRatesController` рассчитывает число выплат в сутки как `24 / FundingIntervalHours` и подставляет `3` при неизвестном интервале.

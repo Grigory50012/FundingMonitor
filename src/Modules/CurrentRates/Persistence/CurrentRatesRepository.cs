@@ -1,5 +1,5 @@
 using FundingMonitor.CurrentRates.CollectCurrentRates;
-using FundingMonitor.CurrentRates.Contracts;
+using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -12,38 +12,9 @@ internal sealed class CurrentRatesRepository(
     IOptions<CurrentDataCollectionOptions> options)
     : ICurrentRatesRepository
 {
-    public async Task<IReadOnlyList<CurrentFundingRate>> GetRatesAsync(
-        CurrentRatesQuery query,
-        CancellationToken cancellationToken)
-    {
-        var cutoff = timeProvider.GetUtcNow().AddMinutes(-options.Value.DeactivateMissingAfterMinutes);
-        var databaseQuery = dbContext.CurrentFundingRates
-            .AsNoTracking()
-            .Where(item => item.IsActive && item.LastSeenOnUtc >= cutoff);
-
-        if (query.Exchanges is { Count: > 0 })
-        {
-            var exchanges = query.Exchanges.Select(item => item.Value).ToArray();
-            databaseQuery = databaseQuery.Where(item => ((IEnumerable<string>)exchanges).Contains(item.Exchange));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Symbol))
-        {
-            var baseAsset = query.Symbol.Trim().ToUpperInvariant();
-            databaseQuery = databaseQuery.Where(item => item.BaseAsset == baseAsset);
-        }
-
-        return (await databaseQuery
-                .OrderBy(item => item.NormalizedSymbol)
-                .ThenBy(item => item.Exchange)
-                .ToListAsync(cancellationToken))
-            .Select(Map)
-            .ToArray();
-    }
-
     public async Task<int> StoreSnapshotAsync(
         ExchangeId exchange,
-        IReadOnlyCollection<CurrentFundingRate> rates,
+        IReadOnlyCollection<CurrentRateSnapshot> snapshots,
         CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -58,7 +29,7 @@ internal sealed class CurrentRatesRepository(
         var now = timeProvider.GetUtcNow();
         var eventCount = 0;
 
-        foreach (var rate in rates.Where(item => item.Exchange == exchange))
+        foreach (var rate in snapshots.Where(item => item.Exchange == exchange))
         {
             currentSymbols.Add(rate.Symbol.Value);
             existingBySymbol.TryGetValue(rate.Symbol.Value, out var entity);
@@ -97,56 +68,34 @@ internal sealed class CurrentRatesRepository(
         return eventCount;
     }
 
-    private static CurrentFundingRateDb CreateEntity(CurrentFundingRate rate)
+    private static CurrentFundingRateDb CreateEntity(CurrentRateSnapshot snapshot)
     {
+        var separator = snapshot.Symbol.Value.IndexOf('-');
         var entity = new CurrentFundingRateDb
         {
-            Exchange = rate.Exchange.Value,
-            NormalizedSymbol = rate.Symbol.Value,
-            BaseAsset = rate.BaseAsset,
-            QuoteAsset = rate.QuoteAsset
+            Exchange = snapshot.Exchange.Value,
+            NormalizedSymbol = snapshot.Symbol.Value,
+            BaseAsset = snapshot.Symbol.Value[..separator],
+            QuoteAsset = snapshot.Symbol.Value[(separator + 1)..]
         };
-        Apply(rate, entity);
+        Apply(snapshot, entity);
         return entity;
     }
 
-    private static CurrentFundingRate Map(CurrentFundingRateDb entity) => new()
+    private static void Apply(CurrentRateSnapshot snapshot, CurrentFundingRateDb entity)
     {
-        Exchange = ExchangeId.Parse(entity.Exchange),
-        Symbol = Symbol.Create(entity.NormalizedSymbol),
-        BaseAsset = entity.BaseAsset,
-        QuoteAsset = entity.QuoteAsset,
-        MarkPrice = entity.MarkPrice,
-        IndexPrice = entity.IndexPrice,
-        BidPrice = entity.BidPrice,
-        AskPrice = entity.AskPrice,
-        Volume24hUsd = entity.Volume24hUsd,
-        OpenInterestUsd = entity.OpenInterestUsd,
-        FundingRateCap = entity.FundingRateCap,
-        FundingRateFloor = entity.FundingRateFloor,
-        FundingRate = entity.FundingRate,
-        FundingIntervalHours = entity.FundingIntervalHours,
-        NextFundingTime = entity.NextFundingTime,
-        LastSeenOnUtc = entity.LastSeenOnUtc,
-        IsActive = entity.IsActive
-    };
-
-    private static void Apply(CurrentFundingRate rate, CurrentFundingRateDb entity)
-    {
-        entity.BaseAsset = rate.BaseAsset;
-        entity.QuoteAsset = rate.QuoteAsset;
-        entity.MarkPrice = rate.MarkPrice;
-        entity.IndexPrice = rate.IndexPrice;
-        entity.BidPrice = rate.BidPrice;
-        entity.AskPrice = rate.AskPrice;
-        entity.Volume24hUsd = rate.Volume24hUsd;
-        entity.OpenInterestUsd = rate.OpenInterestUsd;
-        entity.FundingRateCap = rate.FundingRateCap;
-        entity.FundingRateFloor = rate.FundingRateFloor;
-        entity.FundingRate = rate.FundingRate;
-        entity.FundingIntervalHours = rate.FundingIntervalHours;
-        entity.NextFundingTime = rate.NextFundingTime;
-        entity.LastSeenOnUtc = rate.LastSeenOnUtc;
+        entity.MarkPrice = snapshot.MarkPrice;
+        entity.IndexPrice = snapshot.IndexPrice;
+        entity.BidPrice = snapshot.BidPrice;
+        entity.AskPrice = snapshot.AskPrice;
+        entity.Volume24hUsd = snapshot.Volume24hUsd;
+        entity.OpenInterestUsd = snapshot.OpenInterestUsd;
+        entity.FundingRateCap = snapshot.FundingRateCap;
+        entity.FundingRateFloor = snapshot.FundingRateFloor;
+        entity.FundingRate = snapshot.FundingRate;
+        entity.FundingIntervalHours = snapshot.FundingIntervalHours;
+        entity.NextFundingTime = snapshot.NextFundingTime;
+        entity.LastSeenOnUtc = snapshot.ObservedOnUtc;
         entity.IsActive = true;
     }
 }

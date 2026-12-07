@@ -44,7 +44,7 @@ public sealed class GetFundingRatesTests(PostgreSqlFixture database)
                 Assert.Equal("BTC-USDT", rate.Symbol);
                 Assert.Equal(65_000.50m, rate.MarkPrice);
                 Assert.Equal(0.0001m, rate.FundingRate);
-                Assert.Equal(10.95m, rate.APR);
+                Assert.Equal(10.95m, rate.Apr);
                 Assert.Equal(3, rate.NumberOfPaymentsPerDay);
                 Assert.Equal(
                     new DateTime(2026, 7, 16, 16, 0, 0, DateTimeKind.Utc),

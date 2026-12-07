@@ -1,4 +1,4 @@
-using FundingMonitor.CurrentRates;
+using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.CurrentRates.IntegrationTests.Infrastructure;
 using FundingMonitor.CurrentRates.Persistence;
 using FundingMonitor.SharedKernel;
@@ -104,7 +104,7 @@ public sealed class CurrentRatesOutboxTests(CurrentRatesPostgreSqlFixture fixtur
             BidPrice = null,
             AskPrice = null,
             FundingRate = null,
-            LastSeenOnUtc = initial.LastSeenOnUtc.AddSeconds(10)
+            ObservedOnUtc = initial.ObservedOnUtc.AddSeconds(10)
         };
         await repository.StoreSnapshotAsync(initial.Exchange, [updated], cancellationToken);
 
@@ -112,7 +112,7 @@ public sealed class CurrentRatesOutboxTests(CurrentRatesPostgreSqlFixture fixtur
         Assert.Null(stored.BidPrice);
         Assert.Null(stored.AskPrice);
         Assert.Null(stored.FundingRate);
-        Assert.Equal(updated.LastSeenOnUtc, stored.LastSeenOnUtc);
+        Assert.Equal(updated.ObservedOnUtc, stored.LastSeenOnUtc);
         Assert.Equal(1, await verification.OutboxMessages.CountAsync(cancellationToken));
     }
 
@@ -152,19 +152,15 @@ public sealed class CurrentRatesOutboxTests(CurrentRatesPostgreSqlFixture fixtur
         Assert.Single(outbox, message => message.Exchange == "OKX" && message.NextFundingTime == updatedOkxRate.NextFundingTime);
     }
 
-    private static CurrentFundingRate TestRate => new()
-    {
-        Exchange = ExchangeId.Parse("Binance"),
-        Symbol = Symbol.Create("BTC-USDT"),
-        BaseAsset = "BTC",
-        QuoteAsset = "USDT",
-        MarkPrice = 100m,
-        IndexPrice = 100m,
-        FundingRate = 0.0001m,
-        FundingIntervalHours = 8,
-        NextFundingTime = new DateTimeOffset(2026, 9, 6, 16, 0, 0, TimeSpan.Zero),
-        LastSeenOnUtc = new DateTimeOffset(2026, 9, 6, 12, 0, 0, TimeSpan.Zero)
-    };
+    private static CurrentRateSnapshot TestRate => new(
+        ExchangeId.Parse("Binance"),
+        Symbol.Create("BTC-USDT"),
+        MarkPrice: 100m,
+        IndexPrice: 100m,
+        FundingRate: 0.0001m,
+        FundingIntervalHours: 8,
+        NextFundingTime: new DateTimeOffset(2026, 9, 6, 16, 0, 0, TimeSpan.Zero),
+        ObservedOnUtc: new DateTimeOffset(2026, 9, 6, 12, 0, 0, TimeSpan.Zero));
 
     private sealed class ThrowingSaveChangesInterceptor : SaveChangesInterceptor
     {

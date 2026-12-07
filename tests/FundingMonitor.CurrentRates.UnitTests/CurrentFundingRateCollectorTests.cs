@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using FundingMonitor.CurrentRates.CollectCurrentRates;
-using FundingMonitor.CurrentRates.Contracts;
-using FundingMonitor.CurrentRates;
 using FundingMonitor.CurrentRates.Persistence;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
@@ -107,19 +105,15 @@ public sealed class CurrentFundingRateCollectorTests
 
     private sealed class RecordingPersistence : ICurrentRatesRepository
     {
-        public ConcurrentQueue<(ExchangeId Exchange, IReadOnlyCollection<CurrentFundingRate> Rates)> Stored { get; } = new();
+        public ConcurrentQueue<(ExchangeId Exchange, IReadOnlyCollection<CurrentRateSnapshot> Snapshots)> Stored { get; } = new();
         public TaskCompletionSource BinanceStored { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<IReadOnlyList<CurrentFundingRate>> GetRatesAsync(
-            CurrentRatesQuery query,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<int> StoreSnapshotAsync(
             ExchangeId exchange,
-            IReadOnlyCollection<CurrentFundingRate> rates,
+            IReadOnlyCollection<CurrentRateSnapshot> snapshots,
             CancellationToken cancellationToken)
         {
-            Stored.Enqueue((exchange, rates));
+            Stored.Enqueue((exchange, snapshots));
             if (exchange == ExchangeId.Parse("Binance"))
                 BinanceStored.TrySetResult();
             return Task.FromResult(0);
