@@ -128,6 +128,9 @@ public sealed class SharedKernelTests
     [InlineData("Bybit", "PUMPFUN-USDT", "PUMP-USDT", 1)]
     [InlineData("Binance", "RAYSOL-USDT", "RAY-USDT", 1)]
     [InlineData("OKX", "QUANT-USDT", "QNT-USDT", 1)]
+    [InlineData("Binance", "DATAIP-USDT", "DATA-USDT", 1)]
+    [InlineData("Bybit", "NESA-USDT", "NES-USDT", 1)]
+    [InlineData("Bybit", "PLAYSOUT-USDT", "PLAY-USDT", 1)]
     [InlineData("OKX", "QNT-USDT", "QNTX-USDT", 1)]
     [InlineData("Binance", "QNT-USDT", "QNT-USDT", 1)]
     // An alias holds only on its exchange.

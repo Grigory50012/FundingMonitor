@@ -10,6 +10,7 @@ public static class ExchangeCatalog
             {
                 ["1000CAT"] = ("1000CAT", 1), // CAT on Binance is Caterpillar stock.
                 ["BEAMX"] = ("BEAM", 1),
+                ["DATAIP"] = ("DATA", 1), // Data Network, formerly Story (IP).
                 ["LUNA2"] = ("LUNA", 1),
                 ["RAYSOL"] = ("RAY", 1)
             }
@@ -25,7 +26,9 @@ public static class ExchangeCatalog
                 ["BROCCOLI"] = ("BROCCOLI714", 1),
                 ["GIGADEVICE"] = ("GIGADEV", 1),
                 ["LUNA2"] = ("LUNA", 1),
+                ["NESA"] = ("NES", 1),
                 ["NOKIA"] = ("NOK", 1),
+                ["PLAYSOUT"] = ("PLAY", 1),
                 ["PUMPFUN"] = ("PUMP", 1),
                 ["RAYDIUM"] = ("RAY", 1),
                 ["SHIB1000"] = ("SHIB", 1_000),
