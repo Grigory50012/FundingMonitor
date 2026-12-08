@@ -95,9 +95,7 @@ internal sealed class HistoricalRatesRepository(
             databaseQuery = databaseQuery.Where(item => item.FundingTime >= query.From);
         if (query.To is not null)
             databaseQuery = databaseQuery.Where(item => item.FundingTime <= query.To);
-        databaseQuery = databaseQuery.OrderByDescending(item => item.FundingTime);
-        if (query.Limit is not null)
-            databaseQuery = databaseQuery.Take(query.Limit.Value);
+        databaseQuery = databaseQuery.OrderByDescending(item => item.FundingTime).Take(query.Limit);
 
         return (await databaseQuery.ToListAsync(cancellationToken)).Select(item =>
             new HistoricalFundingRate(

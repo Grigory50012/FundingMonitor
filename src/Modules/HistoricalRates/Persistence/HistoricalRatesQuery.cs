@@ -7,4 +7,4 @@ public sealed record HistoricalRatesQuery(
     IReadOnlyCollection<ExchangeId>? Exchanges,
     DateTimeOffset? From,
     DateTimeOffset? To,
-    int? Limit);
+    int Limit);

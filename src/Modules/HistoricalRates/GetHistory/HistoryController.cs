@@ -24,10 +24,17 @@ public sealed class HistoryController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(symbol))
             throw new ArgumentException("Symbol is required", nameof(symbol));
+        // An empty "limit=" binds to null: it means the default, never an unlimited read.
+        var take = limit ?? MaxHistoryLimit;
+        if (take < 1)
+            throw new ArgumentOutOfRangeException(nameof(limit), take, "Limit must be at least 1.");
+        var (since, until) = (ToUtcOffset(from), ToUtcOffset(to));
+        if (since > until)
+            throw new ArgumentException("'from' must not be later than 'to'.", nameof(from));
 
         var query = new HistoricalRatesQuery(
             Symbol.Create(symbol), ExchangeId.ParseList(exchanges),
-            ToUtcOffset(from), ToUtcOffset(to), limit > MaxHistoryLimit ? MaxHistoryLimit : limit);
+            since, until, Math.Min(take, MaxHistoryLimit));
         var history = await repository.GetHistoryAsync(query, HttpContext.RequestAborted);
         return Ok(history.Select(rate => new HistoricalFundingRateDto(
             rate.Exchange.Value, rate.Symbol.Value, rate.FundingRate, rate.FundingTime.UtcDateTime)).ToList());
