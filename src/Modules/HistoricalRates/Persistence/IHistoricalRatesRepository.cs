@@ -3,13 +3,8 @@ namespace FundingMonitor.HistoricalRates.Persistence;
 
 public interface IHistoricalRatesRepository
 {
-    Task<IReadOnlyList<HistoricalFundingRate>> GetHistoryAsync(
-        HistoricalRatesQuery query,
-        CancellationToken cancellationToken);
-
     Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
-        DateTimeOffset since,
-        DateTimeOffset until,
+        PaymentsQuery query,
         CancellationToken cancellationToken);
 
     Task StoreHistoryAsync(

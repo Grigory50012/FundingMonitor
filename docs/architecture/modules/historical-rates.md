@@ -21,8 +21,8 @@ flowchart LR
 | `GetHistory` | HTTP-выдача истории с фильтрами |
 | `CollectHistoricalRates` | Воркеры RabbitMQ, топология и health check, сохранение выплат, retry и DLQ |
 | `CleanupHistoricalRates` | Расписание и удаление старых выплат |
-| `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период |
-| `Persistence` | Общие DbContext, запрос чтения, миграции и `IHistoricalRatesRepository` для чтения и записи |
+| `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период `[since, until]` |
+| `Persistence` | Общие DbContext, миграции и `IHistoricalRatesRepository`: запись выплат и один метод чтения `GetPaymentsAsync(PaymentsQuery)` для обоих срезов |
 
 Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentMarketData.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
 
@@ -110,7 +110,7 @@ Worker пересоздаёт channel после shutdown и после `AsyncEv
 
 ## Чтение истории
 
-Срез `GetHistory` объединяет HTTP-обработчик и DTO. Действие контроллера формирует `HistoricalRatesQuery`, передаёт его в `IHistoricalRatesRepository` и преобразует выплаты в ответ.
+Срез `GetHistory` объединяет HTTP-обработчик и DTO. Действие контроллера формирует `PaymentsQuery` (символ, биржи, `from`), читает выплаты тем же методом репозитория, что и `GetFundingPayments`, сортирует их от новых к старым и преобразует в ответ. `PaymentsQuery` включает обе границы периода; не заданная граница оставляет период открытым с этой стороны, а без символа и бирж читаются все контракты.
 
 ```mermaid
 sequenceDiagram
@@ -119,11 +119,11 @@ sequenceDiagram
     participant R as HistoricalRatesRepository
     participant DB as historical_rates.HistoricalFundingRates
     User->>C: GET /api/v1/History?symbol=...
-    C->>R: GetHistoryAsync(query)
-    R->>DB: symbol + exchanges? + from?, newest first
+    C->>R: GetPaymentsAsync(query)
+    R->>DB: symbol + exchanges? + from?
     DB-->>R: Выплаты в диапазоне
     R-->>C: HistoricalFundingRate[]
-    C-->>User: HistoricalFundingRateDto[]
+    C-->>User: HistoricalFundingRateDto[], newest first
 ```
 
 `symbol` обязателен. `exchanges` ограничивает выборку указанными биржами. `from` — начало периода включительно; без него отдаётся вся хранимая история. Конец периода — текущий момент. Ограничения по числу строк нет: объём истории символа ограничен сроком хранения (90 дней почасовых выплат — 2160 строк на биржу). Результат сортируется от новых выплат к старым.

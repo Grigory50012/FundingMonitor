@@ -100,7 +100,7 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
         Assert.Equal(point.CollectedOnUtc, stored.CollectedOnUtc);
     }
     [Fact]
-    public async Task Payments_AreReadInHalfOpenWindowAcrossContracts()
+    public async Task Payments_AreReadInClosedWindowAcrossContracts()
     {
         await fixture.ResetAsync();
         var since = new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero);
@@ -108,7 +108,8 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
         await using (var seed = await fixture.CreateDbContextAsync())
         {
             seed.HistoricalFundingRates.AddRange(
-                Row("Binance", "BTC-USDT", since, 0.1m), // At the window start: belongs to the previous window.
+                Row("Binance", "BTC-USDT", since.AddTicks(-10), 0.1m),
+                Row("Binance", "BTC-USDT", since, 0.15m), // At the window start: included.
                 Row("Binance", "BTC-USDT", since.AddHours(8), 0.2m),
                 Row("OKX", "ETH-USDT", since.AddHours(12), 0.3m),
                 Row("Bybit", "1000PEPE-USDT", until, 0.4m), // At the window end: included.
@@ -121,7 +122,7 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
         var payments = await reader.GetPaymentsAsync(since, until, TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            [("Binance", "BTC-USDT", 0.2m), ("OKX", "ETH-USDT", 0.3m), ("Bybit", "1000PEPE-USDT", 0.4m)],
+            [("Binance", "BTC-USDT", 0.15m), ("Binance", "BTC-USDT", 0.2m), ("OKX", "ETH-USDT", 0.3m), ("Bybit", "1000PEPE-USDT", 0.4m)],
             payments.OrderBy(payment => payment.FundingTime)
                 .Select(payment => (payment.Exchange.Value, payment.Symbol.Value, payment.FundingRate)));
         Assert.Equal(ExchangeId.Parse("Bybit"), payments.Single(payment => payment.FundingTime == until).Exchange);

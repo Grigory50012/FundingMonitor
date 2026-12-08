@@ -21,9 +21,9 @@ public sealed class HistoryController : ControllerBase
         if (string.IsNullOrWhiteSpace(symbol))
             throw new ArgumentException("Symbol is required", nameof(symbol));
 
-        var query = new HistoricalRatesQuery(Symbol.Create(symbol), ExchangeId.ParseList(exchanges), ToUtcOffset(from));
-        var history = await repository.GetHistoryAsync(query, HttpContext.RequestAborted);
-        return Ok(history.Select(rate => new HistoricalFundingRateDto(
+        var query = new PaymentsQuery(ToUtcOffset(from), Symbol: Symbol.Create(symbol), Exchanges: ExchangeId.ParseList(exchanges));
+        var payments = await repository.GetPaymentsAsync(query, HttpContext.RequestAborted);
+        return Ok(payments.OrderByDescending(rate => rate.FundingTime).Select(rate => new HistoricalFundingRateDto(
             rate.Exchange.Value, rate.Symbol.Value, rate.FundingRate, rate.FundingTime.UtcDateTime)).ToList());
     }
 

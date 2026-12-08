@@ -241,10 +241,8 @@ public sealed class HistoricalMessageProcessorTests
     private sealed class UnusedRepository : IHistoricalRatesRepository
     {
         public Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
-            DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) => throw new NotSupportedException();
+            PaymentsQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<HistoricalFundingRate>> GetHistoryAsync(
-            HistoricalRatesQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task StoreHistoryAsync(
             IReadOnlyCollection<HistoricalFundingRate> rates, CancellationToken cancellationToken) =>

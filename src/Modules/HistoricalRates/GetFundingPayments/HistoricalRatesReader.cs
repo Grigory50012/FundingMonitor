@@ -10,7 +10,7 @@ internal sealed class HistoricalRatesReader(IHistoricalRatesRepository repositor
         DateTimeOffset until,
         CancellationToken cancellationToken)
     {
-        var payments = await repository.GetPaymentsAsync(since, until, cancellationToken);
+        var payments = await repository.GetPaymentsAsync(new PaymentsQuery(since, until), cancellationToken);
         return payments
             .Select(payment => new FundingPaymentView(payment.Exchange, payment.Symbol, payment.FundingTime, payment.FundingRate))
             .ToArray();
