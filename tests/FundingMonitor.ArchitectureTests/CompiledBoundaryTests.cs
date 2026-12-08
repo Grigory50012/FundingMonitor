@@ -1,7 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
-using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.HistoricalRates.Persistence;
 using Xunit;
 
@@ -10,7 +9,7 @@ namespace FundingMonitor.ArchitectureTests;
 public sealed class CompiledBoundaryTests
 {
     private const string CurrentMarketDataContextReference =
-        "public class Probe { public FundingMonitor.CurrentMarketData.Persistence.CurrentMarketDataDbContext Value = null!; }";
+        "public class Probe { public System.Type Value => typeof(FundingMonitor.CurrentMarketData.CurrentMarketDataModule); }";
     private const string HistoricalRatesContextReference =
         "public class Probe { public FundingMonitor.HistoricalRates.Persistence.HistoricalRatesDbContext Value = null!; }";
 
@@ -26,6 +25,7 @@ public sealed class CompiledBoundaryTests
     [InlineData("FundingMonitor.ApiHost", "public class Program { private class RatesRepository { } }", "host surface")]
     [InlineData("FundingMonitor.CurrentMarketData.Contracts", CurrentMarketDataContextReference, "foreign module")]
     [InlineData("FundingMonitor.HistoricalRates", CurrentMarketDataContextReference, "foreign module")]
+    [InlineData("FundingMonitor.DatabaseMigrator", CurrentMarketDataContextReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration", "public class Leak { public FundingMonitor.CurrentMarketData.Contracts.ICurrentMarketDataModule Value = null!; }", "foreign module")]
     [InlineData("FundingMonitor.CurrentMarketData", "public class Leak { public System.Type Module => typeof(FundingMonitor.ExchangeIntegration.ExchangeIntegrationModule); }", "only the host")]
     public void Guard_RejectsCompiledViolationWithoutProjectReference(string assemblyName, string source, string expected)
@@ -71,7 +71,6 @@ public sealed class CompiledBoundaryTests
     [InlineData("FundingMonitor.HistoricalRates", "public class Port { public FundingMonitor.CurrentMarketData.Contracts.ICurrentMarketDataModule Value = null!; }")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { public System.Type CurrentMarketData => typeof(FundingMonitor.CurrentMarketData.CurrentMarketDataModule); }")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { public System.Type ExchangeIntegration => typeof(FundingMonitor.ExchangeIntegration.ExchangeIntegrationModule); }")]
-    [InlineData("FundingMonitor.DatabaseMigrator", CurrentMarketDataContextReference)]
     [InlineData("FundingMonitor.DatabaseMigrator", HistoricalRatesContextReference)]
     [InlineData("FundingMonitor.ApiHost", "public class Program { public void Configure() { System.Action action = () => System.Console.WriteLine(1); action(); } }")]
     public void Guard_AcceptsAllowedCompiledBoundary(string assemblyName, string source) =>
@@ -94,7 +93,7 @@ public sealed class CompiledBoundaryTests
     [Fact]
     public void PersistenceImplementations_AreNotPublicModuleApis()
     {
-        foreach (var context in new[] { typeof(CurrentMarketDataDbContext), typeof(HistoricalRatesDbContext) })
+        foreach (var context in new[] { typeof(HistoricalRatesDbContext) })
         {
             Assert.True(context.IsPublic, "DbContexts remain public for the standalone migrator");
             var repository = context.Assembly.GetTypes().Single(type =>
@@ -115,15 +114,24 @@ public sealed class CompiledBoundaryTests
     }
 
     [Fact]
+    public void ModulesWithoutPersistence_DoNotReferenceEntityFramework()
+    {
+        // CurrentMarketData keeps its quotes in memory (ADR 0015); only HistoricalRates owns a schema.
+        foreach (var module in new[] { "CurrentMarketData", "ExchangeIntegration", "Arbitrage" })
+        {
+            var assembly = System.Reflection.Assembly.Load($"FundingMonitor.{module}");
+            Assert.DoesNotContain(assembly.GetReferencedAssemblies(),
+                reference => reference.Name!.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public void ModulePersistence_ModelsAndSqlStayInOwnedSchemas()
     {
-        using var current = new CurrentMarketDataDbContext(new DbContextOptionsBuilder<CurrentMarketDataDbContext>()
-            .UseNpgsql("Host=localhost;Database=unused").Options);
         using var history = new HistoricalRatesDbContext(new DbContextOptionsBuilder<HistoricalRatesDbContext>()
             .UseNpgsql("Host=localhost;Database=unused").Options);
-        Assert.Empty(ArchitectureGuard.CheckModel(current.Model, "current_rates"));
         Assert.Empty(ArchitectureGuard.CheckModel(history.Model, "historical_rates"));
-        foreach (var (module, schema) in new[] { ("CurrentMarketData", "current_rates"), ("HistoricalRates", "historical_rates") })
+        foreach (var (module, schema) in new[] { ("HistoricalRates", "historical_rates") })
         foreach (var file in Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src", "Modules", module), "*.cs", SearchOption.AllDirectories)
                      .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj")))
             Assert.Empty(ArchitectureGuard.CheckSql(File.ReadAllText(file), schema).Select(failure => $"{file}: {failure}"));

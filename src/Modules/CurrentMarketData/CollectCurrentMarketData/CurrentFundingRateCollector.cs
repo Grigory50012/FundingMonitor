@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Logging;
@@ -8,7 +7,7 @@ namespace FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
 
 internal sealed class CurrentFundingRateCollector(
     IExchangeMarketDataModule exchangeMarketData,
-    ICurrentMarketDataRepository repository,
+    CurrentMarketDataStore store,
     ILogger<CurrentFundingRateCollector> logger)
 {
     public async Task CollectAsync(ExchangeId exchange, CancellationToken cancellationToken)
@@ -22,7 +21,7 @@ internal sealed class CurrentFundingRateCollector(
             return;
         }
 
-        await repository.StoreSnapshotAsync(exchange, response.Value, cancellationToken);
+        store.Store(exchange, response.Value);
         logger.LogInformation(
             "[{Exchange}] Current-rate cycle completed: {Rates} rates in {DurationMs} ms",
             exchange.Value, response.Value.Count,

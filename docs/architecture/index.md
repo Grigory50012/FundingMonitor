@@ -16,17 +16,16 @@ flowchart LR
     AR[Arbitrage] -->|sync via Contracts| CR
     AR -->|sync via Contracts| HR
     HR -->|sync via Contracts| CR
-    CR --> CRS[(current_rates schema)]
+    CR --> CRM[(котировки в памяти)]
     HR --> HRS[(historical_rates schema)]
     EI --> EX[Binance / Bybit / OKX]
-    Migrator[DatabaseMigrator] --> CRS
-    Migrator --> HRS
+    Migrator[DatabaseMigrator] --> HRS
 ```
 
 | Модуль | Ответственность | Состояние |
 | --- | --- | --- |
 | `ExchangeIntegration` | SDK бирж, нормализация, rate limits | Без persistence |
-| `CurrentMarketData` | Сбор, актуальность и выдача текущих ставок | schema `current_rates` |
+| `CurrentMarketData` | Сбор, актуальность и выдача текущих ставок | В памяти ([ADR 0015](../adr/0015-current-market-data-in-memory.md)) |
 | `HistoricalRates` | Исторический сбор с повторами, выдача выплат | schema `historical_rates`, расписание сбора в памяти |
 | `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, кэш истории выплат в памяти |
 
@@ -40,7 +39,7 @@ flowchart LR
 
 ## Данные и сбор истории
 
-`CurrentMarketData` и `HistoricalRates` используют одну PostgreSQL database, но владеют разными schemas и `DbContext`. Cross-schema queries, foreign keys и EF navigation properties запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; `ApiHost` не изменяет schema при запуске.
+В PostgreSQL хранится только история выплат: schema `historical_rates` принадлежит `HistoricalRates`. Текущие котировки `CurrentMarketData` держит в памяти процесса и восстанавливает за секунды после перезапуска ([ADR 0015](../adr/0015-current-market-data-in-memory.md)). Cross-schema queries, foreign keys и EF navigation properties между модулями запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; он же удаляет schema удалённых модулей. `ApiHost` не изменяет schema при запуске.
 
 Модули не обмениваются событиями и брокер не используется. `HistoricalRates` раз в минуту читает активные контракты через `ICurrentMarketDataModule`, сравнивает последнюю наступившую выплату с последней сохранённой и собирает историю отставших контрактов; upsert по `(Exchange, NormalizedSymbol, FundingTime)` делает повторный сбор безопасным. Состояние сбора хранится в памяти и восстанавливается из истории при старте, поэтому запускается один экземпляр backend ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)).
 

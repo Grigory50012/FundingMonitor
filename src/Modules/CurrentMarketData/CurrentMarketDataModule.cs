@@ -1,8 +1,6 @@
 using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
 using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.CurrentMarketData.GetCurrentMarketData;
-using FundingMonitor.CurrentMarketData.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -16,8 +14,7 @@ public static class CurrentMarketDataModule
         public void AddCurrentMarketDataModule(IConfiguration configuration)
         {
             services.TryAddSingleton(TimeProvider.System);
-            services.AddCurrentMarketDataPersistence(configuration);
-            services.AddScoped<ICurrentMarketDataRepository, CurrentMarketDataRepository>();
+            services.AddSingleton<CurrentMarketDataStore>();
 
             services.AddScoped<ICurrentMarketDataModule, CurrentMarketDataReader>();
             services.AddControllers().AddApplicationPart(typeof(FundingRatesController).Assembly);
@@ -29,13 +26,6 @@ public static class CurrentMarketDataModule
                 .ValidateOnStart();
             services.AddScoped<CurrentFundingRateCollector>();
             services.AddHostedService<CurrentCollectionBackgroundService>();
-        }
-
-        public void AddCurrentMarketDataPersistence(IConfiguration configuration)
-        {
-            services.AddDbContextFactory<CurrentMarketDataDbContext>(options =>
-                options.UseNpgsql(configuration.GetConnectionString("DefaultConnection"), npgsql =>
-                    npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "current_rates")));
         }
     }
 }

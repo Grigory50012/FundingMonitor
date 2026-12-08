@@ -15,7 +15,6 @@
         <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
     </ItemGroup>
     <ItemGroup>
-        <ProjectReference Include="..\Modules\CurrentMarketData\FundingMonitor.CurrentMarketData.csproj"/>
         <ProjectReference Include="..\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj"/>
     </ItemGroup>
     <ItemGroup>

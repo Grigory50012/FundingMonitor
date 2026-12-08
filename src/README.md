@@ -34,7 +34,7 @@ API использует встроенный `Microsoft.AspNetCore.OpenApi`; и
 - `FundingMonitor.DatabaseMigrator` — отдельное применение миграций перед запуском API.
 - `FundingMonitor.SharedKernel` — общие примитивы без бизнес-логики.
 - `Modules/ExchangeIntegration` — адаптеры бирж и нормализация.
-- `Modules/CurrentMarketData` — текущие ставки, актуальность и схема `current_rates`.
+- `Modules/CurrentMarketData` — текущие ставки и их актуальность, котировки хранятся в памяти.
 - `Modules/HistoricalRates` — история выплат, схема `historical_rates`, цикл сбора с идемпотентным upsert и `HistoricalRates.Contracts` для других модулей.
 - `Modules/Arbitrage` — расчёт арбитража через `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`, без persistence.
 

@@ -34,13 +34,11 @@ docker exec -it funding_monitor_db psql -U postgres -d funding_monitor
 ```
 
 ```sql
-\dt current_rates.*
 \dt historical_rates.*
-SELECT * FROM current_rates."__EFMigrationsHistory" ORDER BY "MigrationId" DESC;
 SELECT * FROM historical_rates."__EFMigrationsHistory" ORDER BY "MigrationId" DESC;
 ```
 
-Схемы принадлежат разным DbContext и имеют отдельные истории миграций. Миграции применяет только `DatabaseMigrator`; ApiHost не изменяет схему при старте.
+В базе одна схема модуля — `historical_rates`; текущие котировки хранятся в памяти ApiHost. Миграции применяет только `DatabaseMigrator`; ApiHost не изменяет схему при старте.
 
 ## Запуск backend и проверка
 
@@ -73,7 +71,7 @@ curl --noproxy "*" http://127.0.0.1:5000/health
 
 ## Обновление
 
-Запускается ровно один экземпляр ApiHost: состояние сбора истории хранится в памяти процесса. При обновлении остановить старый ApiHost, выполнить DatabaseMigrator и запустить новую версию; не запускать старую версию одновременно с миграцией или новой версией.
+Запускается ровно один экземпляр ApiHost: текущие котировки и состояние сбора истории хранятся в памяти процесса. При обновлении остановить старый ApiHost, выполнить DatabaseMigrator и запустить новую версию; не запускать старую версию одновременно с миграцией или новой версией.
 
 Версия от 2026-12-08 больше не использует RabbitMQ ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)): миграция `RemoveOutbox` удаляет таблицу `current_rates."OutboxMessages"`. Контейнер и volume прежнего брокера новой версии не нужны; после обновления их можно удалить:
 
@@ -83,6 +81,8 @@ docker volume rm fundingmonitor_rabbitmq_data
 ```
 
 Сообщения, оставшиеся в очередях, терять не жалко: первый проход сбора истории сам соберёт всё, чего не хватает.
+
+Версия от 2026-12-09 хранит текущие котировки в памяти ([ADR 0015](../adr/0015-current-market-data-in-memory.md)): `DatabaseMigrator` удаляет schema `current_rates` вместе с таблицей котировок. Новая версия заполняет котировки за несколько секунд после старта; до первого ответа бирж таблица арбитража пустая.
 
 ## Восстановление схем и доступ к frontend
 

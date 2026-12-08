@@ -1,19 +1,42 @@
+using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.CurrentMarketData.GetCurrentMarketData;
-using FundingMonitor.CurrentMarketData.Persistence;
+using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.SharedKernel;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace FundingMonitor.CurrentMarketData.UnitTests;
 
 public sealed class CurrentMarketDataReaderTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+    private static readonly ExchangeId Binance = ExchangeId.Parse("Binance");
+    private static readonly ExchangeId Okx = ExchangeId.Parse("OKX");
+
+    private readonly FakeTimeProvider _clock = new(Now);
+    private readonly CurrentMarketDataStore _store;
+    private readonly CurrentMarketDataReader _reader;
+
+    public CurrentMarketDataReaderTests()
+    {
+        _store = new CurrentMarketDataStore(_clock, Options.Create(new CurrentDataCollectionOptions
+        {
+            DeactivateMissingAfterMinutes = 5
+        }));
+        _reader = new CurrentMarketDataReader(_store);
+    }
+
     [Fact]
     public void ToView_KnownRateAndInterval_AnnualizesRate()
     {
-        var view = CurrentMarketDataReader.ToView(Row(0.0001m, 8));
+        var view = CurrentMarketDataReader.ToView(Quote(Binance, "BTC-USDT", rate: 0.0001m, interval: 8));
 
         Assert.Equal(10.95m, view.Apr);
         Assert.Equal("BTC-USDT", view.Symbol.Value);
         Assert.Equal(99m, view.BidPrice);
+        Assert.True(view.IsActive);
     }
 
     [Theory]
@@ -21,19 +44,94 @@ public sealed class CurrentMarketDataReaderTests
     [InlineData(0.0001, null)]
     [InlineData(0.0001, 0)]
     public void ToView_MissingRateOrInterval_ReturnsZeroApr(double? rate, int? intervalHours) =>
-        Assert.Equal(0m, CurrentMarketDataReader.ToView(Row((decimal?)rate, intervalHours)).Apr);
+        Assert.Equal(0m, CurrentMarketDataReader.ToView(
+            Quote(Binance, "BTC-USDT", rate: (decimal?)rate, interval: intervalHours)).Apr);
 
-    private static CurrentFundingRateDb Row(decimal? fundingRate, int? intervalHours) => new()
+    [Fact]
+    public async Task Read_SortsBySymbolThenExchange()
     {
-        Exchange = "Binance",
-        NormalizedSymbol = "BTC-USDT",
-        BaseAsset = "BTC",
-        QuoteAsset = "USDT",
-        MarkPrice = 100m,
-        BidPrice = 99m,
-        AskPrice = 101m,
-        FundingRate = fundingRate,
-        FundingIntervalHours = intervalHours,
-        LastSeenOnUtc = new DateTimeOffset(2026, 9, 6, 12, 0, 0, TimeSpan.Zero)
-    };
+        _store.Store(Okx, [Quote(Okx, "ETH-USDT"), Quote(Okx, "BTC-USDT")]);
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT")]);
+
+        var views = await ReadAsync(new CurrentMarketDataQuery(null, null));
+
+        Assert.Equal(["BTC-USDT Binance", "BTC-USDT OKX", "ETH-USDT OKX"],
+            views.Select(view => $"{view.Symbol.Value} {view.Exchange.Value}"));
+    }
+
+    [Fact]
+    public async Task Read_FiltersByBaseAssetAndExchanges()
+    {
+        _store.Store(Okx, [Quote(Okx, "BTC-USDT"), Quote(Okx, "BTCDOM-USDT")]);
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT")]);
+
+        var views = await ReadAsync(new CurrentMarketDataQuery(" btc ", [Okx]));
+
+        var view = Assert.Single(views);
+        Assert.Equal((Okx, "BTC-USDT"), (view.Exchange, view.Symbol.Value));
+    }
+
+    [Fact]
+    public async Task Read_SkipsStaleQuotes()
+    {
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT", observed: Now.AddMinutes(-5).AddSeconds(-1))]);
+
+        Assert.Empty(await ReadAsync(new CurrentMarketDataQuery(null, null)));
+    }
+
+    [Fact]
+    public async Task MissingPair_StaysUntilItGoesStale()
+    {
+        // One response without the pair does not hide it; a pair gone for good expires with the cutoff.
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT"), Quote(Binance, "ETH-USDT")]);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT", observed: _clock.GetUtcNow())]);
+        Assert.Equal(2, (await ReadAsync(new CurrentMarketDataQuery(null, null))).Count);
+
+        _clock.Advance(TimeSpan.FromMinutes(4).Add(TimeSpan.FromSeconds(1)));
+
+        Assert.Equal("BTC-USDT", Assert.Single(await ReadAsync(new CurrentMarketDataQuery(null, null))).Symbol.Value);
+    }
+
+    [Fact]
+    public async Task NewSnapshot_ReplacesTheQuoteAndKeepsOtherExchanges()
+    {
+        _store.Store(Okx, [Quote(Okx, "BTC-USDT")]);
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT", rate: 0.0001m)]);
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT", rate: 0.0002m) with { BidPrice = null }]);
+
+        var views = await ReadAsync(new CurrentMarketDataQuery(null, null));
+
+        var binance = Assert.Single(views, view => view.Exchange == Binance);
+        Assert.Equal(0.0002m, binance.FundingRate);
+        Assert.Null(binance.BidPrice);
+        Assert.Single(views, view => view.Exchange == Okx);
+    }
+
+    [Fact]
+    public async Task Snapshot_IgnoresQuotesOfAnotherExchange()
+    {
+        _store.Store(Binance, [Quote(Okx, "BTC-USDT")]);
+
+        Assert.Empty(await ReadAsync(new CurrentMarketDataQuery(null, null)));
+    }
+
+    private Task<IReadOnlyList<CurrentMarketDataView>> ReadAsync(CurrentMarketDataQuery query) =>
+        _reader.GetCurrentMarketDataAsync(query, TestContext.Current.CancellationToken);
+
+    private static CurrentRateSnapshot Quote(
+        ExchangeId exchange,
+        string symbol,
+        decimal? rate = 0.0001m,
+        int? interval = 8,
+        DateTimeOffset? observed = null) => new(
+        exchange,
+        Symbol.Create(symbol),
+        MarkPrice: 100m,
+        FundingRate: rate,
+        FundingIntervalHours: interval,
+        NextFundingTime: Now.AddHours(4),
+        ObservedOnUtc: observed ?? Now,
+        BidPrice: 99m,
+        AskPrice: 101m);
 }
