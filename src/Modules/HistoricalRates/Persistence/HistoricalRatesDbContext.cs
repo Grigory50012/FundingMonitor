@@ -13,8 +13,8 @@ public sealed class HistoricalRatesDbContext(
         modelBuilder.Entity<HistoricalFundingRateDb>(entity =>
         {
             entity.ToTable("HistoricalFundingRates");
+            // The key also serves lookups by exchange and symbol: they are its leading columns.
             entity.HasKey(item => new { item.Exchange, item.NormalizedSymbol, item.FundingTime });
-            entity.HasIndex(item => new { item.Exchange, item.NormalizedSymbol });
             entity.HasIndex(item => item.FundingTime);
             entity.Property(item => item.Exchange).HasMaxLength(32);
             entity.Property(item => item.NormalizedSymbol).HasMaxLength(64);

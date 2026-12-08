@@ -18,7 +18,7 @@ namespace FundingMonitor.HistoricalRates.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("historical_rates")
-                .HasAnnotation("ProductVersion", "10.0.9")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -46,8 +46,6 @@ namespace FundingMonitor.HistoricalRates.Persistence.Migrations
                     b.HasKey("Exchange", "NormalizedSymbol", "FundingTime");
 
                     b.HasIndex("FundingTime");
-
-                    b.HasIndex("Exchange", "NormalizedSymbol");
 
                     b.ToTable("HistoricalFundingRates", "historical_rates");
                 });
