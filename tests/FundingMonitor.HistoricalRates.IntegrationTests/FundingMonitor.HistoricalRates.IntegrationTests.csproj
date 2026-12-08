@@ -12,12 +12,10 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
-    <PackageReference Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FundingMonitor.SharedKernel\FundingMonitor.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\src\FundingMonitor.Messaging\FundingMonitor.Messaging.csproj" />
     <ProjectReference Include="..\..\src\Modules\ExchangeIntegration\FundingMonitor.ExchangeIntegration.Contracts\FundingMonitor.ExchangeIntegration.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\CurrentMarketData\FundingMonitor.CurrentMarketData.Contracts\FundingMonitor.CurrentMarketData.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj" />

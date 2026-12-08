@@ -2,63 +2,29 @@
 
 Здесь собраны только потоки, затрагивающие несколько модулей или внешних компонентов. Внутренние сценарии находятся на страницах соответствующих [модулей](modules/index.md).
 
-## Сбор текущих ставок и запуск исторического сбора
+## Сбор текущих ставок и истории
 
 ```mermaid
 sequenceDiagram
-    participant Timer as Цикл CurrentMarketData для одной биржи
+    participant CT as Цикл CurrentMarketData (каждые 5 с)
     participant CR as CurrentMarketData
     participant EI as ExchangeIntegration.Contracts
     participant DB as current_rates
-    participant O as Outbox dispatcher
-    participant Q as RabbitMQ
-    participant HR as HistoricalRates
+    participant HT as Цикл HistoricalRates (каждую минуту)
     participant HDB as historical_rates
-    Timer->>CR: Запустить цикл сбора
+    CT->>CR: Запустить цикл сбора биржи
     CR->>EI: Получить текущие ставки биржи
     EI-->>CR: Нормализованный snapshot
-    CR->>DB: Транзакция: insert/update ставок + Outbox events
-    O->>DB: Прочитать ожидающие events
-    DB-->>O: Типизированные поля события
-    O->>Q: Publish по routing key биржи
-    Q-->>O: Publisher confirm
-    O->>DB: Установить ProcessedOnUtc
-    Q->>HR: Доставить collection task
-    HR->>EI: Запросить актуальную историю
-    EI-->>HR: Исторические выплаты
-    HR->>HDB: Atomic upsert исторических точек
-    HR->>Q: Manual ACK
+    CR->>DB: Insert/update ставок
+    HT->>CR: ICurrentMarketDataModule: активные контракты
+    CR-->>HT: NextFundingTime, FundingIntervalHours
+    HT->>HT: Отобрать контракты без последней выплаты
+    HT->>EI: История за 31 день (до N запросов на биржу)
+    EI-->>HT: Исторические выплаты
+    HT->>HDB: Atomic upsert исторических точек
 ```
 
-Outbox закрывает окно потери между PostgreSQL commit и RabbitMQ publish. Единственный тип события хранится в колонках `Id`, `OccurredOnUtc`, `Exchange`, `Symbol` и `NextFundingTime`; JSON payload отсутствует. Сбой после publisher confirm, но до установки `ProcessedOnUtc`, может привести к повторной публикации. Inbox отсутствует: повторная доставка снова вызывает API биржи, а уникальность хранения защищает upsert по `(Exchange, NormalizedSymbol, FundingTime)`.
-
-## Ошибка исторического сбора
-
-```mermaid
-sequenceDiagram
-    participant Q as Exchange queue
-    participant HR as HistoricalRates worker
-    participant EI as ExchangeIntegration.Contracts
-    participant X as current-rates.events
-    participant D as historical-rates.dead
-    Q->>HR: Collection task
-    HR->>EI: Запросить историю
-    EI-->>HR: Ошибка
-    alt Временная ошибка и попытки остались
-        HR->>HR: Wait RetryDelaySeconds
-        HR->>X: Publish копию в routing key биржи
-        X-->>HR: Publisher confirm
-        HR->>Q: ACK исходного сообщения
-    else Permanent error или попытки исчерпаны
-        HR->>D: Confirmed DLQ publish
-        D-->>HR: Publisher confirm
-        HR->>Q: ACK исходного сообщения
-    else Публикация retry/DLQ не подтверждена
-        HR--xQ: Исходное сообщение остаётся unacked
-    end
-```
-
-Биржи имеют независимые очереди и worker pools с `prefetch=1`. Ошибка одной интеграции не занимает workers остальных бирж.
+Модули не обмениваются событиями: `HistoricalRates` сам определяет по текущим данным, какой истории не хватает, и сравнивает это с последней сохранённой выплатой. Поэтому пропуск по любой причине (биржа была недоступна, приложение остановлено) закрывается следующим проходом, а повторный сбор безопасен: upsert по `(Exchange, NormalizedSymbol, FundingTime)` не создаёт дублей. Ошибка или ограничение одной биржи ставит на паузу только её проход, остальные биржи собираются дальше. Подробности — в [HistoricalRates](modules/historical-rates.md#сбор-истории) и [ADR 0014](../adr/0014-history-collection-loop-without-broker.md).
 
 ## Чтение данных пользователем
 
@@ -84,8 +50,7 @@ flowchart LR
     Migrator[DatabaseMigrator] --> PG[(PostgreSQL :5432)]
     Frontend[React / Vite :5173] --> API[ApiHost]
     API --> PG
-    API --> MQ[(RabbitMQ :5672)]
     API --> EX[Binance / Bybit / OKX]
 ```
 
-Сначала применяется `DatabaseMigrator`, затем запускается один экземпляр `ApiHost`. `/health` проверяет зарегистрированные health checks, но HTTP endpoints и число RabbitMQ consumers проверяются отдельно.
+Сначала применяется `DatabaseMigrator`, затем запускается один экземпляр `ApiHost`: состояние сбора истории хранится в памяти процесса. `/health` отвечает, что приложение запущено; работу сборщиков показывают логи.

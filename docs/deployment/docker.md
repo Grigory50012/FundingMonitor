@@ -7,7 +7,6 @@ Docker Compose поднимает инфраструктуру; backend и front
 | Сервис | Порты | Назначение |
 | --- | --- | --- |
 | PostgreSQL 17 | `5432` | Current и historical funding rates |
-| RabbitMQ 4.2 Management | `5672`, `15672` | Historical tasks и Management UI |
 
 ## Запуск
 
@@ -16,63 +15,17 @@ docker compose up -d --remove-orphans
 docker compose ps
 ```
 
-Оба контейнера должны перейти в состояние `healthy`.
-
-```text
-funding_monitor_db
-funding_monitor_rabbitmq
-```
-
-Management UI: `http://localhost:15672`, local credentials: `guest` / `guest`.
-
-## RabbitMQ topology
-
-HistoricalRates идемпотентно создаёт direct exchange `current-rates.events` и durable classic queues:
-
-```text
-historical-rates.collect.binance
-historical-rates.collect.bybit
-historical-rates.collect.okx
-historical-rates.dead
-```
-
-Проверить очереди можно в Management UI или командой:
-
-```bash
-docker exec funding_monitor_rabbitmq rabbitmqctl list_queues name consumers messages_ready messages_unacknowledged
-```
-
-При работающем ApiHost каждая collection queue имеет по умолчанию 10 consumers: три независимых worker pool с `prefetch=1` и manual ACK. `historical-rates.dead` не имеет автоматического consumer. Просмотр и replay выполняются оператором вручную после устранения причины ошибки.
-
-CurrentMarketData отправляет события через PostgreSQL Outbox и publisher confirms. HistoricalRates сохраняет историю одним атомарным upsert до ACK. Inbox отсутствует; повторная доставка повторяет API-запрос, но не создаёт дубли строк. Retry/DLQ также подтверждаются брокером перед ACK исходного сообщения. После остановки ApiHost число consumers становится нулевым; ошибки внешних бирж и географические ограничения диагностируются отдельно от topology брокера.
-
-## Consumer acknowledgement timeout
-
-Файл `infrastructure/rabbitmq/rabbitmq.conf` монтируется read-only и содержит:
-
-```ini
-consumer_timeout = 1800000
-```
-
-Тридцать минут превышают известное пятиминутное ожидание Binance SDK limiter. Это broker-side setting и не дублируется в `appsettings.json`.
-
-Проверка effective configuration:
-
-```bash
-docker exec funding_monitor_rabbitmq rabbitmq-diagnostics environment
-```
+Контейнер `funding_monitor_db` должен перейти в состояние `healthy`.
 
 ## Управление и логи
 
 ```bash
 docker compose logs -f
 docker compose logs -f postgres
-docker compose logs -f rabbitmq
-docker compose restart rabbitmq
 docker compose down
 ```
 
-`docker compose down` сохраняет данные. Команда `docker compose down -v` удаляет volumes `postgres_data` и `rabbitmq_data`; использовать её только когда данные действительно больше не нужны.
+`docker compose down` сохраняет данные. Команда `docker compose down -v` удаляет volume `postgres_data`; использовать её только когда данные действительно больше не нужны.
 
 ## PostgreSQL
 
@@ -107,21 +60,29 @@ curl --noproxy "*" http://127.0.0.1:5000/api/v1/Arbitrage/funding
 curl --noproxy "*" http://127.0.0.1:5000/health
 ```
 
-На Windows используйте `curl.exe`. При исправной системе ожидается HTTP 200; один занятый порт не доказывает работоспособность. `/health` выполняет live AMQP probe exchange и четырёх очередей с бюджетом отмены 5 секунд. Потеря брокера или topology даёт `Degraded`, восстановление — `Healthy`; HTTP 200 возможен для обоих статусов, поэтому проверяйте тело ответа. Passive probe не создаёт очереди, не проверяет bindings, consumers или внешние биржи. Число consumers проверяется указанной выше командой отдельно. Frontend запускается командой `npm run dev` из `frontend/FundingMonitor.Web`.
+На Windows используйте `curl.exe`. При исправной системе ожидается HTTP 200; один занятый порт не доказывает работоспособность. `/health` отвечает `Healthy`, когда приложение запущено; он не проверяет базу и внешние биржи. Работу сборщиков показывают логи: итог цикла текущих ставок каждые 5 секунд и итог прохода истории по бирже, когда было что собирать. Frontend запускается командой `npm run dev` из `frontend/FundingMonitor.Web`.
 
 ## Production
 
 Перед production deployment:
 
-- заменить credentials PostgreSQL и RabbitMQ;
+- заменить credentials PostgreSQL;
 - хранить secrets вне tracked configuration;
-- ограничить доступ к `5432`, `5672` и `15672`;
-- настроить backup PostgreSQL и RabbitMQ volume;
-- не считать single-node classic queues защитой от физической потери диска.
+- ограничить доступ к `5432`;
+- настроить backup PostgreSQL.
 
-## Обновление упрощённого Outbox
+## Обновление
 
-Запускается ровно один экземпляр ApiHost: Outbox dispatcher не использует распределённый захват записей. При обновлении остановить старый ApiHost, выполнить DatabaseMigrator и запустить новую версию. Миграции удаляют лишние поля Outbox и таблицу Inbox, сохраняя события и историю. Не запускать старую версию одновременно с миграцией или новой версией. См. [ADR 0013](../adr/0013-simple-outbox-without-inbox.md).
+Запускается ровно один экземпляр ApiHost: состояние сбора истории хранится в памяти процесса. При обновлении остановить старый ApiHost, выполнить DatabaseMigrator и запустить новую версию; не запускать старую версию одновременно с миграцией или новой версией.
+
+Версия от 2026-12-08 больше не использует RabbitMQ ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)): миграция `RemoveOutbox` удаляет таблицу `current_rates."OutboxMessages"`. Контейнер и volume прежнего брокера новой версии не нужны; после обновления их можно удалить:
+
+```bash
+docker rm -f funding_monitor_rabbitmq
+docker volume rm fundingmonitor_rabbitmq_data
+```
+
+Сообщения, оставшиеся в очередях, терять не жалко: первый проход сбора истории сам соберёт всё, чего не хватает.
 
 ## Восстановление схем и доступ к frontend
 

@@ -121,8 +121,8 @@ dotnet format                      # Автоисправление
 
 1. Добавьте gateway `*ExchangeGateway` (реализация `IExchangeGateway`) в `src/Modules/ExchangeIntegration/Gateways`.
 2. Используйте публичные интерфейсы `ExchangeIntegration.Contracts`; SDK-типы не должны выходить за пределы модуля `ExchangeIntegration`.
-3. Зарегистрируйте адаптер в DI модуля и обновите поддерживаемые биржи и конфигурацию worker pools.
-4. Проверьте нормализацию, health и модульные тесты. Другие модули используют только Contracts.
+3. Зарегистрируйте адаптер в DI модуля и добавьте биржу в каталог поддерживаемых бирж; сбор текущих ставок и истории подхватит её сам.
+4. Проверьте нормализацию и модульные тесты. Другие модули используют только Contracts.
 
 ### Новые Background Services
 
@@ -145,7 +145,7 @@ dotnet format                      # Автоисправление
 
 ## Testing
 
-Backend использует отдельные модульные unit/integration suites, architecture tests и `ApiHost.IntegrationTests`. Полный прогон: `dotnet test FundingMonitor.sln`; для PostgreSQL/RabbitMQ Testcontainers нужен работающий Docker. HTTP-тесты используют `WebApplicationFactory<Program>`, подменяя внешние биржи. Во frontend обязательны `npm run lint`, `npm test` и `npm run build`. Добавляйте релевантные тесты вместе с изменением поведения.
+Backend использует отдельные модульные unit/integration suites, architecture tests и `ApiHost.IntegrationTests`. Полный прогон: `dotnet test FundingMonitor.sln`; для PostgreSQL Testcontainers нужен работающий Docker. HTTP-тесты используют `WebApplicationFactory<Program>`, подменяя внешние биржи. Во frontend обязательны `npm run lint`, `npm test` и `npm run build`. Добавляйте релевантные тесты вместе с изменением поведения.
 
 ---
 

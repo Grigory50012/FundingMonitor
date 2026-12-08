@@ -10,12 +10,13 @@ internal sealed class HistoricalRatesCollector(
     TimeProvider timeProvider)
 {
     /// <summary>
-    /// Every event re-reads this window, so a gap anywhere in it is filled by the next payment.
+    /// Every collection re-reads this window, so a gap anywhere in it is filled by the next payment.
     /// It covers the 30 days the frontend shows plus the payment before them.
     /// </summary>
     internal const int HistoryDays = 31;
 
-    public async Task CollectAsync(
+    /// <summary>Stores the history window and returns the time of its latest payment, if any.</summary>
+    public async Task<DateTimeOffset?> CollectAsync(
         ExchangeId exchange,
         Symbol symbol,
         CancellationToken cancellationToken)
@@ -41,6 +42,7 @@ internal sealed class HistoricalRatesCollector(
         await repository.StoreHistoryAsync(
             rates,
             cancellationToken);
+        return rates.Length == 0 ? null : rates.Max(rate => rate.FundingTime);
     }
 
     internal sealed class ExchangeRequestException(Error error)

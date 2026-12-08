@@ -13,7 +13,6 @@ public sealed class ProjectReferenceRulesTests
         var allowed = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["FundingMonitor.SharedKernel"] = [],
-            ["FundingMonitor.Messaging"] = ["FundingMonitor.SharedKernel"],
             ["FundingMonitor.ApiHost"] =
             [
                 "FundingMonitor.ExchangeIntegration",
@@ -39,15 +38,13 @@ public sealed class ProjectReferenceRulesTests
         allowed["FundingMonitor.HistoricalRates"] =
         [
             "FundingMonitor.SharedKernel", "FundingMonitor.ExchangeIntegration.Contracts",
-            "FundingMonitor.CurrentMarketData.Contracts", "FundingMonitor.HistoricalRates.Contracts",
-            "FundingMonitor.Messaging"
+            "FundingMonitor.CurrentMarketData.Contracts", "FundingMonitor.HistoricalRates.Contracts"
         ];
         allowed["FundingMonitor.CurrentMarketData"] =
         [
             "FundingMonitor.CurrentMarketData.Contracts",
             "FundingMonitor.ExchangeIntegration.Contracts",
-            "FundingMonitor.SharedKernel",
-            "FundingMonitor.Messaging"
+            "FundingMonitor.SharedKernel"
         ];
         allowed["FundingMonitor.Arbitrage"] =
         [

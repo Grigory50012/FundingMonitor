@@ -4,7 +4,6 @@ using FundingMonitor.HistoricalRates.Contracts;
 using FundingMonitor.HistoricalRates.GetFundingPayments;
 using FundingMonitor.HistoricalRates.GetHistory;
 using FundingMonitor.HistoricalRates.Persistence;
-using FundingMonitor.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +19,6 @@ public static class HistoricalRatesModule
         {
             services.TryAddSingleton(TimeProvider.System);
             services.AddHistoricalRatesPersistence(configuration);
-            services.AddFundingMonitorMessaging(configuration);
             services.AddScoped<IHistoricalRatesRepository, HistoricalRatesRepository>();
             services.AddScoped<IHistoricalRatesModule, HistoricalRatesReader>();
 
@@ -28,17 +26,12 @@ public static class HistoricalRatesModule
 
             services.AddOptions<HistoricalDataCollectionOptions>()
                 .Bind(configuration.GetSection(HistoricalDataCollectionOptions.SectionName))
-                // Zero workers would leave an exchange's queue growing with nobody to consume it.
+                // Zero would stop history collection without any error.
                 .Validate(options => options.DefaultConcurrencyPerExchange > 0, "DefaultConcurrencyPerExchange must be positive.")
-                .Validate(options => options.MaxRetries >= 0)
-                .Validate(options => options.RetryDelaySeconds > 0)
                 .ValidateOnStart();
             services.AddScoped<HistoricalRatesCollector>();
-            services.AddSingleton<RabbitMqTopologyInitializer>();
-            services.AddScoped<HistoricalMessageProcessor>();
-            services.AddHostedService<RabbitMqTopologyHostedService>();
-            services.AddHostedService<HistoricalCollectionBackgroundService>();
-            services.AddHealthChecks().AddCheck<RabbitMqTopologyHealthCheck>("rabbitmq-topology");
+            services.AddSingleton<HistoryCollectionSchedule>();
+            services.AddHostedService<HistoryCollectionBackgroundService>();
 
             services.AddOptions<HistoricalRatesCleanupOptions>()
                 .BindConfiguration(HistoricalRatesCleanupOptions.SectionName)

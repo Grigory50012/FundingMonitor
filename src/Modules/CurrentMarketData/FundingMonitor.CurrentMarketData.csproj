@@ -15,6 +15,5 @@
         <ProjectReference Include="FundingMonitor.CurrentMarketData.Contracts\FundingMonitor.CurrentMarketData.Contracts.csproj"/>
         <ProjectReference Include="..\ExchangeIntegration\FundingMonitor.ExchangeIntegration.Contracts\FundingMonitor.ExchangeIntegration.Contracts.csproj"/>
         <ProjectReference Include="..\..\FundingMonitor.SharedKernel\FundingMonitor.SharedKernel.csproj"/>
-        <ProjectReference Include="..\..\FundingMonitor.Messaging\FundingMonitor.Messaging.csproj"/>
     </ItemGroup>
 </Project>

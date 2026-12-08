@@ -16,11 +16,7 @@ FundingMonitor — приложение для мониторинга funding ra
 docker compose up -d --remove-orphans
 ```
 
-Поднимаются PostgreSQL и RabbitMQ:
-
-- PostgreSQL: `localhost:5432`
-- RabbitMQ AMQP: `localhost:5672`
-- RabbitMQ Management UI: `http://localhost:15672`
+Поднимается PostgreSQL: `localhost:5432`.
 
 ### Backend
 
@@ -71,12 +67,12 @@ npm run generate:api-types
 ## Основные возможности
 
 - Независимый сбор текущих funding rates и лучших bid/ask по каждой бирже. Интервал в конфигурации ApiHost составляет 5 секунд.
-- Исторический сбор через независимые RabbitMQ queues Binance, Bybit и OKX.
-- REST API для текущих ставок, истории, arbitrage и health бирж.
+- Сбор истории выплат: раз в минуту для контрактов, у которых не хватает последней выплаты, независимо по каждой бирже.
+- REST API для текущих ставок, истории и arbitrage.
 - React/Vite dashboard с фильтрами по символу и биржам.
 - APR analytics по периодам 1, 2, 3, 7, 14, 21 и 30 дней.
 - Модульный монолит с `ExchangeIntegration`, `CurrentMarketData`, `HistoricalRates` и `Arbitrage`. Межмодульные зависимости проходят через `Contracts`. Сценарий выдачи арбитража собран в одном проекте.
-- Надёжная доставка изменений ставок: PostgreSQL Outbox → RabbitMQ → идемпотентный upsert истории (один экземпляр backend).
+- Пропуски в истории закрываются сами: каждый сбор перечитывает 31 день и сохраняет его идемпотентным upsert (один экземпляр backend).
 
 ## Технологии
 
@@ -84,7 +80,6 @@ npm run generate:api-types
 | --- | --- |
 | Backend | .NET 10, ASP.NET Core / EF Core 10.0.15, NLog 6.3.0 |
 | Database | PostgreSQL 17 |
-| Queue | RabbitMQ 4.2, RabbitMQ.Client 7.3.0 |
 | Exchange APIs | Binance.Net 13.9.0, Bybit.Net 7.8.0, JK.OKX.Net 5.8.0 |
 | API contract | Microsoft.AspNetCore.OpenApi 10.0.15, Microsoft.OpenApi 2.13.1, Scalar 2.16.11, openapi-typescript 7.10.1 |
 | Frontend | React 19.1, TypeScript 5.8, Vite 7, TanStack Query 5, Tailwind CSS 4.2, Recharts 3.8, Axios 1.13 |
@@ -111,7 +106,7 @@ npm run generate:api-types
 | GET | `/api/v1/History` | История funding rates |
 | GET | `/api/v1/Arbitrage/funding` | Funding arbitrage opportunities |
 | GET | `/api/v1/Arbitrage/futures` | Futures arbitrage opportunities |
-| GET | `/health` | Проверка состояния приложения, включая топологию RabbitMQ |
+| GET | `/health` | Приложение запущено |
 
 ## README политика
 

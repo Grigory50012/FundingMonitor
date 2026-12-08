@@ -74,7 +74,6 @@ public sealed class ModuleDatabaseMigratorTests
         Assert.Equal(new[]
         {
             "current_rates.CurrentFundingRates",
-            "current_rates.OutboxMessages",
             "current_rates.__EFMigrationsHistory",
             "historical_rates.HistoricalFundingRates",
             "historical_rates.__EFMigrationsHistory"

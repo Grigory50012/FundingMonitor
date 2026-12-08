@@ -16,13 +16,7 @@ internal static class ArchitectureGuard
     private const string HistoricalRatesAssembly = "FundingMonitor.HistoricalRates";
     private const string ExchangeIntegrationAssembly = "FundingMonitor.ExchangeIntegration";
     private const string ExchangeIntegrationContracts = "FundingMonitor.ExchangeIntegration.Contracts";
-    // These small composition/transport surfaces are deliberately closed. New types require review.
-    private static readonly HashSet<string> TransportTypes =
-    [
-        "DependencyInjection", "MessagingJson", "MessageEnvelope`1", "Abstractions.MessagePublishResult", "Abstractions.IMessagePublisher",
-        "MessagingJson+ExchangeIdConverter", "MessagingJson+SymbolConverter",
-        "RabbitMqConnection", "RabbitMqMessagePublisher", "RabbitMqOptions", "RabbitMqPublishException"
-    ];
+    // The host surface is deliberately closed. New types require review.
     private static readonly HashSet<string> HostTypes =
     [
         // Host-only logging configuration and request diagnostics; no business dependencies.
@@ -44,24 +38,12 @@ internal static class ArchitectureGuard
             var violation = ReferenceViolation(owner, target);
             if (violation is not null) failures.Add($"{owner} -> {target}: {violation}");
         }
-        if (owner == HistoricalRatesAssembly)
-        {
-            foreach (var handle in metadata.TypeReferences)
-            {
-                var reference = metadata.GetTypeReference(handle);
-                if (metadata.GetString(reference.Namespace) == "FundingMonitor.CurrentMarketData.Contracts" &&
-                    metadata.GetString(reference.Name) != "FundingRateChangedIntegrationEvent")
-                    failures.Add($"{owner}: only the CurrentMarketData funding event may be referenced");
-            }
-        }
         foreach (var handle in metadata.TypeDefinitions)
         {
             var type = metadata.GetTypeDefinition(handle);
             var name = metadata.GetString(type.Name);
             if (name.StartsWith('<')) continue; // Compiler-generated closures and async state machines.
             var fullName = FullName(metadata, handle);
-            if (owner == "FundingMonitor.Messaging" && !TransportTypes.Any(allowed => fullName == $"{owner}.{allowed}"))
-                failures.Add($"{fullName}: transport surface contains an unreviewed type");
             if (owner == "FundingMonitor.ApiHost" && !HostTypes.Contains(fullName))
                 failures.Add($"{fullName}: host surface contains business or unreviewed types");
         }
@@ -105,7 +87,7 @@ internal static class ArchitectureGuard
                 ? null : "only the host may reference the Arbitrage module";
         if (owner == CurrentMarketDataAssembly)
             return target is "FundingMonitor.CurrentMarketData.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
-                or "FundingMonitor.SharedKernel" or "FundingMonitor.Messaging"
+                or "FundingMonitor.SharedKernel"
                 ? null : "foreign module dependency outside the approved matrix";
         if (target == CurrentMarketDataAssembly)
             return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
@@ -113,13 +95,11 @@ internal static class ArchitectureGuard
         if (owner == HistoricalRatesAssembly)
             return target is "FundingMonitor.CurrentMarketData.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
                 or "FundingMonitor.HistoricalRates.Contracts"
-                or "FundingMonitor.SharedKernel" or "FundingMonitor.Messaging"
+                or "FundingMonitor.SharedKernel"
                 ? null : "foreign module dependency outside the approved matrix";
         if (target == HistoricalRatesAssembly)
             return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
                 ? null : "foreign module dependency on HistoricalRates implementation";
-        if (owner == "FundingMonitor.Messaging")
-            return target == "FundingMonitor.SharedKernel" ? null : "transport surface depends on business module";
         return owner == "FundingMonitor.ApiHost" ? "host surface may only use module composition roots" : null;
     }
 

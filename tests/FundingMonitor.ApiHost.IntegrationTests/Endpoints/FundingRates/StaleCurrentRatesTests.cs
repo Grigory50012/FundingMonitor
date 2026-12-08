@@ -46,7 +46,6 @@ public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : Integra
         var stored = await currentMarketData.CurrentFundingRates.AsNoTracking().SingleAsync(ct);
         Assert.Equal(0.0001m, stored.FundingRate);
         Assert.Equal(clock.Now.AddMinutes(-7).AddSeconds(-1), stored.LastSeenOnUtc);
-        Assert.False(await currentMarketData.OutboxMessages.AnyAsync(ct));
     }
 
     private sealed class AdvancingClock : TimeProvider

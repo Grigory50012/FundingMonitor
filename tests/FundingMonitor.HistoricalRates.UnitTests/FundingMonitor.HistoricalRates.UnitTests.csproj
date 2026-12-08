@@ -15,7 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FundingMonitor.SharedKernel\FundingMonitor.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\src\FundingMonitor.Messaging\FundingMonitor.Messaging.csproj" />
     <ProjectReference Include="..\..\src\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj" />
   </ItemGroup>
 </Project>

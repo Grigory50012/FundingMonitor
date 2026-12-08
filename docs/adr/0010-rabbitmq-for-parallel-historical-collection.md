@@ -1,6 +1,6 @@
 # ADR 0010: RabbitMQ для параллельного исторического сбора
 
-**Статус**: Принято
+**Статус**: Заменено [ADR 0014](0014-history-collection-loop-without-broker.md)
 **Дата**: 2026-07-26
 **Заменяет**: [ADR 0003](0003-redis-queue-for-historical-collection.md)
 

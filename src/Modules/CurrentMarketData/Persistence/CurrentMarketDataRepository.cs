@@ -12,12 +12,11 @@ internal sealed class CurrentMarketDataRepository(
     IOptions<CurrentDataCollectionOptions> options)
     : ICurrentMarketDataRepository
 {
-    public async Task<int> StoreSnapshotAsync(
+    public async Task StoreSnapshotAsync(
         ExchangeId exchange,
         IReadOnlyCollection<CurrentRateSnapshot> snapshots,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var exchangeName = exchange.Value;
         var existing = await dbContext.CurrentFundingRates
             .Where(item => item.Exchange == exchangeName)
@@ -27,25 +26,11 @@ internal sealed class CurrentMarketDataRepository(
             StringComparer.OrdinalIgnoreCase);
         var currentSymbols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var now = timeProvider.GetUtcNow();
-        var eventCount = 0;
 
         foreach (var rate in snapshots.Where(item => item.Exchange == exchange))
         {
             currentSymbols.Add(rate.Symbol.Value);
             existingBySymbol.TryGetValue(rate.Symbol.Value, out var entity);
-            if (entity is null || entity.NextFundingTime != rate.NextFundingTime)
-            {
-                dbContext.OutboxMessages.Add(new OutboxMessage
-                {
-                    Id = Guid.NewGuid(),
-                    Exchange = exchangeName,
-                    Symbol = rate.Symbol.Value,
-                    NextFundingTime = rate.NextFundingTime,
-                    OccurredOnUtc = now
-                });
-                eventCount++;
-            }
-
             if (entity is null)
             {
                 dbContext.CurrentFundingRates.Add(CreateEntity(rate));
@@ -64,8 +49,6 @@ internal sealed class CurrentMarketDataRepository(
             missing.IsActive = false;
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return eventCount;
     }
 
     private static CurrentFundingRateDb CreateEntity(CurrentRateSnapshot snapshot)

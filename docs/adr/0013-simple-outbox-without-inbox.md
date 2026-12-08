@@ -1,6 +1,6 @@
 # ADR 0013: Простой Outbox без Inbox
 
-**Статус**: Принято
+**Статус**: Заменено [ADR 0014](0014-history-collection-loop-without-broker.md)
 **Дата**: 2026-09-12
 
 ## Контекст
