@@ -47,8 +47,7 @@ internal static class GatewayAssertions
             gateway.Exchange,
             Symbol.Create("BTC-USDT"),
             FundingTime.AddDays(-1),
-            FundingTime.AddDays(1),
-            100);
+            FundingTime.AddDays(1));
 
         var result = await gateway.GetHistoricalRatesAsync(
             request,

@@ -21,8 +21,8 @@ flowchart LR
 | `GetHistory` | HTTP-выдача истории с фильтрами |
 | `CollectHistoricalRates` | Воркеры RabbitMQ, топология и health check, сохранение выплат, retry и DLQ |
 | `CleanupHistoricalRates` | Расписание и удаление старых выплат |
-| `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период |
-| `Persistence` | Общие DbContext, запрос чтения, миграции и `IHistoricalRatesRepository` для чтения и записи |
+| `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период `[since, until]` |
+| `Persistence` | Общие DbContext, миграции и `IHistoricalRatesRepository`: запись выплат и один метод чтения `GetPaymentsAsync(PaymentsQuery)` для обоих срезов |
 
 Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentMarketData.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
 
@@ -42,7 +42,7 @@ flowchart LR
     O --> OW[OKX worker pool]
 ```
 
-Сборщик и топология RabbitMQ берут список бирж из `ExchangeId.Supported`. Для каждой биржи приложение создаёт очередь сбора. Все очереди используют тип durable classic. В `appsettings.json` настройка `DefaultConcurrencyPerExchange` задаёт 10 воркеров на каждую биржу. Для отдельной биржи можно задать число воркеров через `HistoricalDataCollectionOptions:ExchangeConcurrency:<биржа>`. Каждый воркер использует собственный канал, `prefetch=1` и ручное подтверждение. Он держит не более одного сообщения без ACK, поэтому блокировка Binance не занимает воркеры Bybit и OKX.
+Сборщик и топология RabbitMQ берут список бирж из `ExchangeId.Supported`. Для каждой биржи приложение создаёт очередь сбора. Все очереди используют тип durable classic. В `appsettings.json` настройка `DefaultConcurrencyPerExchange` задаёт 10 воркеров на каждую биржу; значение должно быть больше 0, иначе очередь биржи росла бы без обработчика. Каждый воркер использует собственный канал, `prefetch=1` и ручное подтверждение. Он держит не более одного сообщения без ACK, поэтому блокировка Binance не занимает воркеры Bybit и OKX.
 
 Имя exchange, тип и версия сообщения и формат routing key объявлены один раз в `FundingRateChangedIntegrationEvent` (`CurrentMarketData.Contracts`); их используют и Outbox-издатель, и `RabbitMqTopology`. Модуль сам подключает транспорт `AddFundingMonitorMessaging`; повторный вызов из другого модуля ничего не регистрирует. Topology создаётся при старте до запуска consumers. `/health` пассивно проверяет exchange и четыре очереди с timeout 5 секунд; он не проверяет bindings, количество consumers или API бирж.
 
@@ -62,7 +62,7 @@ sequenceDiagram
     W->>W: Проверить envelope, version, type, EventId и exchange
     W->>P: ProcessAsync(event, retryCount)
     P->>H: CollectAsync(exchange, symbol)
-    H->>EI: История за MaxHistoryMonths
+    H->>EI: История за 31 день
     EI-->>H: HistoricalRatePoint[]
     H->>DB: Atomic batch upsert
     DB-->>H: Commit
@@ -71,7 +71,7 @@ sequenceDiagram
     W->>Q: BasicAck
 ```
 
-`NextFundingTime` в событии служит триггером на стороне `CurrentMarketData`, но `HistoricalRates` не восстанавливает состояние на этот момент. Handler при каждом событии запрашивает всю историю от `now - MaxHistoryMonths` до `now` (по умолчанию один месяц). Поэтому пропуск в любом месте окна, например после недоступности биржи, закрывается следующим событием этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
+`NextFundingTime` в событии служит триггером на стороне `CurrentMarketData`, но `HistoricalRates` не восстанавливает состояние на этот момент. Handler при каждом событии запрашивает всю историю за последний 31 день (`HistoricalRatesCollector.HistoryDays`): 30 дней, которые показывает фронтенд, и выплата перед ними. Глубина задана в коде, а не в настройках: окно должно помещаться в одну страницу Binance. Поэтому пропуск в любом месте окна, например после недоступности биржи, закрывается следующим событием этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
 
 Inbox отсутствует. Повторная доставка того же `EventId` снова вызывает API биржи. Batch upsert по `(Exchange, NormalizedSymbol, FundingTime)` атомарно вставляет новые точки, а существующую строку обновляет (`FundingRate` и `CollectedOnUtc`), только если биржа изменила ставку. Поэтому повторное чтение всего окна не перезаписывает неизменённые строки и не нагружает VACUUM. Пустой успешный ответ не выполняет SQL и также допускает ACK.
 
@@ -110,7 +110,7 @@ Worker пересоздаёт channel после shutdown и после `AsyncEv
 
 ## Чтение истории
 
-Срез `GetHistory` объединяет HTTP-обработчик и DTO. Действие контроллера формирует `HistoricalRatesQuery`, передаёт его в `IHistoricalRatesRepository` и преобразует выплаты в ответ.
+Срез `GetHistory` объединяет HTTP-обработчик и DTO. Действие контроллера формирует `PaymentsQuery` (символ, биржи, `from`), читает выплаты тем же методом репозитория, что и `GetFundingPayments`, сортирует их от новых к старым и преобразует в ответ. `PaymentsQuery` включает обе границы периода; не заданная граница оставляет период открытым с этой стороны, а без символа и бирж читаются все контракты.
 
 ```mermaid
 sequenceDiagram
@@ -119,14 +119,16 @@ sequenceDiagram
     participant R as HistoricalRatesRepository
     participant DB as historical_rates.HistoricalFundingRates
     User->>C: GET /api/v1/History?symbol=...
-    C->>R: GetHistoryAsync(query)
-    R->>DB: symbol + exchanges? + from? + to?, newest first
-    DB-->>R: Не более limit строк
+    C->>R: GetPaymentsAsync(query)
+    R->>DB: symbol + exchanges? + from?
+    DB-->>R: Выплаты в диапазоне
     R-->>C: HistoricalFundingRate[]
-    C-->>User: HistoricalFundingRateDto[]
+    C-->>User: HistoricalFundingRateDto[], newest first
 ```
 
-`symbol` обязателен. `exchanges` ограничивает выборку указанными биржами. Границы `from` и `to` включительные. `limit` по умолчанию равен 1000 и ограничивается сверху тем же значением. Результат сортируется от новых выплат к старым.
+`symbol` обязателен. `exchanges` ограничивает выборку указанными биржами. `from` — начало периода включительно; без него отдаётся вся хранимая история. Конец периода — текущий момент. Ограничения по числу строк нет: объём истории символа ограничен сроком хранения (90 дней почасовых выплат — 2160 строк на биржу). Результат сортируется от новых выплат к старым.
+
+Frontend запрашивает 31 день (`from` = сейчас − 31 день): самый длинный период графика и окно APR — 30 дней, плюс день, чтобы была известна выплата перед окном. История каждой биржи запрашивается отдельно, под символом этой биржи.
 
 ## APR по периодам
 

@@ -90,7 +90,6 @@ public sealed class GetFundingArbitrageHandler
             opportunity.PriceSpreadPercent,
             opportunity.FundingRateA,
             opportunity.FundingRateB,
-            opportunity.FundingRateSpread,
             a.Apr,
             b.Apr,
             opportunity.AprSpread,

@@ -14,7 +14,7 @@ internal sealed partial class OkxExchangeGateway
         CancellationToken cancellationToken) =>
         ExecuteAsync<IReadOnlyList<HistoricalRatePoint>>(
             "GetHistoricalRates",
-            token => ReadNewestFirstPagesAsync(request, Math.Min(request.Limit, PageLimit), async (pageEnd, pageToken) =>
+            token => ReadNewestFirstPagesAsync(request, PageLimit, async (pageEnd, pageToken) =>
             {
                 Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}",
                     Exchange.Value, request.Symbol.Value, request.From, pageEnd);
@@ -22,7 +22,7 @@ internal sealed partial class OkxExchangeGateway
                     ExchangeCatalog.FormatSymbol(Exchange, request.Symbol),
                     request.From.UtcDateTime,
                     pageEnd.UtcDateTime,
-                    Math.Min(request.Limit, PageLimit),
+                    PageLimit,
                     pageToken);
                 EnsureSuccess(result);
 

@@ -64,12 +64,24 @@ internal sealed class HistoricalRatesRepository(
     }
 
     public async Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
-        DateTimeOffset since,
-        DateTimeOffset until,
+        PaymentsQuery query,
         CancellationToken cancellationToken)
     {
-        var rows = await dbContext.HistoricalFundingRates.AsNoTracking()
-            .Where(item => item.FundingTime > since && item.FundingTime <= until)
+        var databaseQuery = dbContext.HistoricalFundingRates.AsNoTracking();
+        if (query.Symbol is { } symbol)
+            databaseQuery = databaseQuery.Where(item => item.NormalizedSymbol == symbol.Value);
+        if (query.Exchanges is { Count: > 0 })
+        {
+            var exchanges = query.Exchanges.Select(item => item.Value).ToArray();
+            databaseQuery = databaseQuery.Where(item => exchanges.Contains(item.Exchange));
+        }
+        if (query.From is { } from)
+            databaseQuery = databaseQuery.Where(item => item.FundingTime >= from);
+        if (query.Until is { } until)
+            databaseQuery = databaseQuery.Where(item => item.FundingTime <= until);
+
+        // No row limit: retention bounds the table (90 days of hourly payments is 2160 rows per contract).
+        var rows = await databaseQuery
             .Select(item => new { item.Exchange, item.NormalizedSymbol, item.FundingRate, item.FundingTime, item.CollectedOnUtc })
             .ToListAsync(cancellationToken);
         return rows.Select(item => new HistoricalFundingRate(
@@ -78,33 +90,5 @@ internal sealed class HistoricalRatesRepository(
             item.FundingRate,
             item.FundingTime,
             item.CollectedOnUtc)).ToArray();
-    }
-
-    public async Task<IReadOnlyList<HistoricalFundingRate>> GetHistoryAsync(
-        HistoricalRatesQuery query,
-        CancellationToken cancellationToken)
-    {
-        var databaseQuery = dbContext.HistoricalFundingRates.AsNoTracking()
-            .Where(item => item.NormalizedSymbol == query.Symbol.Value);
-        if (query.Exchanges is { Count: > 0 })
-        {
-            var exchanges = query.Exchanges.Select(item => item.Value).ToArray();
-            databaseQuery = databaseQuery.Where(item => exchanges.Contains(item.Exchange));
-        }
-        if (query.From is not null)
-            databaseQuery = databaseQuery.Where(item => item.FundingTime >= query.From);
-        if (query.To is not null)
-            databaseQuery = databaseQuery.Where(item => item.FundingTime <= query.To);
-        databaseQuery = databaseQuery.OrderByDescending(item => item.FundingTime);
-        if (query.Limit is not null)
-            databaseQuery = databaseQuery.Take(query.Limit.Value);
-
-        return (await databaseQuery.ToListAsync(cancellationToken)).Select(item =>
-            new HistoricalFundingRate(
-                ExchangeId.Parse(item.Exchange),
-                Symbol.Create(item.NormalizedSymbol),
-                item.FundingRate,
-                item.FundingTime,
-                item.CollectedOnUtc)).ToArray();
     }
 }

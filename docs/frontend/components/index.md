@@ -10,9 +10,8 @@
 | --- | --- | --- |
 | App | `src/app/providers` | Application-level provider boundary |
 | Widgets | `src/widgets/dashboard` | Dashboard page и orchestration hook |
-| Features | `src/features/current-rates` | `getCurrentRates` — список монет для фильтров; `currentRatesTableModel.ts` не используется |
 | Features | `src/features/historical-rates` | History API, график и таблица APR |
-| Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров |
+| Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для фильтра (`getArbitrageCoins`) |
 | Features | `src/features/filters` | Фильтр монеты и бирж для арбитража |
 | Entities | `src/entities/exchange` | Exchange constants, `ExchangeBadge` и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
 | Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue`, `Spinner`, `EmptyState`, `SortIcon` |

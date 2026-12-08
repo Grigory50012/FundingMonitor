@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApiErrorMessage } from "../../shared/api/errors";
 import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
 import { getHistory } from "./api/getHistory";
-import { loadHistoryPerExchange, requestSymbol } from "./historyRequests";
+import { historySince, loadHistoryPerExchange, requestSymbol } from "./historyRequests";
 import { historyRefreshOptions } from "./historyRefreshSchedule";
 
 type HistoryParams = {
@@ -10,28 +10,27 @@ type HistoryParams = {
   /** Exchange symbol where it differs from `symbol`: Binance lists PEPE as 1000PEPE-USDT. */
   symbolByExchange?: Partial<Record<string, string>>;
   exchanges?: ExchangeType[];
-  from?: string;
-  to?: string;
-  limit?: number;
+  /** How many days back to load; the window moves with every refresh, the cache key stays. */
+  days: number;
 };
 
 const EMPTY_HISTORY: HistoricalFundingRateDto[] = [];
 
 export function useHistoryRates(params?: HistoryParams) {
   const queryClient = useQueryClient();
-  const { symbol = "", from, to, limit } = params ?? {};
+  const { symbol = "", days = 0 } = params ?? {};
   const exchanges = [...(params?.exchanges ?? [])].sort();
   const symbols = Object.fromEntries(exchanges.flatMap((exchange) => {
     const own = params?.symbolByExchange?.[exchange];
     return own && own !== symbol ? [[exchange, own]] : [];
   }));
   const query = useQuery({
-    queryKey: ["historical-rates", symbol, "history", { exchanges, symbols, from, to, limit }],
+    queryKey: ["historical-rates", symbol, "history", { exchanges, symbols, days }],
     queryFn: ({ signal }) => loadHistoryPerExchange(
       exchanges.length ? exchanges : undefined,
       (requestExchanges) => getHistory({
         symbol: requestSymbol(symbol, symbols, requestExchanges),
-        exchanges: requestExchanges, from, to, limit,
+        exchanges: requestExchanges, from: historySince(Date.now(), days),
       }, signal),
     ),
     enabled: Boolean(symbol),

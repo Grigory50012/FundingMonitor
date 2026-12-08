@@ -55,7 +55,7 @@ public sealed class BybitExchangeGatewayTests
         server.RespondInOrder(path, Page(to, 0, 200), Page(to, 200, 5));
 
         var result = await CreateGateway(server).GetHistoricalRatesAsync(
-            new HistoricalRatesRequest(ExchangeId.Parse("Bybit"), Symbol.Create("BTC-USDT"), to.AddDays(-30), to, 1000),
+            new HistoricalRatesRequest(ExchangeId.Parse("Bybit"), Symbol.Create("BTC-USDT"), to.AddDays(-30), to),
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
@@ -92,7 +92,7 @@ public sealed class BybitExchangeGatewayTests
 
         var gateway = CreateGateway(server);
         var symbol = Symbol.Create("BTC-USDT");
-        var request = new HistoricalRatesRequest(gateway.Exchange, symbol, from, to, 1000);
+        var request = new HistoricalRatesRequest(gateway.Exchange, symbol, from, to);
         var result = await gateway.GetHistoricalRatesAsync(request, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);

@@ -28,10 +28,12 @@ public sealed class GetHistoryTests(PostgreSqlFixture database) : IntegrationTes
         }
 
         using var client = Fixture.Factory.CreateClient();
-        const string query = "/api/v1/History?symbol=BTC-USDT&exchanges=Binance&from=2026-11-20T00:00:00Z&to=2026-11-22T00:00:00Z";
-        var payments = await client.GetFromJsonAsync<HistoricalFundingRateDto[]>(query + "&limit=2", cancellationToken);
+        var payments = await client.GetFromJsonAsync<HistoricalFundingRateDto[]>(
+            "/api/v1/History?symbol=BTC-USDT&exchanges=Binance&from=2026-11-21T00:00:00Z",
+            cancellationToken);
         Assert.NotNull(payments);
-        Assert.Equal([22, 21], payments.Select(payment => payment.FundingTime.Day));
+        // "from" is inclusive; newest first.
+        Assert.Equal([23, 22, 21], payments.Select(payment => payment.FundingTime.Day));
         Assert.All(payments, payment =>
         {
             Assert.Equal("Binance", payment.Exchange);
@@ -39,10 +41,6 @@ public sealed class GetHistoryTests(PostgreSqlFixture database) : IntegrationTes
             Assert.Equal(0.0001m, payment.FundingRate);
             Assert.Equal(DateTimeKind.Utc, payment.FundingTime.Kind);
         });
-
-        var inRange = await client.GetFromJsonAsync<HistoricalFundingRateDto[]>(query, cancellationToken);
-        Assert.NotNull(inRange);
-        Assert.Equal([22, 21, 20], inRange.Select(payment => payment.FundingTime.Day));
     }
 
     private static HistoricalFundingRateDb Payment(string exchange, string symbol, int day) =>

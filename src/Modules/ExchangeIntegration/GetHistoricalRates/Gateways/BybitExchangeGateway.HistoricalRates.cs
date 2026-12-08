@@ -18,15 +18,14 @@ internal sealed partial class BybitExchangeGateway
             token =>
             {
                 var exchangeSymbol = ExchangeCatalog.FormatSymbol(Exchange, request.Symbol);
-                var pageLimit = Math.Min(request.Limit, PageLimit);
                 // The raw V5 endpoint is used because the shared client filters records at the range
                 // boundary, which makes a full page look short and stops the paging early.
-                return ReadNewestFirstPagesAsync(request, pageLimit, async (pageEnd, pageToken) =>
+                return ReadNewestFirstPagesAsync(request, PageLimit, async (pageEnd, pageToken) =>
                 {
                     Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}",
                         Exchange.Value, request.Symbol.Value, request.From, pageEnd);
                     var result = await _client.V5Api.ExchangeData.GetFundingRateHistoryAsync(
-                        Category.Linear, exchangeSymbol, request.From.UtcDateTime, pageEnd.UtcDateTime, pageLimit,
+                        Category.Linear, exchangeSymbol, request.From.UtcDateTime, pageEnd.UtcDateTime, PageLimit,
                         pageToken);
                     EnsureSuccess(result);
 

@@ -15,8 +15,7 @@ public sealed class HistoricalRatesCollectorTests
     {
         var market = new Market();
         var store = new Store();
-        var collector = new HistoricalRatesCollector(market, store,
-            Options.Create(new HistoricalDataCollectionOptions()), TimeProvider.System);
+        var collector = new HistoricalRatesCollector(market, store, TimeProvider.System);
         var exchange = ExchangeId.Parse("Binance");
         var symbol = Symbol.Create("BTC-USDT");
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -35,25 +34,22 @@ public sealed class HistoricalRatesCollectorTests
         var now = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
         var market = new Market();
         var collector = new HistoricalRatesCollector(market, new Store(),
-            Options.Create(new HistoricalDataCollectionOptions { MaxHistoryMonths = 1 }), new FakeTimeProvider(now));
+            new FakeTimeProvider(now));
 
         await collector.CollectAsync(ExchangeId.Parse("OKX"), Symbol.Create("BTC-USDT"),
             TestContext.Current.CancellationToken);
 
         var request = Assert.Single(market.Requests);
-        Assert.Equal(now.AddMonths(-1), request.From);
+        Assert.Equal(now.AddDays(-31), request.From);
         Assert.Equal(now, request.To);
     }
 
     private sealed class Store : IHistoricalRatesRepository
     {
         public Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
-            DateTimeOffset since, DateTimeOffset until, CancellationToken cancellationToken) => throw new NotSupportedException();
+            PaymentsQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public int Writes { get; private set; }
-        public Task<IReadOnlyList<HistoricalFundingRate>> GetHistoryAsync(
-            HistoricalRatesQuery query,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task StoreHistoryAsync(IReadOnlyCollection<HistoricalFundingRate> rates, CancellationToken cancellationToken)
         {

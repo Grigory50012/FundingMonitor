@@ -40,7 +40,6 @@ internal sealed record FundingArbitrageOpportunity
     /// <summary>Entry spread per one coin: sell the short leg at its bid, buy the long leg at its ask.</summary>
     public decimal PriceSpread => ShortBidPerCoin - LongAskPerCoin;
     public decimal PriceSpreadPercent => ArbitragePair.CalculatePriceSpreadPercent(ShortBidPerCoin, LongAskPerCoin);
-    public decimal FundingRateSpread => FundingRateA - FundingRateB;
     public decimal AprSpread => Math.Abs(A.Apr - B.Apr);
 
     /// <summary>Returns null when a leg lacks a funding rate, an interval or a future payment time.</summary>

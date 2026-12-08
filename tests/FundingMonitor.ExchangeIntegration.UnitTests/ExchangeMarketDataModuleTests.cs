@@ -62,7 +62,7 @@ public sealed class ExchangeMarketDataModuleTests
         var selectedGateway = new StubGateway([]) { Exchange = ExchangeId.Parse("Bybit") };
         var now = new DateTimeOffset(2026, 11, 26, 0, 0, 0, TimeSpan.Zero);
         var request = new HistoricalRatesRequest(
-            selectedGateway.Exchange, Symbol.Create("BTC-USDT"), now.AddDays(-1), now, 50);
+            selectedGateway.Exchange, Symbol.Create("BTC-USDT"), now.AddDays(-1), now);
         var rate = new HistoricalRatePoint(request.Exchange, request.Symbol, 0.001m, now.AddHours(-8), now);
         selectedGateway.HistoricalRates = [rate];
         IExchangeMarketDataModule module = new ExchangeMarketDataModule([firstGateway, selectedGateway]);
@@ -84,7 +84,7 @@ public sealed class ExchangeMarketDataModuleTests
         IExchangeMarketDataModule module = new ExchangeMarketDataModule([gateway]);
         var now = new DateTimeOffset(2026, 11, 26, 0, 0, 0, TimeSpan.Zero);
         var request = new HistoricalRatesRequest(
-            ExchangeId.Parse("OKX"), Symbol.Create("BTC-USDT"), now.AddDays(-1), now, 50);
+            ExchangeId.Parse("OKX"), Symbol.Create("BTC-USDT"), now.AddDays(-1), now);
 
         var result = await module.GetHistoricalRatesAsync(request, TestContext.Current.CancellationToken);
 

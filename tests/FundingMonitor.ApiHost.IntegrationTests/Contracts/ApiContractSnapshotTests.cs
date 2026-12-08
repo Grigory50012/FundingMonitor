@@ -28,7 +28,7 @@ public sealed class ApiContractSnapshotTests(PostgreSqlFixture fixture)
             .GetProperty("get").GetProperty("parameters").EnumerateArray()
             .Select(parameter => parameter.GetProperty("name").GetString())
             .Order(StringComparer.Ordinal);
-        Assert.Equal(["exchanges", "from", "limit", "symbol", "to"], historyParameters);
+        Assert.Equal(["exchanges", "from", "symbol"], historyParameters);
 
 
         using var scalar = await client.GetAsync("/scalar", TestContext.Current.CancellationToken);

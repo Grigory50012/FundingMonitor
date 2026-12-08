@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
-import { getCurrentRates } from "../../features/current-rates/api/getCurrentRates";
+import { getArbitrageCoins } from "../../features/arbitrage/api/getArbitrageCoins";
 import { useHistoryRates } from "../../features/historical-rates/useHistoryRates";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { toUsdtSymbol } from "../../shared/lib/symbols";
-import type { ExchangeType } from "../../types";
+import { PERIODS, type ExchangeType } from "../../types";
 import type { TimeRangeType } from "../../types/history";
 import { TIME_RANGES } from "../../types/history";
 import { startDashboardRefresh } from "./dashboardRefresh";
@@ -73,7 +73,9 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
       .map((leg) => [leg.exchange, leg.symbol!])),
     exchanges:
       mainFilters.exchanges.length > 0 ? mainFilters.exchanges : undefined,
-    limit: 1000,
+    // The longest chart period and APR window (the APR table shows every window at once),
+    // plus a day, so the payment before the window is known.
+    days: Math.max(...PERIODS.map((period) => period.days)) + 1,
   });
 
   const minAprPercent = parsePercent(arbitrageFilters.minAprPercent);
@@ -122,11 +124,8 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
 
   const loadAllCoins = useCallback(async () => {
     try {
-      const data = await getCurrentRates({});
-      const coins = Array.from(
-        new Set(data.map((item) => item.symbol.replace("-USDT", ""))),
-      ).sort();
-      setAllCoins(coins);
+      const data = await getArbitrageCoins();
+      setAllCoins(data.map((symbol) => symbol.replace("-USDT", "")));
     } catch (err) {
       console.error("Failed to load all coins:", err);
     }

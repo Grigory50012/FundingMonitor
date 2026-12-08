@@ -21,7 +21,6 @@ public sealed record FundingArbitrageDto(
     decimal PriceSpreadPercent,
     decimal FundingRateA,
     decimal FundingRateB,
-    decimal FundingRateSpread,
     decimal AprA,
     decimal AprB,
     decimal AprSpread,

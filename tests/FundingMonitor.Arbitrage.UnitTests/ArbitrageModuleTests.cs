@@ -1,3 +1,4 @@
+using FundingMonitor.Arbitrage.GetArbitrageCoins;
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
 using FundingMonitor.Arbitrage.FundingHistory;
 using FundingMonitor.Arbitrage.GetFuturesArbitrage;
@@ -36,24 +37,6 @@ public sealed class ArbitrageModuleTests
         Assert.Equal(ExchangeId.Parse("Binance"), pair.A.Exchange);
         Assert.Equal(ExchangeId.Parse("Bybit"), pair.B.Exchange);
         Assert.Equal(pair, Assert.Single(second));
-    }
-
-    [Fact]
-    public async Task DetectAsync_DropsRatesWhenTheyBecomeStale()
-    {
-        var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
-        var current = new StubCurrentMarketDataModule([
-            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true, time.Now),
-            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true, time.Now)
-        ]);
-        var detector = new FundingArbitrageDetector(
-            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), time));
-        var token = TestContext.Current.CancellationToken;
-        Assert.Single(await detector.DetectAsync(token));
-
-        time.Now = time.Now.AddMinutes(6);
-
-        Assert.Empty(await detector.DetectAsync(token));
     }
 
     [Fact]
@@ -210,29 +193,6 @@ public sealed class ArbitrageModuleTests
         var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, false),
-            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true)
-        ]);
-        var handler = CreateHandler(current, new FundingArbitrageOptions());
-
-        var result = await handler.HandleAsync(
-            new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken);
-
-        Assert.Empty(result);
-    }
-
-    [Fact]
-    public async Task HandleAsync_StaleRate_ReturnsEmpty()
-    {
-        var current = new StubCurrentMarketDataModule(
-        [
-            TestCurrentRate.Create(
-                "Binance",
-                "BTC-USDT",
-                100m,
-                0.001m,
-                109.5m,
-                true,
-                DateTimeOffset.UtcNow.AddMinutes(-6)),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true)
         ]);
         var handler = CreateHandler(current, new FundingArbitrageOptions());
@@ -452,6 +412,31 @@ public sealed class ArbitrageModuleTests
         Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery("pumpfun", null), token));
         Assert.Equal("https://www.bybit.com/trade/usdt/PUMPFUNUSDT",
             pairs.Single(pair => pair.Symbol == "PUMP-USDT").ExchangeAUrl);
+    }
+
+    [Fact]
+    public async Task Coins_ListPairedCoinsUnderCommonNames()
+    {
+        var current = new StubCurrentMarketDataModule(
+        [
+            TestCurrentRate.Create("Binance", "1000PEPE-USDT", 0.0062m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("OKX", "PEPE-USDT", 0.0000062m, -0.0001m, -10.95m, true),
+            TestCurrentRate.Create("Bybit", "PUMPFUN-USDT", 0.0023m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("OKX", "PUMP-USDT", 0.0023m, -0.0001m, -10.95m, true),
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 100m, 0.0001m, 10.95m, true),
+            // Listed on one exchange only: nothing to pair.
+            TestCurrentRate.Create("Binance", "SOLO-USDT", 1m, 0.0001m, 10.95m, true),
+            // One ticker, two assets: the price guard keeps them apart.
+            TestCurrentRate.Create("Binance", "BB-USDT", 0.1m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("Bybit", "BB-USDT", 150m, -0.0001m, -10.95m, true)
+        ]);
+        var handler = new GetArbitrageCoinsHandler(
+            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+
+        var coins = await handler.HandleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["BTC-USDT", "PEPE-USDT", "PUMP-USDT"], coins);
     }
 
     [Fact]

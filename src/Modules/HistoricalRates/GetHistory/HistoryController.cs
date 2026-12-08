@@ -9,8 +9,6 @@ namespace FundingMonitor.HistoricalRates.GetHistory;
 [Route("api/v1/[controller]")]
 public sealed class HistoryController : ControllerBase
 {
-    private const int MaxHistoryLimit = 1000;
-
     [HttpGet]
     [ProducesResponseType(typeof(List<HistoricalFundingRateDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -18,18 +16,14 @@ public sealed class HistoryController : ControllerBase
         [FromServices] IHistoricalRatesRepository repository,
         [FromQuery] string symbol,
         [FromQuery] string? exchanges,
-        [FromQuery] DateTime? from,
-        [FromQuery] DateTime? to,
-        [FromQuery] int? limit = MaxHistoryLimit)
+        [FromQuery] DateTime? from)
     {
         if (string.IsNullOrWhiteSpace(symbol))
             throw new ArgumentException("Symbol is required", nameof(symbol));
 
-        var query = new HistoricalRatesQuery(
-            Symbol.Create(symbol), ExchangeId.ParseList(exchanges),
-            ToUtcOffset(from), ToUtcOffset(to), limit > MaxHistoryLimit ? MaxHistoryLimit : limit);
-        var history = await repository.GetHistoryAsync(query, HttpContext.RequestAborted);
-        return Ok(history.Select(rate => new HistoricalFundingRateDto(
+        var query = new PaymentsQuery(ToUtcOffset(from), Symbol: Symbol.Create(symbol), Exchanges: ExchangeId.ParseList(exchanges));
+        var payments = await repository.GetPaymentsAsync(query, HttpContext.RequestAborted);
+        return Ok(payments.OrderByDescending(rate => rate.FundingTime).Select(rate => new HistoricalFundingRateDto(
             rate.Exchange.Value, rate.Symbol.Value, rate.FundingRate, rate.FundingTime.UtcDateTime)).ToList());
     }
 

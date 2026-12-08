@@ -1,4 +1,5 @@
 using FundingMonitor.Arbitrage.FundingHistory;
+using FundingMonitor.Arbitrage.GetArbitrageCoins;
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
 using FundingMonitor.Arbitrage.GetFuturesArbitrage;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +24,7 @@ public static class ArbitrageModule
         services.AddSingleton<FundingHistoryCache>();
         services.AddScoped<FundingArbitrageDetector>();
         services.AddScoped(provider => new GetFuturesArbitrageHandler(provider.GetRequiredService<ArbitrageQuotes>()));
+        services.AddScoped(provider => new GetArbitrageCoinsHandler(provider.GetRequiredService<ArbitrageQuotes>()));
         services.AddScoped(provider =>
             new GetFundingArbitrageHandler(
                 provider.GetRequiredService<FundingArbitrageDetector>(),

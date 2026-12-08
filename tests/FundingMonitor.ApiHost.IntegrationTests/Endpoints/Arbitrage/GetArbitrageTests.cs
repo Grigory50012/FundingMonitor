@@ -29,6 +29,32 @@ public sealed class GetArbitrageTests : IDisposable
             });
         });
 
+    [Theory]
+    [InlineData("br")]
+    [InlineData("gzip")]
+    public async Task CompressesResponses(string encoding)
+    {
+        using var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/Arbitrage/funding");
+        request.Headers.AcceptEncoding.ParseAdd(encoding);
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([encoding], response.Content.Headers.ContentEncoding);
+    }
+
+    [Fact]
+    public async Task ListsPairedCoins()
+    {
+        using var client = _factory.CreateClient();
+
+        var coins = await client.GetFromJsonAsync<string[]>("/api/v1/Arbitrage/coins", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(coins);
+        Assert.Equal(["BTC-USDT"], coins);
+    }
+
     [Fact]
     public async Task AppliesFiltersTogether()
     {

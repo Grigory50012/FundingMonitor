@@ -7,8 +7,6 @@ type GetHistoryParams = {
   symbol: string;
   exchanges?: string[];
   from?: string;
-  to?: string;
-  limit?: number;
 };
 
 export async function getHistory(
@@ -22,10 +20,6 @@ export async function getHistory(
     queryParams.append("exchanges", params.exchanges.join(","));
   }
   if (params.from) queryParams.append("from", params.from);
-  if (params.to) queryParams.append("to", params.to);
-  if (params.limit) {
-    queryParams.append("limit", Math.min(params.limit, 1000).toString());
-  }
 
   const response = await apiClient.get<HistoricalFundingRateDto[]>(
     `/History?${queryParams.toString()}`,

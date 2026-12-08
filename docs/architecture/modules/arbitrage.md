@@ -2,7 +2,7 @@
 
 Модуль рассчитывает межбиржевые возможности на основе котировок `ICurrentMarketDataModule` и прошлых выплат `IHistoricalRatesModule`. `ApiHost` подключает проект `FundingMonitor.Arbitrage` через `AddArbitrageModule`.
 
-На каждый HTTP-запрос модуль читает текущие котировки. Общий отбор оставляет активные котировки с положительными `bid` и `ask` при `bid <= ask`, наблюдавшиеся в пределах `FundingArbitrage.MaxRateAgeMinutes` (по умолчанию 5 минут). Затем модуль строит пары разных бирж для одной монеты. Биржи называют один актив по-разному, и `ExchangeCatalog.ResolveCoin(биржа, символ)` приводит символ к общему имени монеты и множителю (сколько монет в единице символа). Правила применяются по порядку:
+На каждый HTTP-запрос модуль читает текущие котировки. Общий отбор оставляет активные котировки с положительными `bid` и `ask` при `bid <= ask`, которые выдаёт `CurrentMarketData`: он сам отсекает котировки, не обновлявшиеся дольше `DeactivateMissingAfterMinutes` (5 минут). Затем модуль строит пары разных бирж для одной монеты. Биржи называют один актив по-разному, и `ExchangeCatalog.ResolveCoin(биржа, символ)` приводит символ к общему имени монеты и множителю (сколько монет в единице символа). Правила применяются по порядку:
 
 1. Таблица соответствий биржи (`CoinAliases`). Сейчас в ней:
    - Binance: `BEAMX` → BEAM, `DATAIP` → DATA (Data Network, бывший Story), `LUNA2` → LUNA, `RAYSOL` → RAY.
@@ -44,6 +44,10 @@
 - `minPriceSpreadPercent` задаёт включительный минимум процентного спреда.
 - `maxAdverseAprPercent` пропускает пары с известным `aprSpread >= -maxAdverseAprPercent`. Если лимит опущен, пары с неизвестным APR остаются в выдаче.
 
+## GetArbitrageCoins
+
+`GET /api/v1/Arbitrage/coins` возвращает отсортированный список монет, которые сейчас образуют хотя бы одну пару, под общими именами (`PEPE-USDT`, а не `1000PEPE-USDT`). Из него фронтенд строит подсказки фильтра монеты: в них только то, что таблицы могут показать. Ответ — около тысячи строк вместо всех котировок `FundingRates`.
+
 ## Где смотреть код
 
 - [HTTP-вход](../../../src/Modules/Arbitrage/ArbitrageController.cs)
@@ -51,3 +55,4 @@
 - [Отбор пар](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageDetector.cs) и [расчёт спредов и направления](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageOpportunity.cs)
 - [Спред по прошлым выплатам](../../../src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs) · [кэш истории](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryCache.cs)
 - [Расчёт фьючерсов](../../../src/Modules/Arbitrage/GetFuturesArbitrage/GetFuturesArbitrageHandler.cs)
+- [Список монет](../../../src/Modules/Arbitrage/GetArbitrageCoins/GetArbitrageCoinsHandler.cs)

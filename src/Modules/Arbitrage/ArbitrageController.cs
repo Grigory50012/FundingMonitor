@@ -1,3 +1,4 @@
+using FundingMonitor.Arbitrage.GetArbitrageCoins;
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
 using FundingMonitor.Arbitrage.GetFuturesArbitrage;
 using FundingMonitor.SharedKernel;
@@ -36,6 +37,12 @@ public sealed class ArbitrageController(GetFundingArbitrageHandler fundingHandle
             HttpContext.RequestAborted);
         return Ok(opportunities);
     }
+
+    /// <summary>Coins that form at least one pair, under their common names (PEPE-USDT).</summary>
+    [HttpGet("coins")]
+    [ProducesResponseType(typeof(List<string>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<string>>> GetCoins([FromServices] GetArbitrageCoinsHandler coinsHandler) =>
+        Ok(await coinsHandler.HandleAsync(HttpContext.RequestAborted));
 
     [HttpGet("futures")]
     [ProducesResponseType(typeof(List<FuturesArbitrageDto>), StatusCodes.Status200OK)]

@@ -17,7 +17,7 @@ internal sealed class CurrentCollectionBackgroundService(
     private async Task RunExchangeAsync(ExchangeId exchange, CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(
-            Math.Max(1, options.Value.UpdateIntervalSeconds)));
+            options.Value.UpdateIntervalSeconds));
 
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {

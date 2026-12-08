@@ -15,9 +15,9 @@ internal sealed class ArbitrageQuotes(
         var current = await rates.GetCurrentMarketDataAsync(new CurrentMarketDataQuery(null, null), cancellationToken);
         var now = timeProvider.GetUtcNow();
         var settings = options.Value;
-        var cutoff = now.AddMinutes(-settings.MaxRateAgeMinutes);
+        // The reader already drops quotes not seen within DeactivateMissingAfterMinutes.
         var eligible = current
-            .Where(rate => rate.IsActive && rate.LastSeenOnUtc >= cutoff &&
+            .Where(rate => rate.IsActive &&
                            rate is { BidPrice: > 0m, AskPrice: > 0m } && rate.BidPrice <= rate.AskPrice)
             .OrderBy(rate => rate.Symbol.Value, StringComparer.Ordinal)
             .ThenBy(rate => rate.Exchange.Value, StringComparer.Ordinal);

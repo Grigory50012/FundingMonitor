@@ -50,7 +50,7 @@ public sealed class OkxExchangeGatewayTests
         server.RespondInOrder(path, Page(to, 0, 100), Page(to, 100, 20));
 
         var result = await CreateGateway(server).GetHistoricalRatesAsync(
-            new HistoricalRatesRequest(ExchangeId.Parse("OKX"), Symbol.Create("BTC-USDT"), to.AddDays(-30), to, 1000),
+            new HistoricalRatesRequest(ExchangeId.Parse("OKX"), Symbol.Create("BTC-USDT"), to.AddDays(-30), to),
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);

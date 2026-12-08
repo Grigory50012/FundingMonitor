@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.ResponseCompression;
 using FundingMonitor.ApiHost.Shared.Middleware;
 using FundingMonitor.Arbitrage;
 using FundingMonitor.CurrentMarketData;
@@ -27,8 +29,15 @@ try
     builder.Services.AddCors(options => options.AddPolicy("AllowAll", policy =>
         policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
     builder.Services.AddHealthChecks();
+    // The arbitrage table polls about 1 MB of JSON every 5 seconds; Brotli or gzip cut it about 8 times.
+    // Responses carry no secrets or cookies, so compressing over HTTPS does not expose anything (BREACH).
+    builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
+    // The default level, Fastest, cuts the arbitrage JSON only about 3 times.
+    builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = CompressionLevel.Optimal);
+    builder.Services.Configure<GzipCompressionProviderOptions>(options => options.Level = CompressionLevel.Optimal);
 
     var app = builder.Build();
+    app.UseResponseCompression();
     app.UseMiddleware<RequestLoggingMiddleware>();
     app.UseMiddleware<ExceptionHandlingMiddleware>();
     if (app.Environment.IsDevelopment())

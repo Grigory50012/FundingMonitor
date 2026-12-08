@@ -150,7 +150,7 @@ public sealed class BinanceExchangeGatewayTests
         server.Respond("/fapi/v1/fundingRate", payload, status);
         var gateway = CreateGateway(server);
         var request = new HistoricalRatesRequest(gateway.Exchange, Symbol.Create("BTC-USDT"),
-            GatewayAssertions.FundingTime.AddDays(-1), GatewayAssertions.FundingTime.AddDays(1), 100);
+            GatewayAssertions.FundingTime.AddDays(-1), GatewayAssertions.FundingTime.AddDays(1));
 
         var result = await gateway.GetHistoricalRatesAsync(request, TestContext.Current.CancellationToken);
 

@@ -1,16 +1,20 @@
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.SharedKernel;
-using Microsoft.Extensions.Options;
 
 namespace FundingMonitor.HistoricalRates.CollectHistoricalRates;
 
 internal sealed class HistoricalRatesCollector(
     IExchangeMarketDataModule exchangeMarketData,
     IHistoricalRatesRepository repository,
-    IOptions<HistoricalDataCollectionOptions> options,
     TimeProvider timeProvider)
 {
+    /// <summary>
+    /// Every event re-reads this window, so a gap anywhere in it is filled by the next payment.
+    /// It covers the 30 days the frontend shows plus the payment before them.
+    /// </summary>
+    internal const int HistoryDays = 31;
+
     public async Task CollectAsync(
         ExchangeId exchange,
         Symbol symbol,
@@ -21,9 +25,8 @@ internal sealed class HistoricalRatesCollector(
             new HistoricalRatesRequest(
                 exchange,
                 symbol,
-                now.AddMonths(-options.Value.MaxHistoryMonths),
-                now,
-                options.Value.ApiPageSize),
+                now.AddDays(-HistoryDays),
+                now),
             cancellationToken);
         if (!result.IsSuccess || result.Value is null)
             throw new ExchangeRequestException(result.Error!);

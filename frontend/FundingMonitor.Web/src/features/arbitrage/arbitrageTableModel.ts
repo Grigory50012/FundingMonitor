@@ -20,7 +20,6 @@ export function orientShortFirst<T extends { exchangeA: string; exchangeB: strin
     result[a] = source[b];
     result[b] = source[a];
   }
-  if (typeof source.fundingRateSpread === "number") result.fundingRateSpread = -source.fundingRateSpread;
   return result as T;
 }
 
