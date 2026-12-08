@@ -51,6 +51,7 @@ public sealed class GetArbitrageTests : IDisposable
 
         var coins = await client.GetFromJsonAsync<string[]>("/api/v1/Arbitrage/coins", TestContext.Current.CancellationToken);
 
+        Assert.NotNull(coins);
         Assert.Equal(["BTC-USDT"], coins);
     }
 

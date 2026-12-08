@@ -30,8 +30,6 @@ public static class HistoricalRatesModule
                 .Bind(configuration.GetSection(HistoricalDataCollectionOptions.SectionName))
                 .Validate(options => options.DefaultConcurrencyPerExchange >= 0)
                 .Validate(options => options.ExchangeConcurrency.Values.All(value => value >= 0))
-                .Validate(options => options.ApiPageSize > 0)
-                .Validate(options => options.MaxHistoryMonths > 0)
                 .Validate(options => options.MaxRetries >= 0)
                 .Validate(options => options.RetryDelaySeconds > 0)
                 .ValidateOnStart();

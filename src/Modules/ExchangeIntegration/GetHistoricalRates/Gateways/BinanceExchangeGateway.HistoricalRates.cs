@@ -6,8 +6,12 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal sealed partial class BinanceExchangeGateway
 {
-    // One request is enough: Binance returns up to 1000 records, oldest first from the start time,
-    // and a month of hourly payments is at most 744. A longer window would need forward paging.
+    /// <summary>
+    /// Binance returns up to 1000 records, oldest first from the start time. One request is enough:
+    /// the collector reads 31 days, at most 744 hourly payments plus the rare special ones of stock contracts.
+    /// </summary>
+    private const int PageLimit = 1000;
+
     public override Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
         HistoricalRatesRequest request,
         CancellationToken cancellationToken) =>
@@ -15,14 +19,14 @@ internal sealed partial class BinanceExchangeGateway
             "GetHistoricalRates",
             async token =>
             {
-                Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}, limit {Limit}",
-                    Exchange.Value, request.Symbol.Value, request.From, request.To, request.Limit);
+                Logger.LogDebug("Requesting funding history page for {Exchange} {Symbol}: {From} to {To}",
+                    Exchange.Value, request.Symbol.Value, request.From, request.To);
                 var exchangeSymbol = ExchangeCatalog.FormatSymbol(Exchange, request.Symbol);
                 var result = await _client.UsdFuturesApi.ExchangeData.GetFundingRatesAsync(
                     exchangeSymbol,
                     request.From.UtcDateTime,
                     request.To.UtcDateTime,
-                    request.Limit,
+                    PageLimit,
                     token);
                 EnsureSuccess(result);
 

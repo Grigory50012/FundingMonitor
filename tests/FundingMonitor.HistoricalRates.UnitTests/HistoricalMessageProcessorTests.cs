@@ -180,8 +180,7 @@ public sealed class HistoricalMessageProcessorTests
             RetryDelaySeconds = (int)RetryDelay.TotalSeconds
         });
         var collector = new HistoricalRatesCollector(
-            new FailingMarketData(collectionFailure), new UnusedRepository(),
-            options, timeProvider);
+            new FailingMarketData(collectionFailure), new UnusedRepository(), timeProvider);
         return new HistoricalMessageProcessor(
             collector, publisher, timeProvider, options, logger ?? NullLogger<HistoricalMessageProcessor>.Instance);
     }
