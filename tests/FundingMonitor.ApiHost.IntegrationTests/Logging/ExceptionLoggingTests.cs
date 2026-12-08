@@ -30,20 +30,38 @@ public sealed class ExceptionLoggingTests
         Assert.Empty(logger.Levels);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Expected_exception_is_not_an_error(bool cancelled)
+    [Fact]
+    public async Task Request_aborted_by_the_client_is_not_an_error()
     {
         var logger = new RecordingLogger<ExceptionHandlingMiddleware>();
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
-        if (cancelled) context.RequestAborted = new CancellationToken(true);
-        var middleware = new ExceptionHandlingMiddleware(_ => throw (cancelled
-            ? new OperationCanceledException() : new ArgumentException("Invalid input")), logger);
+        context.RequestAborted = new CancellationToken(true);
+        var middleware = new ExceptionHandlingMiddleware(_ => throw new OperationCanceledException(), logger);
         await middleware.InvokeAsync(context);
         Assert.DoesNotContain(logger.Levels, level => level >= LogLevel.Error);
-        Assert.Equal(cancelled ? 503 : 400, context.Response.StatusCode);
+        Assert.Equal(503, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unexpected_exception_returns_problem_details_without_internals()
+    {
+        var logger = new RecordingLogger<ExceptionHandlingMiddleware>();
+        var context = new DefaultHttpContext { TraceIdentifier = "trace-1" };
+        context.Response.Body = new MemoryStream();
+        var middleware = new ExceptionHandlingMiddleware(_ => throw new InvalidOperationException("secret detail"), logger);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(500, context.Response.StatusCode);
+        Assert.Equal("application/problem+json", context.Response.ContentType);
+        context.Response.Body.Position = 0;
+        using var body = await System.Text.Json.JsonDocument.ParseAsync(context.Response.Body,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(500, body.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("trace-1", body.RootElement.GetProperty("traceId").GetString());
+        Assert.DoesNotContain("secret detail", body.RootElement.GetRawText());
+        Assert.Contains(LogLevel.Error, logger.Levels);
     }
 }
 

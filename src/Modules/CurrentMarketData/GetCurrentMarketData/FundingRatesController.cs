@@ -16,12 +16,16 @@ public sealed class FundingRatesController(
     [HttpGet]
     [ProducesResponseType(typeof(List<FundingRateDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<List<FundingRateDto>>> GetFundingRates(
         [FromQuery] string? symbol,
         [FromQuery] string? exchanges)
     {
-        var selectedExchanges = ExchangeId.ParseList(exchanges);
+        if (!ExchangeId.TryParseList(exchanges, out var selectedExchanges, out var exchangesError))
+        {
+            ModelState.AddModelError(nameof(exchanges), exchangesError!);
+            return ValidationProblem(ModelState);
+        }
+
         var rates = await currentMarketData.GetCurrentMarketDataAsync(
             new CurrentMarketDataQuery(symbol, selectedExchanges),
             HttpContext.RequestAborted);

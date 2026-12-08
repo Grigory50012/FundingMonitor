@@ -31,21 +31,33 @@ public readonly record struct ExchangeId
         return false;
     }
 
-    public static IReadOnlyCollection<ExchangeId>? ParseList(string? exchanges)
+    /// <summary>
+    /// Reads a comma-separated filter such as "Binance,OKX". A missing filter gives null (no filter);
+    /// an unknown name gives false with an error naming the supported exchanges.
+    /// </summary>
+    public static bool TryParseList(
+        string? exchanges, out IReadOnlyCollection<ExchangeId>? result, out string? error)
     {
+        result = null;
+        error = null;
         if (string.IsNullOrWhiteSpace(exchanges))
-            return null;
+            return true;
 
-        return exchanges.Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(name => ParseListItem(name.Trim()))
-            .ToArray();
+        var parsed = new List<ExchangeId>();
+        foreach (var item in exchanges.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var name = item.Trim();
+            if (!TryParse(name, out var exchange))
+            {
+                error = $"Invalid exchange name: '{name}'. Valid values: {string.Join(", ", Supported.Select(supported => supported.Value))}";
+                return false;
+            }
+            parsed.Add(exchange);
+        }
+
+        result = parsed.AsReadOnly();
+        return true;
     }
-
-    private static ExchangeId ParseListItem(string name) =>
-        TryParse(name, out var exchange)
-            ? exchange
-            : throw new ArgumentException(
-                $"Invalid exchange name: '{name}'. Valid values: {string.Join(", ", Supported.Select(item => item.Value))}");
 
     public override string ToString()
     {

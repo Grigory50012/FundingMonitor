@@ -20,16 +20,16 @@ public sealed class RequestLoggingMiddlewareTests
         context.Response.Body = new MemoryStream();
         var logger = new RecordingLogger<RequestLoggingMiddleware>();
         var exceptionLogger = new RecordingLogger<ExceptionHandlingMiddleware>();
-        var handler = new ExceptionHandlingMiddleware(_ => status switch
+        var handler = new ExceptionHandlingMiddleware(httpContext =>
         {
-            400 => throw new ArgumentException("Invalid"),
-            404 => throw new KeyNotFoundException(),
-            500 => throw new InvalidOperationException(),
-            _ => Task.CompletedTask
+            if (status == 500)
+                throw new InvalidOperationException();
+            httpContext.Response.StatusCode = status;
+            return Task.CompletedTask;
         }, exceptionLogger);
         await new RequestLoggingMiddleware(handler.InvokeAsync, logger).InvokeAsync(context);
         Assert.Empty(exceptionLogger.Events);
-        Assert.Equal(status >= 400, Assert.Single(logger.Exceptions) is not null);
+        Assert.Equal(status == 500, Assert.Single(logger.Exceptions) is not null);
         var entry = Assert.Single(logger.Events).ToDictionary(p => p.Key, p => p.Value);
         Assert.Equal(status, entry["StatusCode"]);
         Assert.Equal("/test", entry["Path"]);
