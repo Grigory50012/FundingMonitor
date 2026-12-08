@@ -19,7 +19,7 @@ public sealed class GetFundingRatesTests(PostgreSqlFixture database)
             new FundingRateBuilder().Build(),
             new FundingRateBuilder()
                 .WithExchange("OKX")
-                .WithSymbol("ETH-USDT", "ETH")
+                .WithSymbol("ETH-USDT")
                 .Build());
 
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -72,7 +72,7 @@ public sealed class GetFundingRatesTests(PostgreSqlFixture database)
             new FundingRateBuilder().Build(),
             new FundingRateBuilder()
                 .WithExchange("Bybit")
-                .WithSymbol("ETH-USDT", "ETH")
+                .WithSymbol("ETH-USDT")
                 .Build());
 
         var result = await GetRatesAsync("/api/v1/FundingRates?symbol=BTC");
@@ -89,7 +89,7 @@ public sealed class GetFundingRatesTests(PostgreSqlFixture database)
             new FundingRateBuilder().Build(),
             new FundingRateBuilder()
                 .WithExchange("Bybit")
-                .WithSymbol("ETH-USDT", "ETH")
+                .WithSymbol("ETH-USDT")
                 .Build());
 
         var result = await GetRatesAsync("/api/v1/FundingRates?exchanges=Bybit");
@@ -106,11 +106,11 @@ public sealed class GetFundingRatesTests(PostgreSqlFixture database)
             new FundingRateBuilder().Build(),
             new FundingRateBuilder()
                 .WithExchange("Bybit")
-                .WithSymbol("ETH-USDT", "ETH")
+                .WithSymbol("ETH-USDT")
                 .Build(),
             new FundingRateBuilder()
                 .WithExchange("OKX")
-                .WithSymbol("SOL-USDT", "SOL")
+                .WithSymbol("SOL-USDT")
                 .Build());
 
         var result = await GetRatesAsync(
@@ -131,7 +131,7 @@ public sealed class GetFundingRatesTests(PostgreSqlFixture database)
                 .Build(),
             new FundingRateBuilder()
                 .WithExchange("Bybit")
-                .WithSymbol("ETH-USDT", "ETH")
+                .WithSymbol("ETH-USDT")
                 .Build());
 
         var result = await GetRatesAsync(
@@ -143,13 +143,13 @@ public sealed class GetFundingRatesTests(PostgreSqlFixture database)
     }
 
     [Fact]
-    public async Task GetFundingRates_InactiveRateExists_DoesNotReturnRate()
+    public async Task GetFundingRates_StaleRateExists_DoesNotReturnRate()
     {
         await Fixture.SeedAsync(
             new FundingRateBuilder().Build(),
             new FundingRateBuilder()
                 .WithExchange("Bybit")
-                .Inactive()
+                .LastSeenAt(DateTimeOffset.UtcNow.AddMinutes(-6))
                 .Build());
 
         var result = await GetRatesAsync("/api/v1/FundingRates");

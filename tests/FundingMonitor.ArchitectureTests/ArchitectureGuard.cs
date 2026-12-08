@@ -90,7 +90,7 @@ internal static class ArchitectureGuard
                 or "FundingMonitor.SharedKernel"
                 ? null : "foreign module dependency outside the approved matrix";
         if (target == CurrentMarketDataAssembly)
-            return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
+            return owner == "FundingMonitor.ApiHost"
                 ? null : "foreign module dependency on CurrentMarketData implementation";
         if (owner == HistoricalRatesAssembly)
             return target is "FundingMonitor.CurrentMarketData.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"

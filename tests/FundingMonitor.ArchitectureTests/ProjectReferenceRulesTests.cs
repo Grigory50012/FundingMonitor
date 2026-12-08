@@ -22,7 +22,6 @@ public sealed class ProjectReferenceRulesTests
             ],
             ["FundingMonitor.DatabaseMigrator"] =
             [
-                "FundingMonitor.CurrentMarketData",
                 "FundingMonitor.HistoricalRates"
             ]
         };

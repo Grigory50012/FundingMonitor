@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
-using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,12 +15,12 @@ public sealed class CurrentFundingRateCollectorTests
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        var repository = new RecordingPersistence();
-        var marketData = new StubMarketDataModule(holdOkx: true, repository.BinanceStored.Task);
+        var store = CreateStore();
+        var marketData = new StubMarketDataModule(holdOkx: true, () => Stored(store, "Binance"));
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IExchangeMarketDataModule>(marketData);
-        services.AddSingleton<ICurrentMarketDataRepository>(repository);
+        services.AddSingleton(store);
         services.AddScoped<CurrentFundingRateCollector>();
         await using var provider = services.BuildServiceProvider();
         using var background = new CurrentCollectionBackgroundService(
@@ -34,10 +32,9 @@ public sealed class CurrentFundingRateCollectorTests
         try
         {
             await marketData.OkxWaiting.Task.WaitAsync(timeout.Token);
-            await repository.BinanceStored.Task.WaitAsync(timeout.Token);
             Assert.True(await marketData.SecondBinancePoll.Task.WaitAsync(timeout.Token),
-                "Binance must persist its first snapshot before fetching the second.");
-            Assert.DoesNotContain(repository.Stored, item => item.Exchange == ExchangeId.Parse("OKX"));
+                "Binance must store its first snapshot before fetching the second.");
+            Assert.False(Stored(store, "OKX"));
         }
         finally
         {
@@ -46,21 +43,40 @@ public sealed class CurrentFundingRateCollectorTests
     }
 
     [Fact]
-    public async Task CollectAsync_ExchangeRequestFails_DoesNotPersistSnapshot()
+    public async Task CollectAsync_ExchangeRequestFails_StoresNothing()
     {
-        var persistence = new RecordingPersistence();
-        var marketData = new StubMarketDataModule();
+        var store = CreateStore();
         var collector = new CurrentFundingRateCollector(
-            marketData,
-            persistence,
+            new StubMarketDataModule(),
+            store,
             NullLogger<CurrentFundingRateCollector>.Instance);
 
         await collector.CollectAsync(ExchangeId.Parse("Bybit"), TestContext.Current.CancellationToken);
 
-        Assert.Empty(persistence.Stored);
+        Assert.Empty(store.GetFresh());
     }
 
-    private sealed class StubMarketDataModule(bool holdOkx = false, Task? binanceSnapshotStored = null) : IExchangeMarketDataModule
+    [Fact]
+    public async Task CollectAsync_Success_StoresSnapshot()
+    {
+        var store = CreateStore();
+        var collector = new CurrentFundingRateCollector(
+            new StubMarketDataModule(),
+            store,
+            NullLogger<CurrentFundingRateCollector>.Instance);
+
+        await collector.CollectAsync(ExchangeId.Parse("OKX"), TestContext.Current.CancellationToken);
+
+        Assert.True(Stored(store, "OKX"));
+    }
+
+    private static CurrentMarketDataStore CreateStore() =>
+        new(TimeProvider.System, Options.Create(new CurrentDataCollectionOptions()));
+
+    private static bool Stored(CurrentMarketDataStore store, string exchange) =>
+        store.GetFresh().Any(quote => quote.Exchange == ExchangeId.Parse(exchange));
+
+    private sealed class StubMarketDataModule(bool holdOkx = false, Func<bool>? binanceStored = null) : IExchangeMarketDataModule
     {
         private int _binancePolls;
         public TaskCompletionSource OkxWaiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -77,7 +93,7 @@ public sealed class CurrentFundingRateCollectorTests
             }
 
             if (exchange == ExchangeId.Parse("Binance") && Interlocked.Increment(ref _binancePolls) == 2)
-                SecondBinancePoll.TrySetResult(binanceSnapshotStored?.IsCompletedSuccessfully == true);
+                SecondBinancePoll.TrySetResult(binanceStored?.Invoke() == true);
 
             if (exchange == ExchangeId.Parse("Bybit"))
                 return Result<IReadOnlyList<CurrentRateSnapshot>>.Failure(
@@ -100,22 +116,5 @@ public sealed class CurrentFundingRateCollectorTests
         public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
             HistoricalRatesRequest request,
             CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
-    private sealed class RecordingPersistence : ICurrentMarketDataRepository
-    {
-        public ConcurrentQueue<(ExchangeId Exchange, IReadOnlyCollection<CurrentRateSnapshot> Snapshots)> Stored { get; } = new();
-        public TaskCompletionSource BinanceStored { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task StoreSnapshotAsync(
-            ExchangeId exchange,
-            IReadOnlyCollection<CurrentRateSnapshot> snapshots,
-            CancellationToken cancellationToken)
-        {
-            Stored.Enqueue((exchange, snapshots));
-            if (exchange == ExchangeId.Parse("Binance"))
-                BinanceStored.TrySetResult();
-            return Task.CompletedTask;
-        }
     }
 }

@@ -9,13 +9,13 @@ sequenceDiagram
     participant CT as Цикл CurrentMarketData (каждые 5 с)
     participant CR as CurrentMarketData
     participant EI as ExchangeIntegration.Contracts
-    participant DB as current_rates
+    participant DB as Котировки в памяти
     participant HT as Цикл HistoricalRates (каждую минуту)
     participant HDB as historical_rates
     CT->>CR: Запустить цикл сбора биржи
     CR->>EI: Получить текущие ставки биржи
     EI-->>CR: Нормализованный snapshot
-    CR->>DB: Insert/update ставок
+    CR->>DB: Заменить снимок биржи
     HT->>CR: ICurrentMarketDataModule: активные контракты
     CR-->>HT: NextFundingTime, FundingIntervalHours
     HT->>HT: Отобрать контракты без последней выплаты
@@ -37,7 +37,7 @@ flowchart LR
     AF -->|ICurrentMarketDataModule| CR
     AR -->|ICurrentMarketDataModule| CR
     AR -->|IHistoricalRatesModule, кэш на минуту| HR
-    CR --> CRDB[(current_rates)]
+    CR --> CRM[(котировки в памяти)]
     HR --> HRDB[(historical_rates)]
 ```
 

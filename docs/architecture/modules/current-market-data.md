@@ -1,8 +1,8 @@
 # CurrentMarketData
 
-`CurrentMarketData` периодически собирает текущие рыночные данные пар: ставку финансирования, цены, объём и открытый интерес. Модуль хранит последнее состояние каждой пары, исключает устаревшие данные из выдачи и отдаёт их другим модулям через `ICurrentMarketDataModule`. Модуль владеет schema `current_rates`, но не обращается к schema истории.
+`CurrentMarketData` периодически собирает текущие рыночные данные пар: ставку финансирования, цены, объём и открытый интерес. Модуль хранит последнее состояние каждой пары в памяти, исключает устаревшие данные из выдачи и отдаёт их другим модулям через `ICurrentMarketDataModule`. Базы данных у модуля нет ([ADR 0015](../../adr/0015-current-market-data-in-memory.md)).
 
-До 2026-12-07 модуль назывался `CurrentRates`. Прежнее имя сохранили schema `current_rates` и имена миграций: их переименование потребовало бы переноса данных без пользы для поведения.
+До 2026-12-07 модуль назывался `CurrentRates`. До 2026-12-09 он хранил котировки в schema `current_rates`; её удаляет `DatabaseMigrator`.
 
 ## Сценарии и границы
 
@@ -12,17 +12,17 @@ flowchart LR
     AR[Arbitrage] -->|ICurrentMarketDataModule| R
     HR[HistoricalRates] -->|ICurrentMarketDataModule| R
     C[CollectCurrentMarketData] --> EI[ExchangeIntegration.Contracts]
-    R --> DB[(current_rates)]
-    C -->|ставки| DB
+    R --> S[(CurrentMarketDataStore<br/>в памяти)]
+    C -->|снимок биржи| S
 ```
 
-| Каталог | Главное содержимое |
+| Каталог или файл | Главное содержимое |
 | --- | --- |
 | `GetCurrentMarketData` | Контроллер, DTO и чтение ставок через `ICurrentMarketDataModule` |
 | `CollectCurrentMarketData` | Независимые циклы опроса, сборщик и настройки |
-| `Persistence` | Общие DbContext, репозиторий, EF-сущности и миграции |
+| `CurrentMarketDataStore` | Хранилище последних котировок в памяти, общее для обоих срезов |
 
-Два среза находятся в одном проекте `FundingMonitor.CurrentMarketData`. `ApiHost` подключает модуль целиком, а `DatabaseMigrator` регистрирует только БД. Отдельный `CurrentMarketData.Contracts` содержит интерфейс чтения для `Arbitrage` и `HistoricalRates`. Сборщик получает котировки через `ExchangeIntegration.Contracts`.
+Два среза находятся в одном проекте `FundingMonitor.CurrentMarketData`; его подключает только `ApiHost`. Отдельный `CurrentMarketData.Contracts` содержит интерфейс чтения для `Arbitrage` и `HistoricalRates`. Сборщик получает котировки через `ExchangeIntegration.Contracts`.
 
 ## Периодический сбор CollectCurrentMarketData
 
@@ -32,69 +32,65 @@ flowchart LR
 sequenceDiagram
     participant T as Цикл одной биржи
     participant C as CurrentFundingRateCollector
-    participant DB as CurrentMarketDataRepository
+    participant S as CurrentMarketDataStore
     participant EI as ExchangeIntegration.Contracts
     T->>C: CollectAsync(exchange) в отдельном scope
     C->>EI: GetCurrentRatesAsync(exchange)
     alt Успешный опрос
         EI-->>C: Снимок ставок
-        C->>DB: StoreSnapshotAsync(exchange, snapshots)
-        DB->>DB: Прочитать строки биржи
-        DB->>DB: Обновить ставки, деактивировать пропавшие
-        DB-->>C: SaveChanges
+        C->>S: Store(exchange, snapshots)
+        S->>S: Свежие прежние котировки + новые → новый словарь биржи
     else Ошибка опроса
         EI-->>C: Ошибка
         C-->>T: Завершить текущую попытку
     end
 ```
 
-`StoreSnapshotAsync` читает предыдущий набор только для своей биржи. Те же строки используются для обновления и деактивации, всё записывается одним `SaveChanges`. Запрос к API биржи завершается до записи. Циклы обновляют отдельные группы строк в общей таблице по ключу `(NormalizedSymbol, Exchange)`. После записи сборщик логирует биржу, число ставок и длительность цикла.
+**Хранилище.** `CurrentMarketDataStore` — singleton: для каждой биржи один неизменяемый словарь «символ → `CurrentRateSnapshot`». `Store` строит новый словарь биржи и заменяет ссылку целиком, поэтому читатель всегда видит согласованный снимок биржи без блокировок, а циклы разных бирж не мешают друг другу. После записи сборщик логирует биржу, число ставок и длительность цикла.
+
+**Пропавшие пары.** Котировка из успешного снимка заменяет прежнюю. Пара, которой нет в успешном снимке, остаётся, пока её последняя котировка не старше `DeactivateMissingAfterMinutes`; при следующем успешном снимке устаревшие котировки удаляются. Повторное появление пары просто добавляет её снова.
+
+**После перезапуска** котировок нет, пока биржа не ответит в первый раз (обычно несколько секунд): таблица арбитража в это время пустая, а сбор истории не находит контрактов и ждёт следующую минуту.
 
 Модуль не сообщает об изменениях: `HistoricalRates` сам раз в минуту читает активные контракты и по `NextFundingTime` и `FundingIntervalHours` определяет, какую историю пора обновить ([ADR 0014](../../adr/0014-history-collection-loop-without-broker.md)).
 
-При успешном наборе отсутствующая пара деактивируется, только если её `LastSeenOnUtc` старше порога актуальности. Повторное появление пары обновляет timestamp и активирует её. Последние значения остаются в БД.
-
 ## Чтение текущих ставок
 
-В срезе `GetCurrentMarketData` контроллер разбирает HTTP-параметры и формирует DTO. Контроллер и `Arbitrage` используют `ICurrentMarketDataModule`, который реализует `CurrentMarketDataReader`: он читает строки через `CurrentMarketDataDbContext` и сразу превращает их в `CurrentMarketDataView`. `ICurrentMarketDataRepository` отвечает только за транзакционную запись снимка: сборщик передаёт ему `CurrentRateSnapshot` биржи без промежуточной модели.
+В срезе `GetCurrentMarketData` контроллер разбирает HTTP-параметры и формирует DTO. Контроллер, `Arbitrage` и `HistoricalRates` используют `ICurrentMarketDataModule`, который реализует `CurrentMarketDataReader`: он берёт свежие котировки из хранилища, фильтрует и сортирует их (по символу, затем по бирже) и превращает в `CurrentMarketDataView`.
 
 ```mermaid
 sequenceDiagram
     participant User as HTTP client
-    participant AR as Arbitrage
+    participant AR as Arbitrage / HistoricalRates
     participant P as FundingRatesController
-    participant S as ICurrentMarketDataModule / CurrentMarketDataReader
-    participant DB as current_rates.CurrentFundingRates
+    participant R as ICurrentMarketDataModule / CurrentMarketDataReader
+    participant S as CurrentMarketDataStore
     alt HTTP
         User->>P: symbol?, exchanges?
-        P->>S: GetCurrentMarketDataAsync(query)
-    else Arbitrage
-        AR->>S: GetCurrentMarketDataAsync(query)
+        P->>R: GetCurrentMarketDataAsync(query)
+    else Другой модуль
+        AR->>R: GetCurrentMarketDataAsync(query)
     end
-    S->>DB: IsActive и LastSeenOnUtc >= now - threshold
-    DB-->>S: Актуальные строки
+    R->>S: GetFresh(): ObservedOnUtc >= now - threshold
+    S-->>R: Свежие котировки
     alt HTTP
-        S-->>P: CurrentMarketDataView[] с Apr
+        R-->>P: CurrentMarketDataView[] с Apr
         P-->>User: FundingRateDto[]
-    else Arbitrage
-        S-->>AR: CurrentMarketDataView[]
+    else Другой модуль
+        R-->>AR: CurrentMarketDataView[]
     end
 ```
 
-Порог `DeactivateMissingAfterMinutes` по умолчанию равен 5 минутам. Проверка свежести выполняется **при каждом чтении**, даже если биржа давно не дала успешный набор и поле `IsActive` в БД ещё равно `true`. Поэтому просроченная ставка не участвует и в расчёте `Arbitrage`.
+Порог `DeactivateMissingAfterMinutes` по умолчанию равен 5 минутам. Проверка свежести выполняется **при каждом чтении**, поэтому биржа, которая давно не дала успешный набор, пропадает из выдачи и из расчёта `Arbitrage` через 5 минут, даже если её котировки ещё лежат в памяти. `IsActive` в `CurrentMarketDataView` всегда `true`: устаревшие котировки не возвращаются. `LastSeenOnUtc` — время наблюдения котировки (`ObservedOnUtc`).
 
-`CurrentMarketDataQuery.Symbol` фильтрует по `BaseAsset` (например, `BTC`), а не по полной паре `BTC-USDT`. `Apr` вычисляет backend при чтении по формуле `FundingApr.Calculate` из `SharedKernel` (её же использует `Arbitrage` для исторических окон); без ставки или интервала `Apr` равен 0. HTTP DTO берёт готовый `Apr`, не рассчитывая его на frontend.
-
-## Данные и гарантии
-
-`current_rates."CurrentFundingRates"` уникальна по `(NormalizedSymbol, Exchange)`. Таблица Outbox удалена миграцией `RemoveOutbox` (2026-12-08). Между двумя schemas нет foreign keys или EF navigation properties. Миграции применяет отдельный `DatabaseMigrator`.
+`CurrentMarketDataQuery.Symbol` фильтрует по базовому активу (например, `BTC`), а не по полной паре `BTC-USDT`. `Apr` вычисляет backend при чтении по формуле `FundingApr.Calculate` из `SharedKernel` (её же использует `Arbitrage` для исторических окон); без ставки или интервала `Apr` равен 0. HTTP DTO берёт готовый `Apr`, не рассчитывая его на frontend.
 
 ## Основные файлы и проверки
 
 - [Циклы сбора](../../../src/Modules/CurrentMarketData/CollectCurrentMarketData/CurrentCollectionBackgroundService.cs) и [сборщик](../../../src/Modules/CurrentMarketData/CollectCurrentMarketData/CurrentFundingRateCollector.cs)
+- [Хранилище котировок](../../../src/Modules/CurrentMarketData/CurrentMarketDataStore.cs)
 - [Формула APR](../../../src/FundingMonitor.SharedKernel/FundingApr.cs)
-- [Repository](../../../src/Modules/CurrentMarketData/Persistence/CurrentMarketDataRepository.cs)
 - [HTTP-сценарий чтения](../../../src/Modules/CurrentMarketData/GetCurrentMarketData/FundingRatesController.cs) и [реализация межмодульного контракта](../../../src/Modules/CurrentMarketData/GetCurrentMarketData/CurrentMarketDataReader.cs)
-- [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentFundingRateCollectorTests.cs) и [интеграционные тесты записи](../../../tests/FundingMonitor.CurrentMarketData.IntegrationTests/Persistence/CurrentMarketDataRepositoryTests.cs)
+- [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentFundingRateCollectorTests.cs) и [чтения из хранилища](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentMarketDataReaderTests.cs): сортировка, фильтры, устаревание, пропавшие пары
 
-См. также [схему БД](../../database-schema.md) и [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).
+См. также [ADR 0015](../../adr/0015-current-market-data-in-memory.md) и [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).

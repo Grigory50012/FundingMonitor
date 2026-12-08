@@ -1,5 +1,3 @@
-using FundingMonitor.CurrentMarketData.Persistence;
-using FundingMonitor.CurrentMarketData;
 using FundingMonitor.DatabaseMigrator;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.HistoricalRates;
@@ -16,7 +14,7 @@ namespace FundingMonitor.ApiHost.IntegrationTests.InfrastructureTests;
 public sealed class ModuleDatabaseMigratorTests
 {
     [Fact]
-    public async Task MigrateAsync_FreshDatabase_CreatesOnlyOwnedSchemasAndTables()
+    public async Task MigrateAsync_CreatesOnlyOwnedSchemasAndDropsRetiredOnes()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var container = new PostgreSqlBuilder("postgres:17-alpine").Build();
@@ -38,7 +36,6 @@ public sealed class ModuleDatabaseMigratorTests
                 ["ConnectionStrings:DefaultConnection"] = container.GetConnectionString()
             }).Build();
         var services = new ServiceCollection();
-        services.AddCurrentMarketDataPersistence(configuration);
         services.AddHistoricalRatesPersistence(configuration);
         services.AddScoped<ModuleDatabaseMigrator>();
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
@@ -49,12 +46,21 @@ public sealed class ModuleDatabaseMigratorTests
         Assert.Empty(provider.GetServices<IHostedService>());
         await using var scope = provider.CreateAsyncScope();
         var migrator = scope.ServiceProvider.GetRequiredService<ModuleDatabaseMigrator>();
+        // A database from before 2026-12-09 still has the CurrentMarketData schema with quotes.
+        await using (var legacy = new NpgsqlConnection(container.GetConnectionString()))
+        {
+            await legacy.OpenAsync(cancellationToken);
+            await using var create = new NpgsqlCommand("""
+                CREATE SCHEMA current_rates;
+                CREATE TABLE current_rates."CurrentFundingRates" ("Id" int PRIMARY KEY);
+                INSERT INTO current_rates."CurrentFundingRates" VALUES (1);
+                """, legacy);
+            await create.ExecuteNonQueryAsync(cancellationToken);
+        }
         await migrator.MigrateAsync(cancellationToken);
         // A second migration run must preserve independently recorded migrations and owned schema.
         await migrator.MigrateAsync(cancellationToken);
-        var currentMarketData = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
         var historicalRates = scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>();
-        Assert.False(currentMarketData.Database.HasPendingModelChanges());
         Assert.False(historicalRates.Database.HasPendingModelChanges());
 
         await using var connection = new NpgsqlConnection(container.GetConnectionString());
@@ -73,15 +79,13 @@ public sealed class ModuleDatabaseMigratorTests
 
         Assert.Equal(new[]
         {
-            "current_rates.CurrentFundingRates",
-            "current_rates.__EFMigrationsHistory",
             "historical_rates.HistoricalFundingRates",
             "historical_rates.__EFMigrationsHistory"
         }.Order(StringComparer.Ordinal), tables.Order(StringComparer.Ordinal));
 
         await using var schemas = new NpgsqlCommand("""
             SELECT schema_name FROM information_schema.schemata
-            WHERE schema_name IN ('arbitrage', 'exchange_integration');
+            WHERE schema_name IN ('arbitrage', 'exchange_integration', 'current_rates');
             """, connection);
         await using var schemaReader = await schemas.ExecuteReaderAsync(cancellationToken);
         Assert.False(await schemaReader.ReadAsync(cancellationToken));

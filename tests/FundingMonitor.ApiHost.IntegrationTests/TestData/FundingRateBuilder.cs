@@ -1,19 +1,17 @@
-using FundingMonitor.CurrentMarketData.Persistence;
+using FundingMonitor.ExchangeIntegration.Contracts;
+using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.ApiHost.IntegrationTests.TestData;
 
 internal sealed class FundingRateBuilder
 {
-    private string _baseAsset = "BTC";
     private string _exchange = "Binance";
     private int _fundingIntervalHours = 8;
     private decimal _fundingRate = 0.0001m;
-    private bool _isActive = true;
-    private DateTime _lastSeenAt = DateTime.UtcNow;
+    private DateTimeOffset _lastSeenAt = DateTimeOffset.UtcNow;
     private decimal _markPrice = 65_000.50m;
-    private readonly DateTime? _nextFundingTime = new(2026, 7, 16, 16, 0, 0, DateTimeKind.Utc);
-    private string _normalizedSymbol = "BTC-USDT";
-    private string _quoteAsset = "USDT";
+    private readonly DateTimeOffset _nextFundingTime = new(2026, 7, 16, 16, 0, 0, TimeSpan.Zero);
+    private string _symbol = "BTC-USDT";
 
     public FundingRateBuilder WithExchange(string exchange)
     {
@@ -21,14 +19,9 @@ internal sealed class FundingRateBuilder
         return this;
     }
 
-    public FundingRateBuilder WithSymbol(
-        string normalizedSymbol,
-        string baseAsset,
-        string quoteAsset = "USDT")
+    public FundingRateBuilder WithSymbol(string symbol)
     {
-        _normalizedSymbol = normalizedSymbol;
-        _baseAsset = baseAsset;
-        _quoteAsset = quoteAsset;
+        _symbol = symbol;
         return this;
     }
 
@@ -43,32 +36,18 @@ internal sealed class FundingRateBuilder
         return this;
     }
 
-    public FundingRateBuilder Inactive()
-    {
-        _isActive = false;
-        return this;
-    }
-
-    public FundingRateBuilder LastSeenAt(DateTime value)
+    public FundingRateBuilder LastSeenAt(DateTimeOffset value)
     {
         _lastSeenAt = value;
         return this;
     }
 
-    public CurrentFundingRateDb Build()
-    {
-        return new CurrentFundingRateDb
-        {
-            Exchange = _exchange,
-            NormalizedSymbol = _normalizedSymbol,
-            BaseAsset = _baseAsset,
-            QuoteAsset = _quoteAsset,
-            MarkPrice = _markPrice,
-            FundingRate = _fundingRate,
-            FundingIntervalHours = _fundingIntervalHours,
-            NextFundingTime = _nextFundingTime,
-            LastSeenOnUtc = _lastSeenAt,
-            IsActive = _isActive
-        };
-    }
+    public CurrentRateSnapshot Build() => new(
+        ExchangeId.Parse(_exchange),
+        Symbol.Create(_symbol),
+        _markPrice,
+        _fundingRate,
+        _fundingIntervalHours,
+        _nextFundingTime,
+        _lastSeenAt);
 }

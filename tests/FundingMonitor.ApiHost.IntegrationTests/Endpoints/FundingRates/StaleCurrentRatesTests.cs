@@ -1,10 +1,8 @@
 using System.Net.Http.Json;
 using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
-using FundingMonitor.CurrentMarketData.Persistence;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -15,10 +13,9 @@ namespace FundingMonitor.ApiHost.IntegrationTests.Endpoints.FundingRates;
 public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : IntegrationTestBase(database)
 {
     [Fact]
-    public async Task FailedCollection_AfterConfiguredCutoff_PublicQueryExpiresRateButPreservesLastValue()
+    public async Task FailedCollection_AfterConfiguredCutoff_PublicQueryExpiresRate()
     {
         var clock = new AdvancingClock();
-        await Fixture.SeedAsync(new FundingRateBuilder().LastSeenAt(clock.Now.UtcDateTime).Build());
         await using var factory = Fixture.Factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
         {
             services.RemoveAll<TimeProvider>();
@@ -29,6 +26,7 @@ public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : Integra
         }));
         using var client = factory.CreateClient();
         var ct = TestContext.Current.CancellationToken;
+        PostgreSqlFixture.Seed(factory.Services, new FundingRateBuilder().LastSeenAt(clock.Now).Build());
 
         Assert.Single((await client.GetFromJsonAsync<List<FundingRateDto>>("/api/v1/FundingRates", ct))!);
         clock.Now = clock.Now.AddMinutes(7);
@@ -41,11 +39,6 @@ public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : Integra
         }
 
         Assert.Empty((await client.GetFromJsonAsync<List<FundingRateDto>>("/api/v1/FundingRates", ct))!);
-        await using var verification = factory.Services.CreateAsyncScope();
-        var currentMarketData = verification.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
-        var stored = await currentMarketData.CurrentFundingRates.AsNoTracking().SingleAsync(ct);
-        Assert.Equal(0.0001m, stored.FundingRate);
-        Assert.Equal(clock.Now.AddMinutes(-7).AddSeconds(-1), stored.LastSeenOnUtc);
     }
 
     private sealed class AdvancingClock : TimeProvider

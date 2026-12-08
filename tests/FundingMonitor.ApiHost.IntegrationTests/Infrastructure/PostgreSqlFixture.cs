@@ -1,4 +1,5 @@
-using FundingMonitor.CurrentMarketData.Persistence;
+using FundingMonitor.CurrentMarketData;
+using FundingMonitor.ExchangeIntegration.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using FundingMonitor.DatabaseMigrator;
 using FundingMonitor.HistoricalRates.Persistence;
@@ -27,7 +28,6 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             await new ModuleDatabaseMigrator(
-                scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>(),
                 scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>())
                 .MigrateAsync(TestContext.Current.CancellationToken);
         }
@@ -45,14 +45,20 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public Task ResetAsync()
     {
+        Factory.Services.GetRequiredService<CurrentMarketDataStore>().Clear();
         return _resetter.ResetAsync();
     }
 
-    internal async Task SeedAsync(params CurrentFundingRateDb[] rates)
+    internal Task SeedAsync(params CurrentRateSnapshot[] rates)
     {
-        await using var scope = Factory.Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<CurrentMarketDataDbContext>();
-        dbContext.CurrentFundingRates.AddRange(rates);
-        await dbContext.SaveChangesAsync();
+        Seed(Factory.Services, rates);
+        return Task.CompletedTask;
+    }
+
+    internal static void Seed(IServiceProvider services, params CurrentRateSnapshot[] rates)
+    {
+        var store = services.GetRequiredService<CurrentMarketDataStore>();
+        foreach (var exchange in rates.GroupBy(rate => rate.Exchange))
+            store.Store(exchange.Key, exchange.ToArray());
     }
 }
