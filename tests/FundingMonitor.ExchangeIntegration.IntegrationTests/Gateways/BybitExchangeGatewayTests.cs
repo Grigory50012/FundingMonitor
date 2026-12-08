@@ -109,17 +109,6 @@ public sealed class BybitExchangeGatewayTests
     }
 
     [Fact]
-    public async Task CheckHealthAsync_Http200_ReturnsAvailable()
-    {
-        await using var server = CreateServer();
-        server.Respond("/v5/market/time", $$"""
-            {"retCode":0,"retMsg":"OK","result":{"timeSecond":"{{GatewayAssertions.ObservedOnUtc.ToUnixTimeSeconds()}}","timeNano":"0"},"retExtInfo":{},"time":{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}}
-            """);
-
-        await GatewayAssertions.HealthAvailableAsync(CreateGateway(server), server, "/v5/market/time");
-    }
-
-    [Fact]
     public async Task GetCurrentRatesAsync_Http429_ReturnsExchangeRateLimited()
     {
         await using var server = CreateServer();

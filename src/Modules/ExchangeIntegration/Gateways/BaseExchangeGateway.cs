@@ -38,8 +38,6 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
         HistoricalRatesRequest request,
         CancellationToken cancellationToken);
 
-    public abstract Task<bool> CheckHealthAsync(CancellationToken cancellationToken);
-
     protected async Task<Result<T>> ExecuteAsync<T>(
         string operation,
         Func<CancellationToken, Task<T>> action,

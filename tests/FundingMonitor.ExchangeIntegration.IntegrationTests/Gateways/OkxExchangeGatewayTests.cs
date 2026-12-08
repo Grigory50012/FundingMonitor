@@ -68,17 +68,6 @@ public sealed class OkxExchangeGatewayTests
     }
 
     [Fact]
-    public async Task CheckHealthAsync_Http200_ReturnsAvailable()
-    {
-        await using var server = CreateServer();
-        server.Respond("/api/v5/public/time", $$"""
-            {"code":"0","msg":"","data":[{"ts":"{{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}"}]}
-            """);
-
-        await GatewayAssertions.HealthAvailableAsync(CreateGateway(server), server, "/api/v5/public/time");
-    }
-
-    [Fact]
     public async Task GetCurrentRatesAsync_Http429_ReturnsExchangeRateLimited()
     {
         await using var server = CreateServer();

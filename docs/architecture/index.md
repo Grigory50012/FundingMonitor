@@ -52,7 +52,6 @@ flowchart LR
 | GET | `/api/v1/History` | HistoricalRates |
 | GET | `/api/v1/Arbitrage/funding` | Arbitrage |
 | GET | `/api/v1/Arbitrage/futures` | Arbitrage |
-| GET | `/api/v1/exchanges/health` | ExchangeIntegration |
 | GET | `/health` | ApiHost health checks |
 
 В Development доступны `/openapi/v1.json` и `/scalar`. Frontend отображает рассчитанные backend значения текущего APR, spread и freshness, а также выполняет клиентские фильтрацию и сортировку. `/api/v1/History` отдаёт сырые выплаты; APR истории за окна считает frontend.

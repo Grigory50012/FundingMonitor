@@ -6,7 +6,6 @@ using Bybit.Net.Clients;
 using Bybit.Net.Objects.Options;
 using CryptoExchange.Net.Objects.Options;
 using FundingMonitor.ExchangeIntegration.Contracts;
-using FundingMonitor.ExchangeIntegration.GetExchangeHealth;
 using FundingMonitor.ExchangeIntegration.Gateways;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -40,7 +39,6 @@ public static class ExchangeIntegrationModule
         services.AddScoped<IExchangeGateway, BybitExchangeGateway>();
         services.AddScoped<IExchangeGateway, OkxExchangeGateway>();
         services.AddScoped<IExchangeMarketDataModule, ExchangeMarketDataModule>();
-        services.AddControllers().AddApplicationPart(typeof(ExchangesController).Assembly);
     }
 
     private static IOptions<TOptions> CreateRestOptions<TOptions>(TOptions options)
