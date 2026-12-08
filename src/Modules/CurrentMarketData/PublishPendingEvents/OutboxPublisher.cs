@@ -65,7 +65,6 @@ internal sealed class OutboxPublisher(
                 message.NextFundingTime);
             var envelope = new MessageEnvelope<FundingRateChangedIntegrationEvent>(
                 message.Id,
-                message.Id,
                 message.OccurredOnUtc,
                 FundingRateChangedIntegrationEvent.MessageType,
                 FundingRateChangedIntegrationEvent.MessageVersion,

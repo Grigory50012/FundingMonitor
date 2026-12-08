@@ -114,6 +114,5 @@ public sealed class ExchangeMarketDataModuleTests
             return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success(HistoricalRates));
         }
 
-        public Task<bool> CheckHealthAsync(CancellationToken token) => Task.FromResult(true);
     }
 }

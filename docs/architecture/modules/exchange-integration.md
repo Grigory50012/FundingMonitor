@@ -1,6 +1,6 @@
 # ExchangeIntegration
 
-`ExchangeIntegration` скрывает различия API Binance, Bybit и OKX. Модуль возвращает нормализованные текущие и исторические ставки и проверяет доступность бирж. Он не сохраняет данные, не рассчитывает APR и не управляет RabbitMQ.
+`ExchangeIntegration` скрывает различия API Binance, Bybit и OKX. Модуль возвращает нормализованные текущие и исторические ставки. Доступность биржи видна по данным: у каждой котировки есть время последнего обновления, по нему таблица предупреждает об устаревших данных, а `CurrentMarketData` убирает котировки старше 5 минут. Отдельной проверки доступности бирж нет. Он не сохраняет данные, не рассчитывает APR и не управляет RabbitMQ.
 
 ## Проекты и срезы
 
@@ -8,13 +8,11 @@
 flowchart LR
     CR[CurrentMarketData / CollectCurrentMarketData] -->|IExchangeMarketDataModule| C[Contracts]
     HR[HistoricalRates / CollectHistoricalRates] -->|IExchangeMarketDataModule| C
-    HTTP[GET exchanges/health] --> H[GetExchangeHealth]
     C --> R[ExchangeMarketDataModule]
     R --> N[GetCurrentRates]
     R --> F[GetHistoricalRates]
     N --> G[Gateways]
     F --> G
-    H --> G
     G --> EX[Binance / Bybit / OKX SDK]
 ```
 
@@ -23,10 +21,9 @@ flowchart LR
 | `Contracts` | `IExchangeMarketDataModule`, `CurrentRateSnapshot`, `HistoricalRatesRequest`, `HistoricalRatePoint` |
 | `GetCurrentRates` | Получение текущих ставок и нормализация котировок |
 | `GetHistoricalRates` | Получение истории финансирования |
-| `GetExchangeHealth` | Контроллер, проверки доступности и их результаты |
 | `Gateways` | Общие части шлюзов и диагностика |
 
-Три среза находятся в проекте `FundingMonitor.ExchangeIntegration`. `ApiHost` подключает этот проект через `AddExchangeIntegrationModule`. `CurrentMarketData` и `HistoricalRates` ссылаются на отдельный `FundingMonitor.ExchangeIntegration.Contracts`. Шлюзы и клиенты SDK регистрируются в проекте реализации. Для неподдерживаемой биржи маршрутизация возвращает `Exchange.NotSupported` с типом `Validation`.
+Два среза находятся в проекте `FundingMonitor.ExchangeIntegration`. `ApiHost` подключает этот проект через `AddExchangeIntegrationModule`. `CurrentMarketData` и `HistoricalRates` ссылаются на отдельный `FundingMonitor.ExchangeIntegration.Contracts`. Шлюзы и клиенты SDK регистрируются в проекте реализации. Для неподдерживаемой биржи маршрутизация возвращает `Exchange.NotSupported` с типом `Validation`.
 
 При регистрации каждый REST-клиент задаёт своё окружение. Общие настройки HTTP, синхронизации времени, лимитера, кэша и диагностики задаёт `CreateRestOptions` на базе `RestExchangeOptions` из SDK.
 
@@ -117,45 +114,13 @@ Binance и OKX используют прямые методы SDK с обеим�
 
 Модуль приводит время выплат к UTC и добавляет время наблюдения. Сохранение, повторы и DLQ принадлежат `HistoricalRates`.
 
-## Health бирж
-
-```mermaid
-sequenceDiagram
-    participant User as HTTP client
-    participant P as ExchangesController
-    participant B as Binance gateway
-    participant Y as Bybit gateway
-    participant O as OKX gateway
-    participant SDK as Exchange APIs
-    User->>P: GET /api/v1/exchanges/health
-    par Binance
-        P->>B: CheckHealthAsync
-        B->>SDK: Ping
-        SDK-->>B: Ответ или ошибка
-        B-->>P: bool
-    and Bybit
-        P->>Y: CheckHealthAsync
-        Y->>SDK: Server time
-        SDK-->>Y: Ответ или ошибка
-        Y-->>P: bool
-    and OKX
-        P->>O: CheckHealthAsync
-        O->>SDK: Server time
-        SDK-->>O: Ответ или ошибка
-        O-->>P: bool
-    end
-    P-->>User: HTTP 200: { exchange: available }
-```
-
-Binance использует ping, Bybit и OKX — server time. Каждый шлюз возвращает `bool`. Контроллер берёт имя из `gateway.Exchange` и сортирует результаты по имени биржи. Ошибки проверок записываются в логи и метрики шлюза. Инфраструктурный маршрут `/health` проверяет состояние приложения.
-
 ## Ошибки и гарантии
 
 `BaseExchangeGateway` переводит большинство сбоев в `Result.Failure` с кодами `Exchange.Timeout`, `Exchange.RateLimited`, `Exchange.GeoRestricted`, `Exchange.Authentication`, `Exchange.InvalidRequest`, `Exchange.AccessDenied`, `Exchange.InvalidResponse`, `Exchange.Network` или `Exchange.UpstreamUnavailable`. Шлюз использует типы ошибок SDK для лимитов и десериализации. HTTP-статус и текст ответа помогают различить неоднозначные сбои, например геоблокировку и обычный `403`.
 
 Запрошенная вызывающей стороной отмена (`CancellationToken`), например при остановке приложения, пробрасывается как `OperationCanceledException`. SDK сообщает об оборванном запросе неудачным результатом, а не исключением, поэтому любой сбой при уже отменённом токене тоже считается отменой: он не логируется как ошибка биржи и не попадает в метрики ошибок. Шлюз регистрирует длительность и ошибки запросов в метриках. В SDK включён собственный rate limiter. Решение о повторе исторической задачи принимает `HistoricalRates`.
 
-Health checks выполняются параллельно для всех зарегистрированных gateways и сортируются по имени биржи. Для текущих и исторических ставок выбирается только gateway запрошенной биржи.
+Для текущих и исторических ставок выбирается только gateway запрошенной биржи.
 
 ## Основные файлы и проверки
 
@@ -166,8 +131,6 @@ Health checks выполняются параллельно для всех за
 - Запросы истории по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/BinanceExchangeGateway.HistoricalRates.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/BybitExchangeGateway.HistoricalRates.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/OkxExchangeGateway.HistoricalRates.cs).
 - [Шлюз и классификация ошибок](../../../src/Modules/ExchangeIntegration/Gateways/BaseExchangeGateway.cs)
 - [Каталог бирж, форматы символов и торговые ссылки](../../../src/FundingMonitor.SharedKernel/ExchangeCatalog.cs)
-- [HTTP health](../../../src/Modules/ExchangeIntegration/GetExchangeHealth/ExchangesController.cs)
-- [Тест сценария health](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/GetExchangeHealthTests.cs)
 - [Unit tests](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/ExchangeMarketDataModuleTests.cs) и [gateway integration tests](../../../tests/FundingMonitor.ExchangeIntegration.IntegrationTests/Gateways/GatewayAssertions.cs)
 
 Потоки с участием других модулей показаны в [сквозных сценариях](../scenarios.md).

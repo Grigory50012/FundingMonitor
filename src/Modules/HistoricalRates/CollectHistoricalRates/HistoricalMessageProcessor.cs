@@ -38,7 +38,6 @@ internal sealed class HistoricalMessageProcessor(
             Truncate(exception.Message));
         var envelope = new MessageEnvelope<MalformedHistoricalMessage>(
             messageId,
-            messageId,
             timeProvider.GetUtcNow(),
             "historical-rate.malformed",
             1,
@@ -143,7 +142,6 @@ internal sealed class HistoricalMessageProcessor(
         CancellationToken cancellationToken)
     {
         var envelope = new MessageEnvelope<FundingRateChangedIntegrationEvent>(
-            integrationEvent.EventId,
             integrationEvent.EventId,
             integrationEvent.OccurredOnUtc,
             FundingRateChangedIntegrationEvent.MessageType,

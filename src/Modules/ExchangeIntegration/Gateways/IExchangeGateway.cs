@@ -13,6 +13,4 @@ public interface IExchangeGateway
     Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
         HistoricalRatesRequest request,
         CancellationToken cancellationToken);
-
-    Task<bool> CheckHealthAsync(CancellationToken cancellationToken);
 }

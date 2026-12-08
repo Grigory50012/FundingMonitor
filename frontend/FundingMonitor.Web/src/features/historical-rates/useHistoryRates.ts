@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getApiErrorMessage } from "../../shared/api/errors";
+import { getApiErrorMessage } from "../../shared/api/apiErrorModel";
 import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
 import { getHistory } from "./api/getHistory";
 import { historySince, loadHistoryPerExchange, requestSymbol } from "./historyRequests";

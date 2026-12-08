@@ -19,8 +19,11 @@ public sealed class RabbitMqConnection : IAsyncDisposable
             VirtualHost = value.VirtualHost,
             UserName = value.Username,
             Password = value.Password,
-            AutomaticRecoveryEnabled = true,
-            TopologyRecoveryEnabled = true,
+            // Recovery is ours: workers recreate their channel and consumer on shutdown, the publisher
+            // recreates its channel, and GetAsync replaces a closed connection. The client's own
+            // recovery would race with that over the same connection.
+            AutomaticRecoveryEnabled = false,
+            TopologyRecoveryEnabled = false,
             ClientProvidedName = "funding-monitor"
         };
     }

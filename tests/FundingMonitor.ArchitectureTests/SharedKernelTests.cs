@@ -35,16 +35,21 @@ public sealed class SharedKernelTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
-    public void ExchangeId_ParseListReturnsNullForMissingFilter(string? value) =>
-        Assert.Null(ExchangeId.ParseList(value));
+    public void ExchangeId_ParseListReturnsNullForMissingFilter(string? value)
+    {
+        Assert.True(ExchangeId.TryParseList(value, out var exchanges, out var error));
+        Assert.Null(exchanges);
+        Assert.Null(error);
+    }
 
     [Fact]
     public void ExchangeId_ParseListTrimsNamesAndPreservesTheirOrderAndDuplicates()
     {
-        var exchanges = ExchangeId.ParseList(" bybit,, OKX,bybit ");
+        Assert.True(ExchangeId.TryParseList(" bybit,, OKX,bybit ", out var exchanges, out _));
         Assert.NotNull(exchanges);
         Assert.Equal(["Bybit", "OKX", "Bybit"], exchanges.Select(exchange => exchange.Value));
-        Assert.Empty(ExchangeId.ParseList(",,")!);
+        Assert.True(ExchangeId.TryParseList(",,", out var empty, out _));
+        Assert.Empty(empty!);
     }
 
     [Theory]
@@ -52,9 +57,9 @@ public sealed class SharedKernelTests
     [InlineData(" Kraken ", "Kraken")]
     public void ExchangeId_ParseListReportsInvalidNameAndSupportedNames(string value, string invalidName)
     {
-        var exception = Assert.Throws<ArgumentException>(() => ExchangeId.ParseList(value));
-        Assert.Equal($"Invalid exchange name: '{invalidName}'. Valid values: Binance, Bybit, OKX",
-            exception.Message);
+        Assert.False(ExchangeId.TryParseList(value, out var exchanges, out var error));
+        Assert.Null(exchanges);
+        Assert.Equal($"Invalid exchange name: '{invalidName}'. Valid values: Binance, Bybit, OKX", error);
     }
 
     [Theory]

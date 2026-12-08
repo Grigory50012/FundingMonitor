@@ -106,30 +106,6 @@ public sealed class BinanceExchangeGatewayTests
     }
 
     [Fact]
-    public async Task CheckHealthAsync_Http200_ReturnsAvailable()
-    {
-        await using var server = CreateServer();
-        server.Respond("/fapi/v1/ping", "{}");
-
-        await GatewayAssertions.HealthAvailableAsync(CreateGateway(server), server, "/fapi/v1/ping");
-    }
-
-    [Fact]
-    public async Task CheckHealthAsync_Http503_ReturnsUnavailableAndLogsFailure()
-    {
-        await using var server = CreateServer();
-        server.Respond("/fapi/v1/ping", "{}", HttpStatusCode.ServiceUnavailable);
-        var logger = new TestLogger<BinanceExchangeGateway>();
-
-        var isAvailable = await CreateGateway(server, logger)
-            .CheckHealthAsync(TestContext.Current.CancellationToken);
-
-        Assert.False(isAvailable);
-        Assert.True(server.ReceivedPath("/fapi/v1/ping"));
-        Assert.Single(logger.Levels, level => level == LogLevel.Warning);
-    }
-
-    [Fact]
     public async Task GetCurrentRatesAsync_Http429_ReturnsExchangeRateLimited()
     {
         await using var server = CreateServer();

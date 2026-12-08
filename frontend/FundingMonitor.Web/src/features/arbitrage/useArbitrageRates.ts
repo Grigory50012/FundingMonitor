@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getApiErrorMessage } from "../../shared/api/errors";
+import { getApiErrorMessage } from "../../shared/api/apiErrorModel";
 import type { FundingArbitrageDto } from "../../types";
 import { getArbitrage, type GetArbitrageParams } from "./api/getArbitrage";
 import { arbitrageRefreshOptions } from "./arbitrageRefreshOptions";

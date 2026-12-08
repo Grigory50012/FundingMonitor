@@ -63,17 +63,6 @@ internal static class GatewayAssertions
         Assert.True(server.ReceivedPath(expectedPath));
     }
 
-    internal static async Task HealthAvailableAsync(
-        IExchangeGateway gateway,
-        StubHttpServer server,
-        string expectedPath)
-    {
-        var isAvailable = await gateway.CheckHealthAsync(TestContext.Current.CancellationToken);
-
-        Assert.True(isAvailable);
-        Assert.True(server.ReceivedPath(expectedPath));
-    }
-
     internal static async Task RateLimitedAsync(IExchangeGateway gateway)
     {
         var result = await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
