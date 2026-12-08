@@ -1,8 +1,10 @@
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
+using FundingMonitor.HistoricalRates.GetFundingPayments;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.HistoricalRates.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using FundingMonitor.SharedKernel;
 using Npgsql;
 using Xunit;
 
@@ -97,4 +99,40 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
         var stored = Assert.Single(await verification.HistoricalFundingRates.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal(point.CollectedOnUtc, stored.CollectedOnUtc);
     }
+    [Fact]
+    public async Task Payments_AreReadInHalfOpenWindowAcrossContracts()
+    {
+        await fixture.ResetAsync();
+        var since = new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero);
+        var until = since.AddDays(1);
+        await using (var seed = await fixture.CreateDbContextAsync())
+        {
+            seed.HistoricalFundingRates.AddRange(
+                Row("Binance", "BTC-USDT", since, 0.1m), // At the window start: belongs to the previous window.
+                Row("Binance", "BTC-USDT", since.AddHours(8), 0.2m),
+                Row("OKX", "ETH-USDT", since.AddHours(12), 0.3m),
+                Row("Bybit", "1000PEPE-USDT", until, 0.4m), // At the window end: included.
+                Row("Binance", "BTC-USDT", until.AddTicks(10), 0.5m));
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
+        var reader = new HistoricalRatesReader(scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>());
+        var payments = await reader.GetPaymentsAsync(since, until, TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [("Binance", "BTC-USDT", 0.2m), ("OKX", "ETH-USDT", 0.3m), ("Bybit", "1000PEPE-USDT", 0.4m)],
+            payments.OrderBy(payment => payment.FundingTime)
+                .Select(payment => (payment.Exchange.Value, payment.Symbol.Value, payment.FundingRate)));
+        Assert.Equal(ExchangeId.Parse("Bybit"), payments.Single(payment => payment.FundingTime == until).Exchange);
+    }
+
+    private static HistoricalFundingRateDb Row(string exchange, string symbol, DateTimeOffset fundingTime, decimal rate) => new()
+    {
+        Exchange = exchange,
+        NormalizedSymbol = symbol,
+        FundingRate = rate,
+        FundingTime = fundingTime,
+        CollectedOnUtc = fundingTime
+    };
 }
