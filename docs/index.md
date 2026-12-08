@@ -37,6 +37,7 @@
 | GET | `/api/v1/History` | `symbol`, `exchanges?`, `from?` |
 | GET | `/api/v1/Arbitrage/funding` | `symbol?`, `exchanges?`, `minAprPercent?`, `maxAdversePriceSpreadPercent?`, `sameFundingIntervalOnly?`, `minVolume24hUsd?` |
 | GET | `/api/v1/Arbitrage/futures` | `symbol?`, `exchanges?`, `minPriceSpreadPercent?`, `maxAdverseAprPercent?`, `minVolume24hUsd?` |
+| GET | `/api/v1/Arbitrage/coins` | none |
 | GET | `/api/v1/exchanges/health` | none |
 | GET | `/health` | none |
 

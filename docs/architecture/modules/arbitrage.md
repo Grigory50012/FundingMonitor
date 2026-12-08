@@ -44,6 +44,10 @@
 - `minPriceSpreadPercent` задаёт включительный минимум процентного спреда.
 - `maxAdverseAprPercent` пропускает пары с известным `aprSpread >= -maxAdverseAprPercent`. Если лимит опущен, пары с неизвестным APR остаются в выдаче.
 
+## GetArbitrageCoins
+
+`GET /api/v1/Arbitrage/coins` возвращает отсортированный список монет, которые сейчас образуют хотя бы одну пару, под общими именами (`PEPE-USDT`, а не `1000PEPE-USDT`). Из него фронтенд строит подсказки фильтра монеты: в них только то, что таблицы могут показать. Ответ — около тысячи строк вместо всех котировок `FundingRates`.
+
 ## Где смотреть код
 
 - [HTTP-вход](../../../src/Modules/Arbitrage/ArbitrageController.cs)
@@ -51,3 +55,4 @@
 - [Отбор пар](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageDetector.cs) и [расчёт спредов и направления](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageOpportunity.cs)
 - [Спред по прошлым выплатам](../../../src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs) · [кэш истории](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryCache.cs)
 - [Расчёт фьючерсов](../../../src/Modules/Arbitrage/GetFuturesArbitrage/GetFuturesArbitrageHandler.cs)
+- [Список монет](../../../src/Modules/Arbitrage/GetArbitrageCoins/GetArbitrageCoinsHandler.cs)

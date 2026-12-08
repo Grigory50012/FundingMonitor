@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
-import { getCurrentRates } from "../../features/current-rates/api/getCurrentRates";
+import { getArbitrageCoins } from "../../features/arbitrage/api/getArbitrageCoins";
 import { useHistoryRates } from "../../features/historical-rates/useHistoryRates";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { toUsdtSymbol } from "../../shared/lib/symbols";
@@ -124,11 +124,8 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
 
   const loadAllCoins = useCallback(async () => {
     try {
-      const data = await getCurrentRates({});
-      const coins = Array.from(
-        new Set(data.map((item) => item.symbol.replace("-USDT", ""))),
-      ).sort();
-      setAllCoins(coins);
+      const data = await getArbitrageCoins();
+      setAllCoins(data.map((symbol) => symbol.replace("-USDT", "")));
     } catch (err) {
       console.error("Failed to load all coins:", err);
     }

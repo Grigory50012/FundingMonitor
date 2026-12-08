@@ -8,6 +8,7 @@ internal static class ExpectedRoutes
         "/api/v1/History?symbol=BTC-USDT",
         "/api/v1/Arbitrage/funding",
         "/api/v1/Arbitrage/futures",
+        "/api/v1/Arbitrage/coins",
         "/api/v1/exchanges/health",
         "/health",
         "/openapi/v1.json"

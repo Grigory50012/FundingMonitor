@@ -19,7 +19,6 @@ public sealed class ArbitrageCalculatorTests
         Assert.NotNull(opportunity);
         Assert.Equal(-1m, opportunity.PriceSpread);
         Assert.Equal(-100m / 99.5m, opportunity.PriceSpreadPercent);
-        Assert.Equal(0.002m, opportunity.FundingRateSpread);
         Assert.Equal(219m, opportunity.AprSpread);
         Assert.Equal((3, 24), (opportunity.PaymentsA, opportunity.PaymentsB));
         Assert.Equal(ExchangeId.Parse("Bybit"), opportunity.Short.Exchange);

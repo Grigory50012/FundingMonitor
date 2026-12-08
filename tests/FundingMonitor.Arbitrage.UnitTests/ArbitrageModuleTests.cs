@@ -1,3 +1,4 @@
+using FundingMonitor.Arbitrage.GetArbitrageCoins;
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
 using FundingMonitor.Arbitrage.FundingHistory;
 using FundingMonitor.Arbitrage.GetFuturesArbitrage;
@@ -452,6 +453,31 @@ public sealed class ArbitrageModuleTests
         Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery("pumpfun", null), token));
         Assert.Equal("https://www.bybit.com/trade/usdt/PUMPFUNUSDT",
             pairs.Single(pair => pair.Symbol == "PUMP-USDT").ExchangeAUrl);
+    }
+
+    [Fact]
+    public async Task Coins_ListPairedCoinsUnderCommonNames()
+    {
+        var current = new StubCurrentMarketDataModule(
+        [
+            TestCurrentRate.Create("Binance", "1000PEPE-USDT", 0.0062m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("OKX", "PEPE-USDT", 0.0000062m, -0.0001m, -10.95m, true),
+            TestCurrentRate.Create("Bybit", "PUMPFUN-USDT", 0.0023m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("OKX", "PUMP-USDT", 0.0023m, -0.0001m, -10.95m, true),
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 100m, 0.0001m, 10.95m, true),
+            // Listed on one exchange only: nothing to pair.
+            TestCurrentRate.Create("Binance", "SOLO-USDT", 1m, 0.0001m, 10.95m, true),
+            // One ticker, two assets: the price guard keeps them apart.
+            TestCurrentRate.Create("Binance", "BB-USDT", 0.1m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("Bybit", "BB-USDT", 150m, -0.0001m, -10.95m, true)
+        ]);
+        var handler = new GetArbitrageCoinsHandler(
+            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+
+        var coins = await handler.HandleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["BTC-USDT", "PEPE-USDT", "PUMP-USDT"], coins);
     }
 
     [Fact]

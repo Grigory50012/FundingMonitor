@@ -15,7 +15,7 @@ const row = {
   symbolA: "1000XEC-USDT", symbolB: "1000XEC-USDT", multiplierA: 1000, multiplierB: 1000,
   bidPriceA: 0.005111, askPriceA: 0.005112, bidPriceB: 0.005134, askPriceB: 0.005136,
   priceSpread: 0.000022, priceSpreadPercent: 0.4294,
-  fundingRateA: -0.01726559, fundingRateB: -0.025, fundingRateSpread: 0.00773441,
+  fundingRateA: -0.01726559, fundingRateB: -0.025,
   aprA: -3781.16421, aprB: -2737.5, aprSpread: 1043.66421,
   fundingIntervalHoursA: 4, fundingIntervalHoursB: 8, paymentsA: 6, paymentsB: 3,
   shortExchange: "Bybit", longExchange: "Binance",
@@ -38,7 +38,6 @@ test("short leg becomes A with all its fields", () => {
   assert.equal(oriented.paymentsB, 6);
   assert.equal(oriented.nextFundingTimeA, "2026-12-06T20:00:00Z");
   assert.equal(oriented.lastSeenOnUtcA, "2026-12-06T15:00:05Z");
-  assert.equal(oriented.fundingRateSpread, -0.00773441);
   // Pair-level values do not change.
   assert.equal(oriented.aprSpread, row.aprSpread);
   assert.equal(oriented.priceSpreadPercent, row.priceSpreadPercent);
