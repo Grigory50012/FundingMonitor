@@ -9,7 +9,7 @@ import { buildPriceFormats } from "../../shared/lib/priceFormat";
 import type { PriceFormat } from "../../shared/lib/priceFormat";
 import type { FundingArbitrageDto } from "../../types";
 import { ExchangeLink } from "../../entities/exchange/ExchangeLink";
-import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, atRateLimit, formatRateLimit, isSelectedPair, liquidityCaption, morePairsLabel, orientShortFirst, pairSignals, PRIMARY_SIGNALS, staleAge, zoneLabel, type PairSignal, type SignalTone } from "./arbitrageTableModel";
+import { aprBreakdown, calcFundingRate, dailyFundingPercent, formatAge, formatTimeUntil, fundingEffect, atRateLimit, formatRateLimit, isSelectedPair, liquidityCaption, morePairsLabel, legMark, orientShortFirst, priceSamples, pairSignals, PRIMARY_SIGNALS, staleAge, zoneLabel, type PairSignal, type SignalTone } from "./arbitrageTableModel";
 
 export type ArbitrageRow = FundingArbitrageDto | import("../../types/generated/api").components["schemas"]["FuturesArbitrageDto"];
 
@@ -41,6 +41,9 @@ type Role = "short" | "long" | null;
 
 type Leg = {
   exchange: string;
+  /** Exchange symbol, e.g. 1000PEPE-USDT, and how many coins it stands for. */
+  symbol: string;
+  multiplier: number;
   url: string;
   bid: number;
   ask: number;
@@ -57,6 +60,8 @@ function getLeg(row: ArbitrageRow, leg: "A" | "B"): Leg {
   const role: Role = row.shortExchange === exchange ? "short" : row.longExchange === exchange ? "long" : null;
   return {
     exchange,
+    symbol: leg === "A" ? row.symbolA : row.symbolB,
+    multiplier: leg === "A" ? row.multiplierA : row.multiplierB,
     url: leg === "A" ? row.exchangeAUrl : row.exchangeBUrl,
     bid: leg === "A" ? row.bidPriceA : row.bidPriceB,
     ask: leg === "A" ? row.askPriceA : row.askPriceB,
@@ -79,6 +84,7 @@ const cellBorder = { borderColor: "var(--tg-border)" };
 /** Between the short and long rows of one pair: barely visible, so pairs read as units. */
 const innerBorder = { borderColor: "color-mix(in srgb, var(--tg-border) 35%, transparent)" };
 type CellBorder = typeof cellBorder;
+const DEFAULT_PRICE_FORMAT: PriceFormat = { fractionDigits: 2, compact: false };
 
 
 function formatInterval(hours: number | null, paymentsPerDay: number) {
@@ -89,13 +95,28 @@ function formatFundingRate(percent: number) {
   return formatPercent(percent, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 }
 
+/** Quiet "×1000" or the exchange's own ticker when it names the coin differently (1000PEPE, PUMPFUN). */
+function LegMark({ leg, coin }: { leg: Leg; coin: string }) {
+  const mark = legMark(leg.exchange, leg.symbol, leg.multiplier, coin);
+  if (mark == null) return null;
+  return (
+    <span
+      className="panel-caption tabular-nums whitespace-nowrap cursor-help"
+      style={{ color: "var(--tg-text-tertiary)" }}
+      title={mark.title}
+    >
+      {mark.label}
+    </span>
+  );
+}
+
 /** Shown only when the leg's quotes stopped updating: its prices and spread may be outdated. */
 function StaleMark({ leg, now }: { leg: Leg; now: number }) {
   const age = staleAge(leg.lastSeenOnUtc, now);
   if (age == null) return null;
   return (
     <span
-      className="absolute left-full ml-2 panel-caption font-semibold whitespace-nowrap"
+      className="panel-caption font-semibold whitespace-nowrap"
       style={{ color: "var(--tg-warning)" }}
       title={`Данные ${leg.exchange} обновлялись ${formatAge(age)} назад: цена и спред могут быть неактуальны`}
     >
@@ -104,7 +125,7 @@ function StaleMark({ leg, now }: { leg: Leg; now: number }) {
   );
 }
 
-function ExchangeCell({ leg, now, border = cellBorder }: { leg: Leg; now: number; border?: CellBorder }) {
+function ExchangeCell({ leg, coin, now, border = cellBorder }: { leg: Leg; coin: string; now: number; border?: CellBorder }) {
   return (
     <td className="px-4 py-2" style={border}>
       {/* Fixed-width group centred under the header; the badge has a fixed width so Short/Long line up. */}
@@ -116,7 +137,11 @@ function ExchangeCell({ leg, now, border = cellBorder }: { leg: Leg; now: number
           {leg.role === "long" ? "Long" : leg.role === "short" ? "Short" : "—"}
         </span>
         <ExchangeLink exchange={leg.exchange} url={leg.url} className="w-[5.5rem]" />
-        <StaleMark leg={leg} now={now} />
+        {/* Outside the centred group, so marks do not shift the badges of other rows. */}
+        <span className="absolute left-full ml-2 flex items-center gap-2">
+          <LegMark leg={leg} coin={coin} />
+          <StaleMark leg={leg} now={now} />
+        </span>
       </div>
     </td>
   );
@@ -194,7 +219,6 @@ function signedPercent(value: number, digits = 2) {
 
 /** Breakdown of the pair's APR for the tooltip; the row must be short-first. */
 function aprTitle(row: FundingArbitrageDto) {
-  if (row.shortExchange == null || row.aprSpread == null) return undefined;
   const breakdown = aprBreakdown(
     { exchange: row.exchangeA, rate: row.fundingRateA, payments: row.paymentsA, apr: row.aprA },
     { exchange: row.exchangeB, rate: row.fundingRateB, payments: row.paymentsB, apr: row.aprB },
@@ -278,7 +302,9 @@ function PriceSpread({ item, format }: { item: ArbitrageRow; format: PriceFormat
       <p className="panel-value" style={{ color }}>
         {sign}{formatPercent(Math.abs(percent), { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
       </p>
-      <p className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
+      <p className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}
+        title={item.multiplierA > 1 || item.multiplierB > 1
+          ? `Разница цен за одну монету ${item.symbol.replace(/-USDT$/, "")}` : undefined}>
         <PriceValue value={amount} format={format} showPlus />
       </p>
     </>
@@ -336,10 +362,11 @@ function PairSignals({ row }: { row: ArbitrageRow }) {
   );
 }
 
-function PairRows({ row, symbolCell, priceFormat, now, selected, onClick }: {
+function PairRows({ row, symbolCell, priceFormats, now, selected, onClick }: {
   row: ArbitrageRow;
   symbolCell: React.ReactNode;
-  priceFormat: PriceFormat;
+  /** By exchange symbol for leg prices, by coin for the spread of one coin. */
+  priceFormats: ReadonlyMap<string, PriceFormat>;
   now: number;
   selected: boolean;
   onClick?: (row: ArbitrageRow) => void;
@@ -348,6 +375,7 @@ function PairRows({ row, symbolCell, priceFormat, now, selected, onClick }: {
   const title = "fundingRateA" in view ? aprTitle(view) : undefined;
   const first = getLeg(view, "A");
   const second = getLeg(view, "B");
+  const format = (symbol: string) => priceFormats.get(symbol) ?? DEFAULT_PRICE_FORMAT;
   const handleClick = () => onClick?.(row);
   // One tbody per pair, so hover and selection colour both of its rows.
   return (
@@ -361,10 +389,10 @@ function PairRows({ row, symbolCell, priceFormat, now, selected, onClick }: {
           {symbolCell}
           <PairSignals row={view} />
         </td>
-        <ExchangeCell leg={first} now={now} border={innerBorder} />
-        <PriceCell leg={first} format={priceFormat} border={innerBorder} />
+        <ExchangeCell leg={first} coin={view.symbol} now={now} border={innerBorder} />
+        <PriceCell leg={first} format={format(first.symbol)} border={innerBorder} />
         <td className="px-4 py-3 text-center align-middle" rowSpan={2} style={cellBorder}>
-          <PriceSpread item={view} format={priceFormat} />
+          <PriceSpread item={view} format={format(view.symbol)} />
         </td>
         <FundingCells leg={first} now={now} border={innerBorder} />
         {"fundingRateA" in view && (
@@ -382,8 +410,8 @@ function PairRows({ row, symbolCell, priceFormat, now, selected, onClick }: {
         )}
       </tr>
       <tr className="border-t cursor-pointer" onClick={handleClick} style={cellBorder}>
-        <ExchangeCell leg={second} now={now} />
-        <PriceCell leg={second} format={priceFormat} />
+        <ExchangeCell leg={second} coin={view.symbol} now={now} />
+        <PriceCell leg={second} format={format(second.symbol)} />
         <FundingCells leg={second} now={now} />
       </tr>
     </tbody>
@@ -422,10 +450,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   onArbitrageClick,
   selected = null,
 }) => {
-  const priceFormats = useMemo(() => buildPriceFormats(data.flatMap((item) =>
-    [item.bidPriceA, item.askPriceA, item.bidPriceB, item.askPriceB]
-      .map((value) => ({ symbol: item.symbol, value })),
-  )), [data]);
+  const priceFormats = useMemo(() => buildPriceFormats(data.flatMap(priceSamples)), [data]);
   const [sortConfig, setSortConfig] = useLocalStorage<SortConfig>(
     futures ? "arbitrage.futures.tableSort" : STORAGE_KEYS.arbitrageSort,
     { column: futures ? "priceSpreadPercent" : "aprSpread", direction: "desc" },
@@ -605,12 +630,11 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
           </thead>
           {pagination.items.map((group) => {
               const isExpanded = expandedSymbols.has(group.symbol);
-              const priceFormat = priceFormats.get(group.symbol)!;
               return (
                 <React.Fragment key={group.symbol}>
                   <PairRows
                     row={group.best}
-                    priceFormat={priceFormat}
+                    priceFormats={priceFormats}
                     now={now}
                     selected={isSelectedPair(group.best, selected)}
                     onClick={onArbitrageClick}
@@ -640,7 +664,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                     <PairRows
                       key={`${item.symbol}-${item.exchangeA}-${item.exchangeB}`}
                       row={item}
-                      priceFormat={priceFormat}
+                      priceFormats={priceFormats}
                       now={now}
                       selected={isSelectedPair(item, selected)}
                       onClick={onArbitrageClick}

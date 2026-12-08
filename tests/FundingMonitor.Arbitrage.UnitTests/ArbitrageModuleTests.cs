@@ -1,9 +1,12 @@
 using FundingMonitor.Arbitrage.GetFundingArbitrage;
+using FundingMonitor.Arbitrage.FundingHistory;
 using FundingMonitor.Arbitrage.GetFuturesArbitrage;
 using FundingMonitor.CurrentMarketData.Contracts;
+using FundingMonitor.HistoricalRates.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -362,6 +365,129 @@ public sealed class ArbitrageModuleTests
         Assert.Empty(await handler.HandleAsync(query with { MaxAdverseAprPercent = 100m }, token));
     }
 
+    [Fact]
+    public async Task HandleAsync_PairsCoinListedPerThousandWithSingleCoin()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var current = new StubCurrentMarketDataModule(
+        [
+            TestCurrentRate.Create("Binance", "1000PEPE-USDT", 0.0101m, 0.0002m, 21.9m, true, now),
+            TestCurrentRate.Create("OKX", "PEPE-USDT", 0.00001m, 0.0001m, 10.95m, true, now)
+        ]);
+        var history = new StubHistoricalRatesModule(
+        [
+            .. Payments("Binance", "1000PEPE-USDT", now, 0.0002m),
+            .. Payments("OKX", "PEPE-USDT", now, 0.0001m),
+            // The coin's own symbol on Binance is another asset: its history must not be used.
+            .. Payments("Binance", "PEPE-USDT", now, -0.01m)
+        ]);
+        var handler = CreateHandler(current, new FundingArbitrageOptions(), history);
+        var token = TestContext.Current.CancellationToken;
+
+        var pair = Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token));
+
+        Assert.Equal("PEPE-USDT", pair.Symbol);
+        Assert.Equal(("1000PEPE-USDT", "PEPE-USDT"), (pair.SymbolA, pair.SymbolB));
+        Assert.Equal((1000, 1), (pair.MultiplierA, pair.MultiplierB));
+        // Prices stay as on the exchange; the spread compares one coin: 0.0000101 against 0.00001.
+        Assert.Equal(0.0101m, pair.BidPriceA);
+        Assert.Equal(0.0000001m, pair.PriceSpread);
+        Assert.Equal(100m * 0.0000001m / 0.00001005m, pair.PriceSpreadPercent);
+        Assert.Equal("https://www.binance.com/en/futures/1000PEPEUSDT", pair.ExchangeAUrl);
+        Assert.Equal("https://www.okx.com/en/trade-swap/pepe-usdt-swap", pair.ExchangeBUrl);
+        // History is looked up by each leg's own symbol: 0.02% − 0.01% a payment gives at most 10.95% a year,
+        // while Binance PEPE-USDT history would make it deeply negative.
+        Assert.InRange(pair.SpreadApr7d!.Value, 0.01m, 10.95m);
+        foreach (var symbol in new[] { "pepe", "1000PEPE", "PEPE-USDT", "1000pepe-usdt" })
+            Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(symbol, null), token));
+        Assert.Empty(await handler.HandleAsync(new GetFundingArbitrageQuery("1000PEP", null), token));
+    }
+
+    [Fact]
+    public async Task Pairs_SkipLegsWhosePricesPerCoinDiverge()
+    {
+        var current = new StubCurrentMarketDataModule(
+        [
+            // One name, two assets: a token on Binance, a stock on Bybit.
+            TestCurrentRate.Create("Binance", "BB-USDT", 0.1m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("Bybit", "BB-USDT", 150m, -0.0001m, -10.95m, true),
+            // A meme coin per thousand on Binance against a different asset priced like a stock.
+            TestCurrentRate.Create("Binance", "1000CAT-USDT", 0.005m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("OKX", "CAT-USDT", 559m, -0.0001m, -10.95m, true),
+            // Within the limit of 1.5: kept, however large the spread.
+            TestCurrentRate.Create("Binance", "ETH-USDT", 100m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("Bybit", "ETH-USDT", 150m, -0.0001m, -10.95m, true)
+        ]);
+        var handler = CreateHandler(current, new FundingArbitrageOptions());
+        var futures = new GetFuturesArbitrageHandler(
+            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+        var token = TestContext.Current.CancellationToken;
+
+        Assert.Equal("ETH-USDT", Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).Symbol);
+        Assert.Equal("ETH-USDT", Assert.Single(await futures.HandleAsync(new GetFuturesArbitrageQuery(null, null, null, null), token)).Symbol);
+    }
+
+    [Fact]
+    public async Task Pairs_MatchCoinListedUnderDifferentTickers()
+    {
+        var current = new StubCurrentMarketDataModule(
+        [
+            TestCurrentRate.Create("Bybit", "PUMPFUN-USDT", 0.0023m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("OKX", "PUMP-USDT", 0.0023m, -0.0001m, -10.95m, true),
+            // Caterpillar: CAT on Binance, CATSTOCK on Bybit. The meme coin 1000CAT stays apart.
+            TestCurrentRate.Create("Binance", "CAT-USDT", 563m, 0.0001m, 10.95m, true),
+            TestCurrentRate.Create("Bybit", "CATSTOCK-USDT", 564m, -0.0001m, -10.95m, true),
+            TestCurrentRate.Create("Binance", "1000CAT-USDT", 0.00117m, 0.0002m, 21.9m, true),
+            TestCurrentRate.Create("Bybit", "1000CAT-USDT", 0.00117m, -0.0001m, -10.95m, true)
+        ]);
+        var handler = CreateHandler(current, new FundingArbitrageOptions());
+        var token = TestContext.Current.CancellationToken;
+
+        var pairs = await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token);
+
+        Assert.Equal(
+            ["1000CAT-USDT 1000CAT-USDT/1000CAT-USDT", "CAT-USDT CAT-USDT/CATSTOCK-USDT", "PUMP-USDT PUMPFUN-USDT/PUMP-USDT"],
+            pairs.Select(pair => $"{pair.Symbol} {pair.SymbolA}/{pair.SymbolB}").Order(StringComparer.Ordinal));
+        Assert.All(pairs, pair => Assert.Equal((1, 1), (pair.MultiplierA, pair.MultiplierB)));
+        Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery("pumpfun", null), token));
+        Assert.Equal("https://www.bybit.com/trade/usdt/PUMPFUNUSDT",
+            pairs.Single(pair => pair.Symbol == "PUMP-USDT").ExchangeAUrl);
+    }
+
+    [Fact]
+    public async Task Futures_ComparesPricesPerCoin()
+    {
+        var current = new StubCurrentMarketDataModule(
+        [
+            TestCurrentRate.Create("Bybit", "10000SATS-USDT", 0.0004m, 0m, 0m, true),
+            TestCurrentRate.Create("OKX", "SATS-USDT", 0.000000039m, 0m, 0m, true)
+        ]);
+        var handler = new GetFuturesArbitrageHandler(
+            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+
+        var pair = Assert.Single(await handler.HandleAsync(
+            new GetFuturesArbitrageQuery("SATS", null, null, null), TestContext.Current.CancellationToken));
+
+        Assert.Equal(("SATS-USDT", 10_000, 1), (pair.Symbol, pair.MultiplierA, pair.MultiplierB));
+        Assert.Equal("Bybit", pair.ShortExchange);
+        Assert.Equal(0.000000001m, pair.PriceSpread);
+        Assert.Equal(100m * 0.000000001m / 0.0000000395m, pair.PriceSpreadPercent);
+    }
+
+    private static IEnumerable<FundingPaymentView> Payments(string exchange, string symbol, DateTimeOffset now, decimal rate) =>
+        Enumerable.Range(1, 30).Select(index => new FundingPaymentView(
+            ExchangeId.Parse(exchange), Symbol.Create(symbol), now.AddHours(-8 * index), rate));
+
+    private sealed class StubHistoricalRatesModule(IReadOnlyList<FundingPaymentView> payments) : IHistoricalRatesModule
+    {
+        public Task<IReadOnlyList<FundingPaymentView>> GetPaymentsAsync(
+            DateTimeOffset since,
+            DateTimeOffset until,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<FundingPaymentView>>(
+                payments.Where(payment => payment.FundingTime > since && payment.FundingTime <= until).ToList());
+    }
+
     private sealed class StubCurrentMarketDataModule(IReadOnlyList<CurrentMarketDataView> rates) : ICurrentMarketDataModule
     {
         public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(
@@ -371,9 +497,19 @@ public sealed class ArbitrageModuleTests
 
     private static GetFundingArbitrageHandler CreateHandler(
         ICurrentMarketDataModule currentMarketData,
-        FundingArbitrageOptions options) =>
-        new(
-            new FundingArbitrageDetector(new ArbitrageQuotes(currentMarketData, Options.Create(options), TimeProvider.System)));
+        FundingArbitrageOptions options,
+        IHistoricalRatesModule? history = null)
+    {
+        var detector = new FundingArbitrageDetector(
+            new ArbitrageQuotes(currentMarketData, Options.Create(options), TimeProvider.System));
+        if (history is null)
+            return new GetFundingArbitrageHandler(detector);
+
+        var services = new ServiceCollection().AddSingleton(history).BuildServiceProvider();
+        return new GetFundingArbitrageHandler(detector, new FundingHistoryCache(
+            services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+            NullLogger<FundingHistoryCache>.Instance));
+    }
 
     private static class TestCurrentRate
     {

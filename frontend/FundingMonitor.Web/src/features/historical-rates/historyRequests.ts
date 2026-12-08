@@ -15,3 +15,15 @@ export async function loadHistoryPerExchange<T>(
   const parts = await Promise.all(exchanges.map((exchange) => load([exchange])));
   return parts.flat();
 }
+
+/**
+ * Symbol of one history request. An exchange may list the coin under its own symbol
+ * (Binance 1000PEPE-USDT for PEPE-USDT); it applies only to a request for that exchange alone.
+ */
+export function requestSymbol(
+  symbol: string,
+  symbolByExchange: Partial<Record<string, string>> | undefined,
+  exchanges: readonly string[] | undefined,
+): string {
+  return exchanges?.length === 1 ? symbolByExchange?.[exchanges[0]] ?? symbol : symbol;
+}

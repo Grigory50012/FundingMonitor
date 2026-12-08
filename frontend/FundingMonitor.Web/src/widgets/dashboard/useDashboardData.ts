@@ -18,7 +18,8 @@ export type FilterState = {
   exchanges: ExchangeType[];
   symbol: string;
   direction?: { short: string; long: string } | null;
-  fundingLegs?: { exchange: string; url: string; intervalHours: number | null }[];
+  /** Legs of the selected pair; symbol is the exchange's own (1000PEPE-USDT), absent in filters saved before it. */
+  fundingLegs?: { exchange: string; symbol?: string; url: string; intervalHours: number | null }[];
 };
 
 export const EMPTY_ARBITRAGE_FILTERS = {
@@ -67,6 +68,9 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
   const [arbitrageAutoRefresh, setArbitrageAutoRefresh] = useState(true);
   const history = useHistoryRates({
     symbol: toUsdtSymbol(mainFilters.symbol),
+    symbolByExchange: Object.fromEntries((mainFilters.fundingLegs ?? [])
+      .filter((leg) => leg.symbol)
+      .map((leg) => [leg.exchange, leg.symbol!])),
     exchanges:
       mainFilters.exchanges.length > 0 ? mainFilters.exchanges : undefined,
     limit: 1000,

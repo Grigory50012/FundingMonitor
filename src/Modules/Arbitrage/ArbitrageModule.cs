@@ -14,7 +14,9 @@ public static class ArbitrageModule
         IConfiguration configuration)
     {
         services.AddOptions<FundingArbitrageOptions>()
-            .Bind(configuration.GetSection(FundingArbitrageOptions.SectionName));
+            .Bind(configuration.GetSection(FundingArbitrageOptions.SectionName))
+            .Validate(options => options.MaxPriceRatio > 1m, "MaxPriceRatio must be greater than 1.")
+            .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
         services.AddLogging();
         services.AddScoped<ArbitrageQuotes>();

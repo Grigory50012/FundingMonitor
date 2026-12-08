@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/historical-rates/historyR
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { loadHistoryPerExchange } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { loadHistoryPerExchange, requestSymbol } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-12-06T00:00:00Z");
@@ -66,4 +66,18 @@ test("a failed exchange request fails the whole load", async () => {
   };
 
   await assert.rejects(loadHistoryPerExchange(["Bybit", "OKX"], load), /OKX failed/);
+});
+
+test("each exchange's history is requested under its own symbol", async () => {
+  const symbols = { Binance: "1000PEPE-USDT" };
+  const requested = [];
+  await loadHistoryPerExchange(["Binance", "OKX"], async (exchanges) => {
+    requested.push(`${exchanges[0]} ${requestSymbol("PEPE-USDT", symbols, exchanges)}`);
+    return [];
+  });
+
+  assert.deepEqual(requested.sort(), ["Binance 1000PEPE-USDT", "OKX PEPE-USDT"]);
+  // A request for several exchanges at once cannot use one exchange's symbol.
+  assert.equal(requestSymbol("PEPE-USDT", symbols, ["Binance", "OKX"]), "PEPE-USDT");
+  assert.equal(requestSymbol("PEPE-USDT", symbols, undefined), "PEPE-USDT");
 });

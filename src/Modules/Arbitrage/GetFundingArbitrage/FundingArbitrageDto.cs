@@ -1,9 +1,18 @@
 namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 
+/// <summary>
+/// One funding arbitrage pair. Symbol is the coin; SymbolA/SymbolB are the exchange symbols, which may
+/// carry a contract multiplier (1000PEPE-USDT, MultiplierA = 1000). Bid and ask prices are as on the
+/// exchange; PriceSpread and PriceSpreadPercent compare the prices of one coin.
+/// </summary>
 public sealed record FundingArbitrageDto(
     string Symbol,
     string ExchangeA,
     string ExchangeB,
+    string SymbolA,
+    string SymbolB,
+    int MultiplierA,
+    int MultiplierB,
     decimal BidPriceA,
     decimal AskPriceA,
     decimal BidPriceB,
@@ -15,13 +24,13 @@ public sealed record FundingArbitrageDto(
     decimal FundingRateSpread,
     decimal AprA,
     decimal AprB,
-    decimal? AprSpread,
-    int? FundingIntervalHoursA,
-    int? FundingIntervalHoursB,
+    decimal AprSpread,
+    int FundingIntervalHoursA,
+    int FundingIntervalHoursB,
     int PaymentsA,
     int PaymentsB,
-    string? ShortExchange,
-    string? LongExchange,
+    string ShortExchange,
+    string LongExchange,
     string ExchangeAUrl,
     string ExchangeBUrl,
     DateTimeOffset NextFundingTimeA,

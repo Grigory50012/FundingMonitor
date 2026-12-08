@@ -248,6 +248,12 @@ export interface components {
             symbol: string;
             exchangeA: string;
             exchangeB: string;
+            symbolA: string;
+            symbolB: string;
+            /** Format: int32 */
+            multiplierA: number;
+            /** Format: int32 */
+            multiplierB: number;
             /** Format: double */
             bidPriceA: number;
             /** Format: double */
@@ -271,17 +277,17 @@ export interface components {
             /** Format: double */
             aprB: number;
             /** Format: double */
-            aprSpread: null | number;
+            aprSpread: number;
             /** Format: int32 */
-            fundingIntervalHoursA: null | number;
+            fundingIntervalHoursA: number;
             /** Format: int32 */
-            fundingIntervalHoursB: null | number;
+            fundingIntervalHoursB: number;
             /** Format: int32 */
             paymentsA: number;
             /** Format: int32 */
             paymentsB: number;
-            shortExchange: null | string;
-            longExchange: null | string;
+            shortExchange: string;
+            longExchange: string;
             exchangeAUrl: string;
             exchangeBUrl: string;
             /** Format: date-time */
@@ -340,6 +346,12 @@ export interface components {
             symbol: string;
             exchangeA: string;
             exchangeB: string;
+            symbolA: string;
+            symbolB: string;
+            /** Format: int32 */
+            multiplierA: number;
+            /** Format: int32 */
+            multiplierB: number;
             /** Format: double */
             bidPriceA: number;
             /** Format: double */

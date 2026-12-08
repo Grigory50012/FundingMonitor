@@ -1,9 +1,16 @@
 namespace FundingMonitor.Arbitrage.GetFuturesArbitrage;
 
+/// <summary>
+/// One futures price arbitrage pair, with symbols and prices as in <see cref="GetFundingArbitrage.FundingArbitrageDto"/>.
+/// </summary>
 public sealed record FuturesArbitrageDto(
     string Symbol,
     string ExchangeA,
     string ExchangeB,
+    string SymbolA,
+    string SymbolB,
+    int MultiplierA,
+    int MultiplierB,
     decimal BidPriceA,
     decimal AskPriceA,
     decimal BidPriceB,
