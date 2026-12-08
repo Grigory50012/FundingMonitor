@@ -1,5 +1,5 @@
 const SWAPPED_FIELDS = [
-  "exchange", "exchangeUrl", "bidPrice", "askPrice", "fundingRate", "apr",
+  "exchange", "exchangeUrl", "symbol", "multiplier", "bidPrice", "askPrice", "fundingRate", "apr",
   "fundingIntervalHours", "payments", "nextFundingTime", "lastSeenOnUtc",
   "volume24hUsd", "openInterestUsd", "fundingRateCap", "fundingRateFloor",
 ] as const;
@@ -8,12 +8,9 @@ function legKey(field: (typeof SWAPPED_FIELDS)[number], leg: "A" | "B") {
   return field === "exchangeUrl" ? `exchange${leg}Url` : `${field}${leg}`;
 }
 
-/**
- * Returns the row with the short leg as A, so every pair reads Short then Long
- * (as in the history panel). Rows without a direction are returned unchanged.
- */
-export function orientShortFirst<T extends { exchangeA: string; exchangeB: string; shortExchange?: string | null }>(row: T): T {
-  if (row.shortExchange == null || row.shortExchange !== row.exchangeB) return row;
+/** Returns the row with the short leg as A, so every pair reads Short then Long (as in the history panel). */
+export function orientShortFirst<T extends { exchangeA: string; exchangeB: string; shortExchange: string }>(row: T): T {
+  if (row.shortExchange !== row.exchangeB) return row;
   const result: Record<string, unknown> = { ...row };
   const source = row as Record<string, unknown>;
   for (const field of SWAPPED_FIELDS) {
@@ -108,12 +105,50 @@ export function zoneLabel(at: Date) {
   return `UTC${offset > 0 ? "+" : "−"}${hours}${minutes ? `:${String(minutes).padStart(2, "0")}` : ""}`;
 }
 
-type PairKey = { symbol: string; shortExchange?: string | null; longExchange?: string | null };
+/**
+ * Quiet mark next to the exchange badge when the exchange names the coin differently: "×1000" when its
+ * symbol stands for many coins (1000PEPE, SHIB1000), its own ticker otherwise (PUMPFUN for PUMP).
+ * Null when the exchange lists the coin under its common name.
+ */
+export function legMark(exchange: string, symbol: string, multiplier: number, coin: string) {
+  const base = symbol.replace(/-USDT$/, "");
+  const coinBase = coin.replace(/-USDT$/, "");
+  if (multiplier > 1) {
+    const label = multiplier >= 1_000_000 && multiplier % 1_000_000 === 0
+      ? `×${multiplier / 1_000_000}M` : `×${multiplier}`;
+    return { label, title: `На ${exchange} торгуется как ${base}: цена за ${multiplier.toLocaleString("ru")} ${coinBase}. ` +
+      "Спред цены считается за одну монету" };
+  }
+  if (base === coinBase) return null;
+  return { label: base, title: `На ${exchange} торгуется как ${base}` };
+}
+
+type PriceRow = {
+  symbol: string; symbolA: string; symbolB: string; multiplierA: number; multiplierB: number;
+  bidPriceA: number; askPriceA: number; bidPriceB: number; askPriceB: number;
+};
+
+/**
+ * Prices for choosing the number of decimals: each leg's prices under its exchange symbol
+ * (1000PEPE and PEPE differ a thousandfold), and prices of one coin under the coin for the spread.
+ */
+export function priceSamples(row: PriceRow) {
+  const legs = [
+    { symbol: row.symbolA, multiplier: row.multiplierA, prices: [row.bidPriceA, row.askPriceA] },
+    { symbol: row.symbolB, multiplier: row.multiplierB, prices: [row.bidPriceB, row.askPriceB] },
+  ];
+  return legs.flatMap(({ symbol, multiplier, prices }) => prices.flatMap((value) => [
+    { symbol, value },
+    { symbol: row.symbol, value: value / multiplier },
+  ]));
+}
+
+type PairKey = { symbol: string; shortExchange: string; longExchange: string };
 type SelectedPair = { symbol: string; short: string; long: string };
 
 /** Whether the row is the pair open in the history panel (symbol with or without -USDT, any case). */
 export function isSelectedPair(row: PairKey, selected: SelectedPair | null | undefined) {
-  if (!selected || !row.shortExchange || !row.longExchange) return false;
+  if (!selected) return false;
   const base = (symbol: string) => symbol.toUpperCase().replace(/-USDT$/, "");
   return base(row.symbol) === base(selected.symbol) &&
     row.shortExchange.toLowerCase() === selected.short.toLowerCase() &&
@@ -125,16 +160,16 @@ export type PairSignal = { key: string; text: string; tone: SignalTone; title: s
 
 type SignalRow = {
   priceSpreadPercent: number;
-  aprSpread: number | null;
+  aprSpread: number;
   fundingRateA: number;
   fundingRateB: number;
-  fundingIntervalHoursA?: number | null;
-  fundingIntervalHoursB?: number | null;
+  fundingIntervalHoursA: number;
+  fundingIntervalHoursB: number;
   spreadApr3d?: number | null;
   positiveStreakDays?: number | null;
   historyDays?: number | null;
-  shortExchange?: string | null;
-  longExchange?: string | null;
+  shortExchange: string;
+  longExchange: string;
   fundingRateCapA?: number | null;
   fundingRateFloorA?: number | null;
   fundingRateCapB?: number | null;
@@ -176,7 +211,7 @@ function rateLimitSignal(row: SignalRow): PairSignal | null {
     return { key: "limit", text: "MAX", tone: "warn",
       title: `Обе ставки у лимитов бирж (Short ${pct(legs[0].rate * 100, 4)}, лимит ${formatRateLimit(legs[0].cap, legs[0].floor)}; Long ${pct(legs[1].rate * 100, 4)}, лимит ${formatRateLimit(legs[1].cap, legs[1].floor)}): спред APR зажат лимитами и не показывает настоящий перекос рынка. Он изменится, только когда одна из ставок отойдёт от лимита` };
   }
-  const lines = legs.map((leg) => `${leg.role}${leg.exchange ? ` ${leg.exchange}` : ""}: ставка ${pct(leg.rate * 100, 4)} у лимита биржи ${formatRateLimit(leg.cap, leg.floor)} — ${leg.receives
+  const lines = legs.map((leg) => `${leg.role} ${leg.exchange}: ставка ${pct(leg.rate * 100, 4)} у лимита биржи ${formatRateLimit(leg.cap, leg.floor)} — ${leg.receives
     ? "нога получает максимум; пока перекос рынка держится, ставка обычно остаётся у лимита, но расти ей некуда"
     : "нога платит максимум; пока перекос рынка держится, ставка обычно остаётся у лимита"}`);
   return { key: "limit", text: "MAX", tone: legs.some((leg) => !leg.receives) ? "bad" : "good", title: lines.join("\n") };
@@ -206,18 +241,16 @@ export function pairSignals(row: SignalRow): PairSignal[] {
   const signals: PairSignal[] = [];
   const { fundingIntervalHoursA: shortHours, fundingIntervalHoursB: longHours } = row;
 
-  if (shortHours != null && longHours != null) {
-    signals.push(shortHours === longHours
-      ? { key: "intervals", text: "=", tone: "good", title: `Одинаковые интервалы выплат (${shortHours} ч): выплаты приходят одновременно, ноги перекрывают друг друга` }
-      : { key: "intervals", text: "≠", tone: "bad", title: `Разные интервалы: Short платит раз в ${shortHours} ч, Long — раз в ${longHours} ч. Между выплатами одна нога не перекрыта другой, сложнее считать и вести. Новичкам лучше избегать` });
-  }
+  signals.push(shortHours === longHours
+    ? { key: "intervals", text: "=", tone: "good", title: `Одинаковые интервалы выплат (${shortHours} ч): выплаты приходят одновременно, ноги перекрывают друг друга` }
+    : { key: "intervals", text: "≠", tone: "bad", title: `Разные интервалы: Short платит раз в ${shortHours} ч, Long — раз в ${longHours} ч. Между выплатами одна нога не перекрыта другой, сложнее считать и вести. Новичкам лучше избегать` });
 
   const price = row.priceSpreadPercent;
   if (price > 0) {
     signals.push({ key: "price", text: "▲", tone: "good", title: `Спред цены ${pct(price, 3)}: вход по выгодной цене, разница цен работает на вас` });
   } else if (price < 0) {
     signals.push({ key: "price", text: "▼", tone: "bad", title: `Спред цены ${pct(price, 3)}: на входе теряется часть дохода` });
-    const daily = row.aprSpread == null ? 0 : row.aprSpread / 365;
+    const daily = row.aprSpread / 365;
     const paybackDays = daily > 0 ? -price / daily : null;
     if (paybackDays != null && paybackDays > 1) {
       const shown = paybackDays >= 10 ? Math.round(paybackDays).toString() : paybackDays.toFixed(1).replace(".", ",").replace(",0", "");

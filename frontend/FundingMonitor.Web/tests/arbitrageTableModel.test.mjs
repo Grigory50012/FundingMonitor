@@ -7,11 +7,12 @@ const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableM
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals, formatUsdCompact, liquidityCaption, formatRateLimit, atRateLimit } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals, formatUsdCompact, liquidityCaption, formatRateLimit, atRateLimit, legMark, priceSamples } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 // 1000XEC from the API: Binance is A (long), Bybit is B (short).
 const row = {
-  symbol: "1000XEC-USDT", exchangeA: "Binance", exchangeB: "Bybit",
+  symbol: "XEC-USDT", exchangeA: "Binance", exchangeB: "Bybit",
+  symbolA: "1000XEC-USDT", symbolB: "1000XEC-USDT", multiplierA: 1000, multiplierB: 1000,
   bidPriceA: 0.005111, askPriceA: 0.005112, bidPriceB: 0.005134, askPriceB: 0.005136,
   priceSpread: 0.000022, priceSpreadPercent: 0.4294,
   fundingRateA: -0.01726559, fundingRateB: -0.025, fundingRateSpread: 0.00773441,
@@ -121,10 +122,10 @@ test("zone label shows the browser offset", () => {
 });
 
 test("selected pair matches symbol and direction, not just the exchanges", () => {
-  const selected = { symbol: "1000xec", short: "Bybit", long: "Binance" };
+  const selected = { symbol: "xec", short: "Bybit", long: "Binance" };
   assert.equal(isSelectedPair(row, selected), true);
   assert.equal(isSelectedPair({ ...row, shortExchange: "Binance", longExchange: "Bybit" }, selected), false);
-  assert.equal(isSelectedPair({ ...row, symbol: "XEC-USDT" }, selected), false);
+  assert.equal(isSelectedPair({ ...row, symbol: "SHIB-USDT" }, selected), false);
   assert.equal(isSelectedPair(row, null), false);
 });
 
@@ -155,8 +156,10 @@ test("streak tones and missing data", () => {
   // Under a day: hours, still red.
   assert.deepEqual(keys({ ...signalRow, positiveStreakDays: 0.76 }).filter((k) => k.endsWith("bad")), ["18ч:bad"]);
   assert.deepEqual(keys({ ...signalRow, positiveStreakDays: 0.02 }).filter((k) => k.endsWith("bad")), ["<1ч:bad"]);
-  const bare = { priceSpreadPercent: 0, aprSpread: null, fundingRateA: -0.001, fundingRateB: 0.001 };
-  assert.deepEqual(keys(bare), []);
+  // No price spread, history or limits: only the interval sign.
+  const bare = { priceSpreadPercent: 0, aprSpread: 0, fundingRateA: -0.001, fundingRateB: 0.001,
+    fundingIntervalHoursA: 8, fundingIntervalHoursB: 8 };
+  assert.deepEqual(keys(bare), ["=:good"]);
 });
 
 test("small adverse price spread is not a payback warning; spike needs both ratio and size", () => {
@@ -216,4 +219,39 @@ test("short-first orientation swaps liquidity and limits with the leg", () => {
   const oriented = orientShortFirst(withLimits);
   assert.equal(oriented.fundingRateCapA, 0.03);
   assert.equal(oriented.volume24hUsdA, 2);
+});
+
+test("short-first swaps each leg's exchange symbol and multiplier", () => {
+  const pepe = { ...row, symbol: "PEPE-USDT", symbolA: "1000PEPE-USDT", symbolB: "PEPE-USDT", multiplierA: 1000, multiplierB: 1 };
+  const oriented = orientShortFirst(pepe);
+
+  assert.equal(oriented.symbol, "PEPE-USDT");
+  assert.deepEqual([oriented.symbolA, oriented.multiplierA], ["PEPE-USDT", 1]);
+  assert.deepEqual([oriented.symbolB, oriented.multiplierB], ["1000PEPE-USDT", 1000]);
+});
+
+test("leg mark shows the multiplier or the exchange's own ticker", () => {
+  assert.equal(legMark("OKX", "PEPE-USDT", 1, "PEPE-USDT"), null);
+  assert.deepEqual(legMark("Binance", "1000PEPE-USDT", 1000, "PEPE-USDT"), {
+    label: "×1000",
+    title: `На Binance торгуется как 1000PEPE: цена за ${(1000).toLocaleString("ru")} PEPE. Спред цены считается за одну монету`,
+  });
+  assert.equal(legMark("Binance", "1MBABYDOGE-USDT", 1_000_000, "BABYDOGE-USDT").label, "×1M");
+  assert.equal(legMark("Bybit", "10000SATS-USDT", 10_000, "SATS-USDT").label, "×10000");
+  // A suffix multiplier names the coin from the pair, not from the ticker.
+  assert.match(legMark("Bybit", "SHIB1000-USDT", 1000, "SHIB-USDT").title, /как SHIB1000: цена за .* SHIB\./);
+  assert.deepEqual(legMark("Bybit", "PUMPFUN-USDT", 1, "PUMP-USDT"), { label: "PUMPFUN", title: "На Bybit торгуется как PUMPFUN" });
+});
+
+test("price samples keep each leg under its own symbol and the coin price for the spread", () => {
+  const samples = priceSamples({
+    symbol: "PEPE-USDT", symbolA: "1000PEPE-USDT", symbolB: "PEPE-USDT", multiplierA: 1000, multiplierB: 1,
+    bidPriceA: 0.01, askPriceA: 0.012, bidPriceB: 0.00001, askPriceB: 0.000011,
+  });
+
+  // OKX lists one coin, so its symbol is the coin's and both its samples are prices of one coin.
+  assert.deepEqual(samples.map(({ symbol, value }) => `${symbol} ${value}`), [
+    "1000PEPE-USDT 0.01", "PEPE-USDT 0.00001", "1000PEPE-USDT 0.012", "PEPE-USDT 0.000012",
+    "PEPE-USDT 0.00001", "PEPE-USDT 0.00001", "PEPE-USDT 0.000011", "PEPE-USDT 0.000011",
+  ]);
 });

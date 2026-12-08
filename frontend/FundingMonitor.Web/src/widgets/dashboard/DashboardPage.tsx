@@ -21,8 +21,8 @@ import { EMPTY_ARBITRAGE_FILTERS, useDashboardData } from "./useDashboardData";
 
 function getFundingLegs(row: ArbitrageRow) {
   return [
-    { exchange: row.exchangeA, url: row.exchangeAUrl, intervalHours: "fundingIntervalHoursA" in row ? row.fundingIntervalHoursA : null, nextFundingTime: "nextFundingTimeA" in row ? row.nextFundingTimeA : null },
-    { exchange: row.exchangeB, url: row.exchangeBUrl, intervalHours: "fundingIntervalHoursB" in row ? row.fundingIntervalHoursB : null, nextFundingTime: "nextFundingTimeB" in row ? row.nextFundingTimeB : null },
+    { exchange: row.exchangeA, symbol: row.symbolA, url: row.exchangeAUrl, intervalHours: "fundingIntervalHoursA" in row ? row.fundingIntervalHoursA : null, nextFundingTime: "nextFundingTimeA" in row ? row.nextFundingTimeA : null },
+    { exchange: row.exchangeB, symbol: row.symbolB, url: row.exchangeBUrl, intervalHours: "fundingIntervalHoursB" in row ? row.fundingIntervalHoursB : null, nextFundingTime: "nextFundingTimeB" in row ? row.nextFundingTimeB : null },
   ];
 }
 
@@ -96,9 +96,7 @@ export function DashboardPage() {
     setMainFilters({
       symbol: row.symbol.replace(/-USDT$/, ""),
       exchanges: [row.exchangeA, row.exchangeB] as ExchangeType[],
-      direction: row.shortExchange && row.longExchange
-        ? { short: row.shortExchange, long: row.longExchange }
-        : null,
+      direction: { short: row.shortExchange, long: row.longExchange },
       fundingLegs: getFundingLegs(row),
     });
   }
@@ -146,7 +144,7 @@ export function DashboardPage() {
 
     return {
       ...leg,
-      url: live?.url || saved?.url || getFallbackTradeUrl(leg.exchange, historySymbol),
+      url: live?.url || saved?.url || getFallbackTradeUrl(leg.exchange, saved?.symbol ?? historySymbol),
       intervalHours: currentMinutes != null ? currentMinutes / 60 : undefined,
       intervalChanges: changes.join("; "),
     };
@@ -355,7 +353,7 @@ export function DashboardPage() {
                     <p className="font-semibold">Колонки</p>
                     <p><strong className="text-[var(--tg-negative)]">Short</strong> / <strong className="text-[var(--tg-positive)]">Long</strong> — на какой бирже открывать шорт и лонг. Short — биржа с более высоким APR.</p>
                     <p><strong>Цена в стакане</strong> — цена входа: bid для Short (продаём), ask для Long (покупаем). Под ней объём торгов за 24 ч и открытый интерес (OI) на бирже; <span className="text-[var(--tg-warning)]">оранжевый объём</span> — меньше $1M, войти крупно сложно; <span className="text-[var(--tg-negative)]">красный</span> — меньше $100K, даже небольшая позиция сдвинет цену.</p>
-                    <p><strong>Спред цены</strong> — bid Short − ask Long в процентах и долларах. Плюс — вход по выгодной цене.</p>
+                    <p><strong>Спред цены</strong> — bid Short − ask Long в процентах и долларах. Плюс — вход по выгодной цене. Если биржа торгует монету пачкой («×1000» у бейджа, например 1000PEPE), её цена в стакане — за 1000 монет, а спред считается за одну. Тикер у бейджа (например, PUMPFUN) — монета называется на этой бирже иначе.</p>
                     <p><strong>Ставка финансирования</strong> — ставка за одну выплату: <span className="text-[var(--tg-positive)]">зелёная</span> — нога получает, <span className="text-[var(--tg-negative)]">красная</span> — платит. Под ней интервал и число выплат в день.</p>
                     <p><strong>Время выплат</strong> — ближайшая выплата в часовом поясе браузера и сколько до неё осталось.</p>
                     <p><strong>Доход в сутки</strong> — фандинг пары за сутки при текущих ставках (APR / 365).</p>
