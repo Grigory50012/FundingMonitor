@@ -26,7 +26,10 @@ public static class CurrentMarketDataModule
             services.AddControllers().AddApplicationPart(typeof(FundingRatesController).Assembly);
 
             services.AddOptions<CurrentDataCollectionOptions>()
-                .Bind(configuration.GetSection(CurrentDataCollectionOptions.SectionName));
+                .Bind(configuration.GetSection(CurrentDataCollectionOptions.SectionName))
+                .Validate(options => options.UpdateIntervalSeconds > 0, "UpdateIntervalSeconds must be positive.")
+                .Validate(options => options.DeactivateMissingAfterMinutes > 0, "DeactivateMissingAfterMinutes must be positive.")
+                .ValidateOnStart();
             services.AddScoped<CurrentFundingRateCollector>();
             services.AddHostedService<CurrentCollectionBackgroundService>();
 

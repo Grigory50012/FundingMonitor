@@ -261,9 +261,6 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
             ["CurrentDataCollectionOptions:UpdateIntervalSeconds"] = "3600",
             ["CurrentMarketDataOutbox:PollIntervalSeconds"] = "1",
             ["HistoricalDataCollectionOptions:DefaultConcurrencyPerExchange"] = "1",
-            ["HistoricalDataCollectionOptions:ExchangeConcurrency:Binance"] = "1",
-            ["HistoricalDataCollectionOptions:ExchangeConcurrency:Bybit"] = "1",
-            ["HistoricalDataCollectionOptions:ExchangeConcurrency:OKX"] = "1",
             ["HistoricalDataCollectionOptions:RetryDelaySeconds"] = "1"
         });
         builder.Services.AddSingleton<IExchangeMarketDataModule>(_market);

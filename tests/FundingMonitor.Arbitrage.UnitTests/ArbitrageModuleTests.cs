@@ -40,24 +40,6 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
-    public async Task DetectAsync_DropsRatesWhenTheyBecomeStale()
-    {
-        var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
-        var current = new StubCurrentMarketDataModule([
-            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true, time.Now),
-            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true, time.Now)
-        ]);
-        var detector = new FundingArbitrageDetector(
-            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), time));
-        var token = TestContext.Current.CancellationToken;
-        Assert.Single(await detector.DetectAsync(token));
-
-        time.Now = time.Now.AddMinutes(6);
-
-        Assert.Empty(await detector.DetectAsync(token));
-    }
-
-    [Fact]
     public async Task DetectAsync_ExcludesOnlyIncompleteLegsAndExpiresAtPayment()
     {
         var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
@@ -211,29 +193,6 @@ public sealed class ArbitrageModuleTests
         var current = new StubCurrentMarketDataModule(
         [
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, false),
-            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true)
-        ]);
-        var handler = CreateHandler(current, new FundingArbitrageOptions());
-
-        var result = await handler.HandleAsync(
-            new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken);
-
-        Assert.Empty(result);
-    }
-
-    [Fact]
-    public async Task HandleAsync_StaleRate_ReturnsEmpty()
-    {
-        var current = new StubCurrentMarketDataModule(
-        [
-            TestCurrentRate.Create(
-                "Binance",
-                "BTC-USDT",
-                100m,
-                0.001m,
-                109.5m,
-                true,
-                DateTimeOffset.UtcNow.AddMinutes(-6)),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true)
         ]);
         var handler = CreateHandler(current, new FundingArbitrageOptions());

@@ -28,8 +28,8 @@ public static class HistoricalRatesModule
 
             services.AddOptions<HistoricalDataCollectionOptions>()
                 .Bind(configuration.GetSection(HistoricalDataCollectionOptions.SectionName))
-                .Validate(options => options.DefaultConcurrencyPerExchange >= 0)
-                .Validate(options => options.ExchangeConcurrency.Values.All(value => value >= 0))
+                // Zero workers would leave an exchange's queue growing with nobody to consume it.
+                .Validate(options => options.DefaultConcurrencyPerExchange > 0, "DefaultConcurrencyPerExchange must be positive.")
                 .Validate(options => options.MaxRetries >= 0)
                 .Validate(options => options.RetryDelaySeconds > 0)
                 .ValidateOnStart();

@@ -20,7 +20,7 @@ internal sealed class HistoricalCollectionBackgroundService(
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var workers = ExchangeId.Supported.SelectMany(exchange =>
-            Enumerable.Range(1, Math.Max(0, options.Value.GetConcurrency(exchange)))
+            Enumerable.Range(1, options.Value.DefaultConcurrencyPerExchange)
                 .Select(worker => RunWorkerAsync(exchange, $"{exchange.Value.ToLowerInvariant()}-{worker}", stoppingToken)));
         return Task.WhenAll(workers);
     }

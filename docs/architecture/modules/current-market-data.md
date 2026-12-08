@@ -28,7 +28,7 @@ flowchart LR
 
 ## Периодический сбор CollectCurrentMarketData
 
-`CurrentCollectionBackgroundService` запускает отдельный цикл для Binance, Bybit и OKX. У каждого цикла свой таймер и DI scope на опрос. В `ApiHost/appsettings.json` интервал настроен на 5 секунд. Следующий опрос биржи начинается после завершения предыдущего. Готовый снимок сохраняется сразу, пока остальные биржи могут ещё отвечать.
+`CurrentCollectionBackgroundService` запускает отдельный цикл для Binance, Bybit и OKX. У каждого цикла свой таймер и DI scope на опрос. Интервал `UpdateIntervalSeconds` — 5 секунд; на нём основаны расчёт лимита запросов Binance и частота обновления фронтенда. Интервал и порог `DeactivateMissingAfterMinutes` должны быть больше 0, это проверяется при запуске. Следующий опрос биржи начинается после завершения предыдущего. Готовый снимок сохраняется сразу, пока остальные биржи могут ещё отвечать.
 
 ```mermaid
 sequenceDiagram
