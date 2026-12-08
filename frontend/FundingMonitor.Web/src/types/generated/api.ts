@@ -199,8 +199,6 @@ export interface paths {
                     symbol?: string;
                     exchanges?: string;
                     from?: string;
-                    to?: string;
-                    limit?: number;
                 };
                 header?: never;
                 path?: never;

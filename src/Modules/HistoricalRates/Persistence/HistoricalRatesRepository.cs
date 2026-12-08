@@ -93,9 +93,8 @@ internal sealed class HistoricalRatesRepository(
         }
         if (query.From is not null)
             databaseQuery = databaseQuery.Where(item => item.FundingTime >= query.From);
-        if (query.To is not null)
-            databaseQuery = databaseQuery.Where(item => item.FundingTime <= query.To);
-        databaseQuery = databaseQuery.OrderByDescending(item => item.FundingTime).Take(query.Limit);
+        // No row limit: retention bounds a symbol's history (90 days of hourly payments is 2160 rows per exchange).
+        databaseQuery = databaseQuery.OrderByDescending(item => item.FundingTime);
 
         return (await databaseQuery.ToListAsync(cancellationToken)).Select(item =>
             new HistoricalFundingRate(

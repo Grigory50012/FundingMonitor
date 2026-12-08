@@ -1,9 +1,7 @@
 /**
- * The history API returns the newest `limit` rows across all requested
- * exchanges combined. Two hourly exchanges produce 48 rows a day, so a single
- * 1000-row request covers only ~20.8 days and cuts the 21- and 30-day charts.
- * Requesting each exchange separately gives every exchange its own limit
- * (1000 hourly payments ≈ 41 days).
+ * History is requested per exchange: each exchange may list the coin under its own symbol
+ * (see `requestSymbol`), and a failed exchange fails the whole load, so the chart never
+ * shows one leg without the other.
  */
 export async function loadHistoryPerExchange<T>(
   exchanges: readonly string[] | undefined,
@@ -26,4 +24,9 @@ export function requestSymbol(
   exchanges: readonly string[] | undefined,
 ): string {
   return exchanges?.length === 1 ? symbolByExchange?.[exchanges[0]] ?? symbol : symbol;
+}
+
+/** Start of the history window: the chart and the APR table cover at most `days` days back from `now`. */
+export function historySince(now: number, days: number): string {
+  return new Date(now - days * 86_400_000).toISOString();
 }
