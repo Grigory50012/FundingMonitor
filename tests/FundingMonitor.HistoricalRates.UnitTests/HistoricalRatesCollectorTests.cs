@@ -49,6 +49,9 @@ public sealed class HistoricalRatesCollectorTests
         public Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(
             PaymentsQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<IReadOnlyList<LatestPayment>> GetLatestPaymentsAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public int Writes { get; private set; }
 
         public Task StoreHistoryAsync(IReadOnlyCollection<HistoricalFundingRate> rates, CancellationToken cancellationToken)

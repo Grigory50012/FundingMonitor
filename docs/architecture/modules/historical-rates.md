@@ -1,12 +1,12 @@
 # HistoricalRates
 
-`HistoricalRates` получает задания из RabbitMQ, запрашивает историю funding rates через `ExchangeIntegration`, сохраняет её идемпотентным upsert и предоставляет HTTP API истории. Модуль владеет schema `historical_rates` и не читает таблицы `CurrentMarketData`.
+`HistoricalRates` раз в минуту находит контракты, у которых в истории не хватает последней выплаты, запрашивает их историю funding rates через `ExchangeIntegration`, сохраняет её идемпотентным upsert и предоставляет HTTP API истории. Модуль владеет schema `historical_rates` и не читает таблицы `CurrentMarketData`: список контрактов он получает через `ICurrentMarketDataModule`.
 
 ## Сценарии и границы
 
 ```mermaid
 flowchart LR
-    MQ[RabbitMQ / FundingRateChangedIntegrationEvent] --> C[CollectHistoricalRates]
+    CM[CurrentMarketData.Contracts] -->|активные контракты| C[CollectHistoricalRates]
     C --> EI[ExchangeIntegration.Contracts]
     C -->|upsert| DB[(historical_rates)]
     HTTP[HTTP client] --> H[GetHistory]
@@ -19,94 +19,60 @@ flowchart LR
 | Каталог | Главное содержимое |
 | --- | --- |
 | `GetHistory` | HTTP-выдача истории с фильтрами |
-| `CollectHistoricalRates` | Воркеры RabbitMQ, топология и health check, сохранение выплат, retry и DLQ |
+| `CollectHistoricalRates` | Цикл сбора, расписание «что пора собрать», чтение и сохранение окна истории |
 | `CleanupHistoricalRates` | Расписание и удаление старых выплат |
 | `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период `[since, until]` |
-| `Persistence` | Общие DbContext, миграции и `IHistoricalRatesRepository`: запись выплат и один метод чтения `GetPaymentsAsync(PaymentsQuery)` для обоих срезов |
+| `Persistence` | Общие DbContext, миграции и `IHistoricalRatesRepository`: запись выплат, последняя выплата каждого контракта и один метод чтения `GetPaymentsAsync(PaymentsQuery)` для обоих срезов |
 
-Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`. Воркер получает `FundingRateChangedIntegrationEvent` из `CurrentMarketData.Contracts`. Обработчик сообщения передаёт биржу и символ напрямую в `HistoricalRatesCollector`.
+Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`, а к текущим ставкам — через `CurrentMarketData.Contracts`. Решение и его альтернативы описаны в [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).
 
-## Topology и workers
+## Сбор истории
 
-В `CollectHistoricalRates/` находятся обработчик, параметры сбора, классификация ошибок, воркеры и настройка RabbitMQ.
-
-```mermaid
-flowchart LR
-    X[current-rates.events<br/>durable direct exchange]
-    X -->|funding-rate.changed.binance| B[historical-rates.collect.binance]
-    X -->|funding-rate.changed.bybit| Y[historical-rates.collect.bybit]
-    X -->|funding-rate.changed.okx| O[historical-rates.collect.okx]
-    X -->|historical-rates.dead| D[historical-rates.dead]
-    B --> BW[Binance worker pool]
-    Y --> YW[Bybit worker pool]
-    O --> OW[OKX worker pool]
-```
-
-Сборщик и топология RabbitMQ берут список бирж из `ExchangeId.Supported`. Для каждой биржи приложение создаёт очередь сбора. Все очереди используют тип durable classic. В `appsettings.json` настройка `DefaultConcurrencyPerExchange` задаёт 10 воркеров на каждую биржу; значение должно быть больше 0, иначе очередь биржи росла бы без обработчика. Каждый воркер использует собственный канал, `prefetch=1` и ручное подтверждение. Он держит не более одного сообщения без ACK, поэтому блокировка Binance не занимает воркеры Bybit и OKX.
-
-Имя exchange, тип и версия сообщения и формат routing key объявлены один раз в `FundingRateChangedIntegrationEvent` (`CurrentMarketData.Contracts`); их используют и Outbox-издатель, и `RabbitMqTopology`. Модуль сам подключает транспорт `AddFundingMonitorMessaging`; повторный вызов из другого модуля ничего не регистрирует. Topology создаётся при старте до запуска consumers. `/health` пассивно проверяет exchange и четыре очереди с timeout 5 секунд; он не проверяет bindings, количество consumers или API бирж.
-
-## Успешная обработка
-
-`RunChannelAsync` открывает канал и поддерживает подписку. `HandleDeliveryAsync` обрабатывает одну доставку в отдельном DI scope и отправляет ACK, если процессор подтвердил результат. `ReadMessage` проверяет данные сообщения и читает число попыток из заголовка.
+`HistoryCollectionBackgroundService` раз в минуту читает активные контракты через `ICurrentMarketDataModule` и для каждой биржи запускает свой проход. Проход биржи, который ещё не закончился (например, биржа ограничила частоту запросов), в следующую минуту не запускается повторно, а остальные биржи его не ждут. Внутри прохода одновременно выполняется не больше `HistoricalDataCollectionOptions:DefaultConcurrencyPerExchange` запросов (по умолчанию 10); значение должно быть больше 0.
 
 ```mermaid
 sequenceDiagram
-    participant Q as Очередь биржи
-    participant W as HistoricalCollectionBackgroundService
-    participant P as HistoricalMessageProcessor
+    participant T as HistoryCollectionBackgroundService
+    participant CM as ICurrentMarketDataModule
+    participant S as HistoryCollectionSchedule
     participant H as HistoricalRatesCollector
     participant EI as ExchangeIntegration.Contracts
     participant DB as historical_rates
-    Q->>W: FundingRateChangedIntegrationEvent
-    W->>W: Проверить envelope, version, type, EventId и exchange
-    W->>P: ProcessAsync(event, retryCount)
-    P->>H: CollectAsync(exchange, symbol)
-    H->>EI: История за 31 день
-    EI-->>H: HistoricalRatePoint[]
-    H->>DB: Atomic batch upsert
-    DB-->>H: Commit
-    H-->>P: Успех
-    P-->>W: Ack
-    W->>Q: BasicAck
-```
-
-`NextFundingTime` в событии служит триггером на стороне `CurrentMarketData`, но `HistoricalRates` не восстанавливает состояние на этот момент. Handler при каждом событии запрашивает всю историю за последний 31 день (`HistoricalRatesCollector.HistoryDays`): 30 дней, которые показывает фронтенд, и выплата перед ними. Глубина задана в коде, а не в настройках: окно должно помещаться в одну страницу Binance. Поэтому пропуск в любом месте окна, например после недоступности биржи, закрывается следующим событием этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
-
-Inbox отсутствует. Повторная доставка того же `EventId` снова вызывает API биржи. Batch upsert по `(Exchange, NormalizedSymbol, FundingTime)` атомарно вставляет новые точки, а существующую строку обновляет (`FundingRate` и `CollectedOnUtc`), только если биржа изменила ставку. Поэтому повторное чтение всего окна не перезаписывает неизменённые строки и не нагружает VACUUM. Пустой успешный ответ не выполняет SQL и также допускает ACK.
-
-## Retry, DLQ и malformed messages
-
-```mermaid
-sequenceDiagram
-    participant Q as Исходная очередь
-    participant P as HistoricalMessageProcessor
-    participant X as current-rates.events
-    participant D as historical-rates.dead
-    Q->>P: Сообщение с x-retry-count
-    alt Transient error и retryCount < MaxRetries
-        P->>P: Wait RetryDelaySeconds
-        P->>X: Publish копию в routing key биржи
-        X-->>P: Confirmed и не returned
-        P->>Q: ACK original
-    else Permanent error или retries исчерпаны
-        P->>X: Publish копию в historical-rates.dead
-        X-->>P: Confirmed и не returned
-        P->>Q: ACK original
-    else Replacement не подтверждён или shutdown
-        P-->>Q: Оставить original unacked
+    T->>DB: При старте: последняя выплата каждого контракта
+    T->>S: Seed
+    loop Каждую минуту
+        T->>CM: Активные контракты
+        T->>S: SelectDue(биржа)
+        par Каждая биржа, до N запросов одновременно
+            T->>H: CollectAsync(exchange, symbol)
+            H->>EI: История за 31 день
+            EI-->>H: HistoricalRatePoint[]
+            H->>DB: Atomic batch upsert
+            H-->>T: Время последней выплаты
+            T->>S: RecordSuccess / RecordFailure
+        end
     end
 ```
 
-По умолчанию разрешено 3 retries с задержкой 30 секунд. Timeout, HTTP 408/429/5xx, rate limit и прочие availability failures повторяются. Ошибки validation/not found/conflict, authentication и geographic restriction сразу направляются в DLQ. Некорректный JSON или envelope публикуется в DLQ как `MalformedHistoricalMessage` с исходным body в Base64. Исходное сообщение получает ACK только после confirmed-публикации replacement; иначе channel закрывается, и broker возвращает unacked delivery.
+**Что пора собрать** решает `HistoryCollectionSchedule`. Последняя наступившая выплата контракта — `NextFundingTime − FundingIntervalHours`. Контракт ждёт сбора, если в истории нет выплаты не раньше этого момента с допуском в минуту (биржи ставят время выплаты с разбросом в миллисекунды) или истории по нему ещё нет. У контракта без известного интервала сравнивать не с чем, и его история обновляется раз в 8 часов. Последняя сохранённая выплата каждого контракта читается из базы один раз при старте (`GetLatestPaymentsAsync`) и дальше хранится в памяти.
 
-Время создания envelope для `MalformedHistoricalMessage` берётся из внедрённого `TimeProvider`. Unit-тест проверяет timestamp с помощью `FakeTimeProvider`.
+**Окно.** Каждый сбор запрашивает всю историю за последний 31 день (`HistoricalRatesCollector.HistoryDays`): 30 дней, которые показывает фронтенд, и выплата перед ними. Глубина задана в коде, а не в настройках: окно должно помещаться в одну страницу Binance. Поэтому пропуск в любом месте окна, например после недоступности биржи или остановки приложения, закрывается следующим сбором этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
 
-Когда биржа возвращает ошибку, сборщик сохраняет её код и тип во вложенном исключении `HistoricalRatesCollector.ExchangeRequestException`. По этим полям обработчик выбирает повтор или DLQ.
+**Запись.** Batch upsert по `(Exchange, NormalizedSymbol, FundingTime)` атомарно вставляет новые точки, а существующую строку обновляет (`FundingRate` и `CollectedOnUtc`), только если биржа изменила ставку. Поэтому повторное чтение всего окна не перезаписывает неизменённые строки и не нагружает VACUUM. Пустой ответ не выполняет SQL.
 
-При остановке приложения ожидание перед повтором прерывается, и исходное сообщение остаётся без ACK. В логах запланированный повтор отмечается как `Warning`, а подтверждённая отправка в DLQ как `Error`.
+## Повторы и паузы
 
-Восстановление после обрыва связи с RabbitMQ выполняет приложение, встроенное восстановление клиента выключено: `RabbitMqConnection` заменяет закрытое соединение, издатель пересоздаёт свой channel, а worker пересоздаёт channel и consumer после shutdown и после `AsyncEventingBasicConsumer.UnregisteredAsync`. Проверено перезапуском брокера: все 30 consumers и публикация восстанавливаются за несколько секунд. Второй сигнал важен при `basic.cancel`: удаление очереди может отменить consumer, не закрывая channel. После неожиданного disconnect worker ждёт 5 секунд перед новой попыткой, после остальных перезапусков — 1 секунду. Пауза нужна, когда сообщение остаётся без ACK: broker сразу доставляет его снова, и без паузы постоянная ошибка, например неподтверждённая публикация в DLQ, превратилась бы в непрерывный цикл.
+Отдельной очереди повторов нет: несобранный контракт остаётся «ждущим» и попадает в один из следующих проходов.
+
+- **Выплата ещё не опубликована.** Биржа ответила, но нужной выплаты в ответе нет. Контракт повторяется через 1 минуту, затем пауза удваивается до часа. Так ведут себя, например, контракты на акции Binance: биржа указывает часовой интервал, а платят они только в часы работы биржи акций.
+- **Ошибка по контракту** (таймаут, сеть, неверный символ) — та же растущая пауза от 1 минуты до часа.
+- **Ошибка всей биржи** (`Exchange.RateLimited`, `GeoRestricted`, `AccessDenied`, `Authentication`) останавливает проход и ставит биржу на паузу на 15 минут. Иначе, например, при гео-блокировке Binance каждый проход тратил бы лимит запросов на заведомо неудачные запросы.
+
+Пауза относится к выплате, которую контракт ждал: когда наступает следующая выплата, контракт собирается сразу, без остатка паузы. Когда биржа возвращает ошибку, сборщик сохраняет её код во вложенном исключении `HistoricalRatesCollector.ExchangeRequestException`; по коду цикл отличает ошибку биржи от ошибки контракта.
+
+**Логи.** Каждый непустой проход пишет итог по бирже на уровне `Information`: сколько контрактов ждали сбора, сколько собрано, сколько ещё не опубликовано и сколько с ошибкой. Пауза биржи — `Warning` с кодом ошибки. Ошибка по контракту — `Debug`, а когда пауза контракта дошла до часа — `Warning` («не собирается дольше часа»). Ошибка чтения контрактов или стартового чтения истории пропускает проход с `Warning`; следующий проход через минуту.
+
+При остановке приложения идущие запросы отменяются и ничего не записывают; после запуска цикл найдёт пропущенное сам.
 
 ## Чтение истории
 
@@ -140,12 +106,11 @@ Backend не рассчитывает исторический APR. Frontend п�
 
 ## Основные файлы и проверки
 
-- [Воркеры RabbitMQ](../../../src/Modules/HistoricalRates/CollectHistoricalRates/HistoricalCollectionBackgroundService.cs)
-- [Обработка сообщения и правила повтора](../../../src/Modules/HistoricalRates/CollectHistoricalRates/HistoricalMessageProcessor.cs)
+- [Цикл сбора](../../../src/Modules/HistoricalRates/CollectHistoricalRates/HistoryCollectionBackgroundService.cs) и [расписание «что пора собрать»](../../../src/Modules/HistoricalRates/CollectHistoricalRates/HistoryCollectionSchedule.cs)
 - [Сбор истории](../../../src/Modules/HistoricalRates/CollectHistoricalRates/HistoricalRatesCollector.cs)
 - [Repository и upsert](../../../src/Modules/HistoricalRates/Persistence/HistoricalRatesRepository.cs)
 - [Выдача истории](../../../src/Modules/HistoricalRates/GetHistory/HistoryController.cs)
 - [Очистка истории](../../../src/Modules/HistoricalRates/CleanupHistoricalRates/HistoricalRatesCleanupService.cs) и [тесты расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoricalRatesCleanupTests.cs)
-- [Unit tests](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoricalMessageProcessorTests.cs) и [integration tests](../../../tests/FundingMonitor.HistoricalRates.IntegrationTests/Persistence/HistoricalPersistenceTests.cs)
+- Unit tests [расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoryCollectionScheduleTests.cs) и [цикла](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoryCollectionBackgroundServiceTests.cs) и [integration tests](../../../tests/FundingMonitor.HistoricalRates.IntegrationTests/Persistence/HistoricalPersistenceTests.cs)
 
-См. также [сквозные сценарии](../scenarios.md), [схему БД](../../database-schema.md), [ADR 0010](../../adr/0010-rabbitmq-for-parallel-historical-collection.md) и [ADR 0013](../../adr/0013-simple-outbox-without-inbox.md).
+См. также [сквозные сценарии](../scenarios.md), [схему БД](../../database-schema.md), [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).

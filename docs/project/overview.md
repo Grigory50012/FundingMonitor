@@ -21,7 +21,7 @@ FundingMonitor отслеживает funding rates на криптовалют�
 
 - Backend API на .NET.
 - Хранение данных в PostgreSQL.
-- Независимые RabbitMQ-очереди исторического сбора для Binance, Bybit и OKX.
+- Сбор истории выплат циклом раз в минуту, независимо по каждой бирже.
 - Frontend на React/Vite.
 - Документация в Markdown, управляемая через Obsidian.
 

@@ -1,9 +1,5 @@
-using Microsoft.Extensions.Logging;
 using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
 using FundingMonitor.CurrentMarketData.Persistence;
-using FundingMonitor.CurrentMarketData.PublishPendingEvents;
-using FundingMonitor.Messaging;
-using FundingMonitor.Messaging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +35,7 @@ public sealed class CurrentMarketDataPostgreSqlFixture : IAsyncLifetime
     {
         await using var context = await CreateDbContextAsync();
         await context.Database.ExecuteSqlRawAsync(
-            "TRUNCATE TABLE current_rates.\"CurrentFundingRates\", current_rates.\"OutboxMessages\" RESTART IDENTITY CASCADE");
+            "TRUNCATE TABLE current_rates.\"CurrentFundingRates\" RESTART IDENTITY CASCADE");
     }
 
     public Task<CurrentMarketDataDbContext> CreateDbContextAsync()
@@ -72,47 +68,4 @@ public sealed class CurrentMarketDataPostgreSqlFixture : IAsyncLifetime
 
         return ValueTask.FromResult(services.BuildServiceProvider().CreateAsyncScope());
     }
-
-    internal async Task SeedOutboxAsync(OutboxMessage message)
-    {
-        await using var context = await CreateDbContextAsync();
-        context.OutboxMessages.Add(message);
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-    }
-
-    internal ValueTask<OutboxPublisherTestScope> CreatePublisherScopeAsync(
-        IMessagePublisher publisher,
-        DateTimeOffset now, ILogger<OutboxPublisher>? logger = null)
-    {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        if (logger is not null) services.AddSingleton(logger);
-        services.AddSingleton<IMessagePublisher>(publisher);
-        services.AddSingleton<TimeProvider>(new FixedTimeProvider(now));
-        services.Configure<OutboxOptions>(options =>
-        {
-            options.BatchSize = 10;
-        });
-        services.AddDbContextFactory<CurrentMarketDataDbContext>(options =>
-            options.UseNpgsql(ConnectionString));
-        services.AddSingleton<OutboxPublisher>();
-        var provider = services.BuildServiceProvider();
-        return ValueTask.FromResult(new OutboxPublisherTestScope(
-            provider,
-            provider.GetRequiredService<OutboxPublisher>()));
-    }
-}
-
-internal sealed class OutboxPublisherTestScope(
-    ServiceProvider provider,
-    OutboxPublisher publisher) : IAsyncDisposable
-{
-    public OutboxPublisher Publisher { get; } = publisher;
-
-    public ValueTask DisposeAsync() => provider.DisposeAsync();
-}
-
-internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-{
-    public override DateTimeOffset GetUtcNow() => now;
 }

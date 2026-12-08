@@ -26,12 +26,6 @@
 
 Уникальный индекс `(NormalizedSymbol, Exchange)` защищает бизнес-ключ. Индекс `(IsActive, BaseAsset)` поддерживает выдачу активных ставок. Чтение current rates дополнительно требует `LastSeenOnUtc >= now - DeactivateMissingAfterMinutes`; просроченные значения исключаются из выдачи даже при неудачных опросах биржи, но остаются в БД. При успешном snapshot отсутствующие просроченные пары получают `IsActive = false`; повторное появление обновляет timestamp и активирует пару.
 
-## Outbox
-
-`current_rates."OutboxMessages"` записывается в одной транзакции с текущими ставками. Поля: `Id` (UUID, PK и идентификатор события), `OccurredOnUtc`, `Exchange` (`varchar(32)`), `Symbol` (`varchar(64)`), nullable `NextFundingTime` (`timestamptz`), nullable `ProcessedOnUtc`, `Attempts`, nullable `Error`. `Exchange`, `Symbol` и `NextFundingTime` — снимок события на момент записи, а не ссылка на изменяемую текущую ставку. При публикации событие собирается из этих колонок. Опубликованные строки старше `CurrentMarketDataOutbox:RetentionDays` (7 дней) раз в сутки удаляет `OutboxCleanupService`.
-
-Индекс `(ProcessedOnUtc, OccurredOnUtc)` обслуживает выборку ожидающих событий. Один последовательный dispatcher читает их без lease, публикует в RabbitMQ и отмечает `ProcessedOnUtc` только после publisher confirm без returned message. `Attempts` считает неудачные попытки, `Error` содержит последнюю ошибку и очищается при успехе. Сбой между confirm и отметкой допускает повторную доставку и повторный API-запрос; upsert истории предотвращает дубли строк.
-
 ## Исторические ставки
 
 Таблица `historical_rates."HistoricalFundingRates"`:
@@ -46,7 +40,7 @@
 
 Composite PK `(Exchange, NormalizedSymbol, FundingTime)` делает сохранение идемпотентным. Дополнительные индексы: `(Exchange, NormalizedSymbol)` и `FundingTime`. Пакетная запись использует параметризованный PostgreSQL `INSERT ... ON CONFLICT ... DO UPDATE`; повторно полученная выплата не создаёт дубль и обновляет `FundingRate` и `CollectedOnUtc`, только если ставка изменилась.
 
-Inbox отсутствует. Каждая доставка вызывает сбор истории; один SQL upsert атомарно сохраняет пакет, затем consumer отправляет manual ACK. При ошибке записи используется штатный retry/DLQ workflow. Пустой успешный результат не требует записи в БД.
+Каждый сбор истории перечитывает окно за 31 день; один SQL upsert атомарно сохраняет пакет. При ошибке записи контракт остаётся несобранным и попадает в следующий проход. Пустой результат не требует записи в БД. Индекс `(Exchange, NormalizedSymbol)` также обслуживает стартовый запрос последней выплаты каждого контракта (`GROUP BY` с `max(FundingTime)`).
 
 ## Миграции
 
@@ -68,4 +62,6 @@ dotnet run --project src/FundingMonitor.ApiHost
 
 Миграция `FlattenOutboxEvent` переносит `Exchange`, `Symbol` и `NextFundingTime` из прежнего `Payload` (`jsonb`) в типизированные колонки, затем удаляет `Payload`. Ожидающие события, `Attempts` и `Error` сохраняются. Откат восстанавливает JSON из колонок и метаданных события. Перед применением миграции остановить ApiHost и выполнить DatabaseMigrator; миграция не запускается при старте ApiHost.
 
-Правила изоляции и миграций закреплены в [ADR 0012](adr/0012-strict-modular-monolith.md). Команды проверки БД и брокера: [Docker](deployment/docker.md).
+Миграция `RemoveOutbox` (2026-12-08) удаляет таблицу `current_rates."OutboxMessages"`: история больше не передаётся событиями ([ADR 0014](adr/0014-history-collection-loop-without-broker.md)). Откат создаёт пустую таблицу.
+
+Правила изоляции и миграций закреплены в [ADR 0012](adr/0012-strict-modular-monolith.md). Команды проверки БД: [Docker](deployment/docker.md).

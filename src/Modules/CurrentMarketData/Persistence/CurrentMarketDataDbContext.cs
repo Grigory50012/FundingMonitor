@@ -6,7 +6,6 @@ public sealed class CurrentMarketDataDbContext(
     DbContextOptions<CurrentMarketDataDbContext> options) : DbContext(options)
 {
     internal DbSet<CurrentFundingRateDb> CurrentFundingRates => Set<CurrentFundingRateDb>();
-    internal DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,16 +30,6 @@ public sealed class CurrentMarketDataDbContext(
             entity.Property(item => item.FundingRateFloor).HasPrecision(20, 12);
             entity.Property(item => item.MarkPrice).HasPrecision(28, 12);
             entity.Property(item => item.FundingRate).HasPrecision(20, 12);
-        });
-
-        modelBuilder.Entity<OutboxMessage>(entity =>
-        {
-            entity.ToTable("OutboxMessages");
-            entity.HasKey(item => item.Id);
-            entity.HasIndex(item => new { item.ProcessedOnUtc, item.OccurredOnUtc });
-            entity.Property(item => item.Error).HasMaxLength(1000);
-            entity.Property(item => item.Exchange).HasMaxLength(32);
-            entity.Property(item => item.Symbol).HasMaxLength(64);
         });
     }
 }

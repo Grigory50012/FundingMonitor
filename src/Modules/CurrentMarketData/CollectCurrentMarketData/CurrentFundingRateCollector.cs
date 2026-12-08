@@ -22,10 +22,10 @@ internal sealed class CurrentFundingRateCollector(
             return;
         }
 
-        var eventCount = await repository.StoreSnapshotAsync(exchange, response.Value, cancellationToken);
+        await repository.StoreSnapshotAsync(exchange, response.Value, cancellationToken);
         logger.LogInformation(
-            "[{Exchange}] Current-rate cycle completed: {Rates} rates, {Events} events in {DurationMs} ms",
-            exchange.Value, response.Value.Count, eventCount,
+            "[{Exchange}] Current-rate cycle completed: {Rates} rates in {DurationMs} ms",
+            exchange.Value, response.Value.Count,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 }

@@ -107,7 +107,7 @@ public sealed class CurrentFundingRateCollectorTests
         public ConcurrentQueue<(ExchangeId Exchange, IReadOnlyCollection<CurrentRateSnapshot> Snapshots)> Stored { get; } = new();
         public TaskCompletionSource BinanceStored { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<int> StoreSnapshotAsync(
+        public Task StoreSnapshotAsync(
             ExchangeId exchange,
             IReadOnlyCollection<CurrentRateSnapshot> snapshots,
             CancellationToken cancellationToken)
@@ -115,7 +115,7 @@ public sealed class CurrentFundingRateCollectorTests
             Stored.Enqueue((exchange, snapshots));
             if (exchange == ExchangeId.Parse("Binance"))
                 BinanceStored.TrySetResult();
-            return Task.FromResult(0);
+            return Task.CompletedTask;
         }
     }
 }

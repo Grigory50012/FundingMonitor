@@ -15,7 +15,7 @@ flowchart LR
     HR[HistoricalRates] -->|sync via Contracts| EI
     AR[Arbitrage] -->|sync via Contracts| CR
     AR -->|sync via Contracts| HR
-    CR -->|Outbox event via RabbitMQ| HR
+    HR -->|sync via Contracts| CR
     CR --> CRS[(current_rates schema)]
     HR --> HRS[(historical_rates schema)]
     EI --> EX[Binance / Bybit / OKX]
@@ -25,24 +25,24 @@ flowchart LR
 
 | Модуль | Ответственность | Состояние |
 | --- | --- | --- |
-| `ExchangeIntegration` | SDK бирж, нормализация, rate limits и health | Без persistence |
-| `CurrentMarketData` | Сбор, актуальность и выдача текущих ставок | schema `current_rates`, Outbox |
-| `HistoricalRates` | Исторический сбор, retry/DLQ, выдача выплат | schema `historical_rates` |
+| `ExchangeIntegration` | SDK бирж, нормализация, rate limits | Без persistence |
+| `CurrentMarketData` | Сбор, актуальность и выдача текущих ставок | schema `current_rates` |
+| `HistoricalRates` | Исторический сбор с повторами, выдача выплат | schema `historical_rates`, расписание сбора в памяти |
 | `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, кэш истории выплат в памяти |
 
 Подробная карта и статус проверки: [модули](modules/index.md). Межмодульные потоки: [сквозные сценарии](scenarios.md).
 
 ## Проекты реализации и контракты
 
-`ExchangeIntegration`, `CurrentMarketData` и `HistoricalRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами, DTO и событиями для других модулей. `Arbitrage` содержит один проект реализации и читает `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`.
+`ExchangeIntegration`, `CurrentMarketData` и `HistoricalRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами и DTO для других модулей. `Arbitrage` содержит один проект реализации и читает `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`; `HistoricalRates` читает `CurrentMarketData.Contracts`.
 
-`FundingMonitor.SharedKernel` содержит общие примитивы и каталог бирж. Каталог задаёт поддерживаемые биржи, форматы символов и торговые ссылки. `FundingMonitor.Messaging` содержит транспортные абстракции RabbitMQ и формат сообщений. Архитектурные тесты проверяют ссылки между проектами, зависимости сборок, публичные контракты и изоляцию схем базы данных.
+`FundingMonitor.SharedKernel` содержит общие примитивы и каталог бирж. Каталог задаёт поддерживаемые биржи, форматы символов и торговые ссылки. Архитектурные тесты проверяют ссылки между проектами, зависимости сборок, публичные контракты и изоляцию схем базы данных.
 
-## Данные и доставка
+## Данные и сбор истории
 
 `CurrentMarketData` и `HistoricalRates` используют одну PostgreSQL database, но владеют разными schemas и `DbContext`. Cross-schema queries, foreign keys и EF navigation properties запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; `ApiHost` не изменяет schema при запуске.
 
-`CurrentMarketData` сохраняет ставки и Outbox event в одной транзакции. Один последовательный dispatcher публикует событие в RabbitMQ и отмечает его обработанным после publisher confirm. `HistoricalRates` повторно запрашивает биржу при каждой доставке и атомарно выполняет history upsert по `(Exchange, NormalizedSymbol, FundingTime)` перед manual ACK. Inbox отсутствует. Гарантия — `at-least-once` с идемпотентным сохранением истории; текущая конфигурация поддерживает один экземпляр backend.
+Модули не обмениваются событиями и брокер не используется. `HistoricalRates` раз в минуту читает активные контракты через `ICurrentMarketDataModule`, сравнивает последнюю наступившую выплату с последней сохранённой и собирает историю отставших контрактов; upsert по `(Exchange, NormalizedSymbol, FundingTime)` делает повторный сбор безопасным. Состояние сбора хранится в памяти и восстанавливается из истории при старте, поэтому запускается один экземпляр backend ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)).
 
 ## HTTP
 
@@ -52,7 +52,7 @@ flowchart LR
 | GET | `/api/v1/History` | HistoricalRates |
 | GET | `/api/v1/Arbitrage/funding` | Arbitrage |
 | GET | `/api/v1/Arbitrage/futures` | Arbitrage |
-| GET | `/health` | ApiHost health checks |
+| GET | `/health` | ApiHost: приложение запущено |
 
 В Development доступны `/openapi/v1.json` и `/scalar`. Frontend отображает рассчитанные backend значения текущего APR, spread и freshness, а также выполняет клиентские фильтрацию и сортировку. `/api/v1/History` отдаёт сырые выплаты; APR истории за окна считает frontend.
 
@@ -62,6 +62,6 @@ flowchart LR
 - [Модули](modules/index.md)
 - [Сквозные сценарии](scenarios.md)
 - [ADR 0012: строгий модульный монолит](../adr/0012-strict-modular-monolith.md)
-- [ADR 0013: простой Outbox без Inbox](../adr/0013-simple-outbox-without-inbox.md)
+- [ADR 0014: сбор истории циклом, без брокера и Outbox](../adr/0014-history-collection-loop-without-broker.md)
 - [Схема БД](../database-schema.md)
 - [Развёртывание](../deployment/docker.md)

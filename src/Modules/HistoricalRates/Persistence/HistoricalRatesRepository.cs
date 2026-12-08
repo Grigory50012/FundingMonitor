@@ -10,7 +10,7 @@ internal sealed class HistoricalRatesRepository(
 {
     /// <summary>
     /// Inserts new payments and updates a stored one only when the exchange changed its rate:
-    /// every event re-reads the whole history window, and rewriting unchanged rows would
+    /// every collection re-reads the whole history window, and rewriting unchanged rows would
     /// turn each of them into a dead tuple for VACUUM.
     /// </summary>
     public Task StoreHistoryAsync(
@@ -61,6 +61,18 @@ internal sealed class HistoricalRatesRepository(
             }
         ];
         return dbContext.Database.ExecuteSqlRawAsync(sql, parameters, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<LatestPayment>> GetLatestPaymentsAsync(CancellationToken cancellationToken)
+    {
+        var rows = await dbContext.HistoricalFundingRates.AsNoTracking()
+            .GroupBy(item => new { item.Exchange, item.NormalizedSymbol })
+            .Select(group => new { group.Key.Exchange, group.Key.NormalizedSymbol, FundingTime = group.Max(item => item.FundingTime) })
+            .ToListAsync(cancellationToken);
+        return rows.Select(item => new LatestPayment(
+            ExchangeId.Parse(item.Exchange),
+            Symbol.Create(item.NormalizedSymbol),
+            item.FundingTime)).ToArray();
     }
 
     public async Task<IReadOnlyList<HistoricalFundingRate>> GetPaymentsAsync(

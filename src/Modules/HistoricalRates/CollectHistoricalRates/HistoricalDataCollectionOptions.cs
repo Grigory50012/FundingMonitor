@@ -4,7 +4,6 @@ public sealed class HistoricalDataCollectionOptions
 {
     public const string SectionName = "HistoricalDataCollectionOptions";
 
+    /// <summary>How many history requests run at once on one exchange.</summary>
     public int DefaultConcurrencyPerExchange { get; init; } = 10;
-    public int MaxRetries { get; init; } = 3;
-    public int RetryDelaySeconds { get; init; } = 30;
 }

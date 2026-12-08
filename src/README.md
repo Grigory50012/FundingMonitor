@@ -1,6 +1,6 @@
 # FundingMonitor Backend
 
-Backend FundingMonitor: .NET 10, ASP.NET Core, EF Core, PostgreSQL, RabbitMQ.
+Backend FundingMonitor: .NET 10, ASP.NET Core, EF Core, PostgreSQL.
 
 Этот README нужен как быстрый вход в backend-часть проекта. Подробная документация ведётся в `docs/` и Obsidian.
 
@@ -33,13 +33,12 @@ API использует встроенный `Microsoft.AspNetCore.OpenApi`; и
 - `FundingMonitor.ApiHost` — единый composition root, HTTP pipeline и регистрация модулей.
 - `FundingMonitor.DatabaseMigrator` — отдельное применение миграций перед запуском API.
 - `FundingMonitor.SharedKernel` — общие примитивы без бизнес-логики.
-- `FundingMonitor.Messaging` — транспортная механика без бизнес-контрактов.
-- `Modules/ExchangeIntegration` — адаптеры бирж, нормализация и health.
-- `Modules/CurrentMarketData` — текущие ставки, актуальность, схема `current_rates` и Outbox.
-- `Modules/HistoricalRates` — история выплат, схема `historical_rates`, идемпотентный upsert, RabbitMQ consumers и `HistoricalRates.Contracts` для других модулей.
+- `Modules/ExchangeIntegration` — адаптеры бирж и нормализация.
+- `Modules/CurrentMarketData` — текущие ставки, актуальность и схема `current_rates`.
+- `Modules/HistoricalRates` — история выплат, схема `historical_rates`, цикл сбора с идемпотентным upsert и `HistoricalRates.Contracts` для других модулей.
 - `Modules/Arbitrage` — расчёт арбитража через `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`, без persistence.
 
-[`ExchangeIntegration`](../docs/architecture/modules/exchange-integration.md) и [`CurrentMarketData`](../docs/architecture/modules/current-market-data.md) содержат по три среза в одном проекте реализации и отдельный проект контрактов. [`HistoricalRates`](../docs/architecture/modules/historical-rates.md) содержит четыре среза в одном проекте реализации и отдельный проект контрактов. [`Arbitrage`](../docs/architecture/modules/arbitrage.md) содержит один проект со срезами `GetFundingArbitrage` и `GetFuturesArbitrage`. Архитектурные тесты проверяют межмодульные зависимости.
+[`ExchangeIntegration`](../docs/architecture/modules/exchange-integration.md) и [`CurrentMarketData`](../docs/architecture/modules/current-market-data.md) содержат срезы в одном проекте реализации и отдельный проект контрактов. [`HistoricalRates`](../docs/architecture/modules/historical-rates.md) содержит четыре среза в одном проекте реализации и отдельный проект контрактов. [`Arbitrage`](../docs/architecture/modules/arbitrage.md) содержит один проект со срезами `GetFundingArbitrage` и `GetFuturesArbitrage`. Архитектурные тесты проверяют межмодульные зависимости.
 
 Подробнее: [ADR 0012](../docs/adr/0012-strict-modular-monolith.md).
 

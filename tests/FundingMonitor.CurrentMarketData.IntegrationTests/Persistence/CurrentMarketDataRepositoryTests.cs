@@ -7,13 +7,13 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace FundingMonitor.CurrentMarketData.IntegrationTests.Outbox;
+namespace FundingMonitor.CurrentMarketData.IntegrationTests.Persistence;
 
 [Collection("CurrentMarketDataPostgreSql")]
-public sealed class CurrentMarketDataOutboxTests(CurrentMarketDataPostgreSqlFixture fixture)
+public sealed class CurrentMarketDataRepositoryTests(CurrentMarketDataPostgreSqlFixture fixture)
 {
     [Fact]
-    public async Task StoreSnapshotAsync_RateAndEvent_CommitsBoth()
+    public async Task StoreSnapshotAsync_NewRate_IsStored()
     {
         await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync();
@@ -25,19 +25,16 @@ public sealed class CurrentMarketDataOutboxTests(CurrentMarketDataPostgreSqlFixt
             TestContext.Current.CancellationToken);
 
         await using var verification = await fixture.CreateDbContextAsync();
-        Assert.Single(await verification.CurrentFundingRates.AsNoTracking().ToListAsync(
+        var stored = Assert.Single(await verification.CurrentFundingRates.AsNoTracking().ToListAsync(
             TestContext.Current.CancellationToken));
-        var outbox = Assert.Single(await verification.OutboxMessages.AsNoTracking().ToListAsync(
-            TestContext.Current.CancellationToken));
-        Assert.Null(outbox.ProcessedOnUtc);
-        Assert.NotEqual(Guid.Empty, outbox.Id);
-        Assert.Equal(TestRate.Exchange.Value, outbox.Exchange);
-        Assert.Equal(TestRate.Symbol.Value, outbox.Symbol);
-        Assert.Equal(TestRate.NextFundingTime, outbox.NextFundingTime);
+        Assert.Equal(TestRate.Exchange.Value, stored.Exchange);
+        Assert.Equal(TestRate.Symbol.Value, stored.NormalizedSymbol);
+        Assert.Equal(TestRate.NextFundingTime, stored.NextFundingTime);
+        Assert.True(stored.IsActive);
     }
 
     [Fact]
-    public async Task StoreSnapshotAsync_SaveFails_CommitsNeitherRateNorEvent()
+    public async Task StoreSnapshotAsync_SaveFails_StoresNothing()
     {
         await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync(new ThrowingSaveChangesInterceptor());
@@ -50,8 +47,6 @@ public sealed class CurrentMarketDataOutboxTests(CurrentMarketDataPostgreSqlFixt
 
         await using var verification = await fixture.CreateDbContextAsync();
         Assert.Empty(await verification.CurrentFundingRates.AsNoTracking().ToListAsync(
-            TestContext.Current.CancellationToken));
-        Assert.Empty(await verification.OutboxMessages.AsNoTracking().ToListAsync(
             TestContext.Current.CancellationToken));
     }
 
@@ -113,11 +108,10 @@ public sealed class CurrentMarketDataOutboxTests(CurrentMarketDataPostgreSqlFixt
         Assert.Null(stored.AskPrice);
         Assert.Null(stored.FundingRate);
         Assert.Equal(updated.ObservedOnUtc, stored.LastSeenOnUtc);
-        Assert.Equal(1, await verification.OutboxMessages.CountAsync(cancellationToken));
     }
 
     [Fact]
-    public async Task StoreSnapshotAsync_ConcurrentExchanges_KeepIndependentRatesAndEvents()
+    public async Task StoreSnapshotAsync_ConcurrentExchanges_KeepIndependentRates()
     {
         await fixture.ResetAsync();
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -144,12 +138,6 @@ public sealed class CurrentMarketDataOutboxTests(CurrentMarketDataPostgreSqlFixt
         Assert.False(rates["Binance"].IsActive);
         Assert.True(rates["OKX"].IsActive);
         Assert.Equal(updatedOkxRate.NextFundingTime, rates["OKX"].NextFundingTime);
-
-        var outbox = await verification.OutboxMessages.AsNoTracking().ToListAsync(cancellationToken);
-        Assert.Equal(3, outbox.Select(message => message.Id).Distinct().Count());
-        Assert.Single(outbox, message => message.Exchange == "Binance");
-        Assert.Single(outbox, message => message.Exchange == "OKX" && message.NextFundingTime == okxRate.NextFundingTime);
-        Assert.Single(outbox, message => message.Exchange == "OKX" && message.NextFundingTime == updatedOkxRate.NextFundingTime);
     }
 
     private static CurrentRateSnapshot TestRate => new(

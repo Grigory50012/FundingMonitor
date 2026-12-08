@@ -32,7 +32,37 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     }
 
     [Fact]
-    public async Task ConcurrentDeliveries_UpsertOneRow()
+    public async Task LatestPayments_ReturnTheNewestPaymentOfEachContract()
+    {
+        await fixture.ResetAsync();
+        await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
+        var repository = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = new DateTimeOffset(2026, 12, 8, 8, 0, 0, TimeSpan.Zero);
+        HistoricalFundingRate Rate(string exchange, string symbol, DateTimeOffset fundingTime) =>
+            new(ExchangeId.Parse(exchange), Symbol.Create(symbol), 0.0001m, fundingTime, fundingTime);
+        await repository.StoreHistoryAsync(
+        [
+            Rate("Binance", "BTC-USDT", time.AddHours(-8)),
+            Rate("Binance", "BTC-USDT", time),
+            Rate("Binance", "ETH-USDT", time.AddHours(-8)),
+            Rate("OKX", "BTC-USDT", time.AddHours(-4))
+        ], cancellationToken);
+
+        var latest = await repository.GetLatestPaymentsAsync(cancellationToken);
+
+        Assert.Equal(
+            new[]
+            {
+                new LatestPayment(ExchangeId.Parse("Binance"), Symbol.Create("BTC-USDT"), time),
+                new LatestPayment(ExchangeId.Parse("Binance"), Symbol.Create("ETH-USDT"), time.AddHours(-8)),
+                new LatestPayment(ExchangeId.Parse("OKX"), Symbol.Create("BTC-USDT"), time.AddHours(-4))
+            },
+            latest.OrderBy(item => item.Exchange.Value).ThenBy(item => item.Symbol.Value));
+    }
+
+    [Fact]
+    public async Task ConcurrentCollections_UpsertOneRow()
     {
         await fixture.ResetAsync();
         var fundingPoint = TestHistory.BtcPoint;

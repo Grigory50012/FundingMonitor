@@ -15,7 +15,6 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\FundingMonitor.SharedKernel\FundingMonitor.SharedKernel.csproj"/>
-        <ProjectReference Include="..\..\src\FundingMonitor.Messaging\FundingMonitor.Messaging.csproj"/>
         <ProjectReference Include="..\..\src\FundingMonitor.ApiHost\FundingMonitor.ApiHost.csproj"/>
         <ProjectReference Include="..\..\src\FundingMonitor.DatabaseMigrator\FundingMonitor.DatabaseMigrator.csproj"/>
     </ItemGroup>

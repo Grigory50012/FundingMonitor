@@ -3,7 +3,7 @@
 **Статус**: Принято
 **Дата**: 2026-09-06
 
-Доставка уточнена [ADR 0013](0013-simple-outbox-without-inbox.md): Inbox и lease Outbox удалены; текущий поток использует атомарный upsert истории и один экземпляр backend. Описание ниже сохраняет исходное решение.
+Доставка уточнена [ADR 0013](0013-simple-outbox-without-inbox.md): Inbox и lease Outbox удалены; текущий поток использует атомарный upsert истории и один экземпляр backend. Описание ниже сохраняет исходное решение. С 2026-12-08 брокер, Outbox и проект `FundingMonitor.Messaging` удалены ([ADR 0014](0014-history-collection-loop-without-broker.md)): `HistoricalRates` читает активные контракты через `CurrentMarketData.Contracts`.
 **Заменяет**: [ADR 0011](0011-module-first-modular-monolith.md)
 
 ## Контекст
