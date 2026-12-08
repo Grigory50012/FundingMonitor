@@ -148,7 +148,7 @@ public sealed class RabbitMqTopologyTests : IAsyncLifetime
         var now = DateTimeOffset.UtcNow;
         var id = Guid.NewGuid();
         return new MessageEnvelope<FundingRateChangedIntegrationEvent>(
-            id, id, now, "funding-rate.changed", 1,
+            id, now, "funding-rate.changed", 1,
             new FundingRateChangedIntegrationEvent(id, now, ExchangeId.Parse(exchange), Symbol.Create(symbol), now));
     }
 }

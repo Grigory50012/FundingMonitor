@@ -40,16 +40,8 @@ public static class MessagingJson
             writer.WriteStringValue(value.Value);
     }
 
-    private static string ReadValue(ref Utf8JsonReader reader)
-    {
-        if (reader.TokenType == JsonTokenType.String)
-            return reader.GetString() ?? throw new JsonException("Value object is empty.");
-        if (reader.TokenType != JsonTokenType.StartObject)
-            throw new JsonException("Value object must be a string.");
-        using var document = JsonDocument.ParseValue(ref reader);
-        if (document.RootElement.TryGetProperty("value", out var camel) ||
-            document.RootElement.TryGetProperty("Value", out camel))
-            return camel.GetString() ?? throw new JsonException("Value object is empty.");
-        throw new JsonException("Value object property is missing.");
-    }
+    private static string ReadValue(ref Utf8JsonReader reader) =>
+        reader.TokenType == JsonTokenType.String
+            ? reader.GetString()!
+            : throw new JsonException("Value object must be a string.");
 }

@@ -113,7 +113,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
                 await _host.Services.GetRequiredService<IMessagePublisher>().PublishAsync(
                     RabbitMqTopology.ExchangeName, RabbitMqTopology.GetRoutingKey(message.Exchange),
                     new MessageEnvelope<FundingMonitor.CurrentMarketData.Contracts.FundingRateChangedIntegrationEvent>(
-                        message.EventId, message.EventId, message.OccurredOnUtc, "funding-rate.changed", 1, message),
+                        message.EventId, message.OccurredOnUtc, "funding-rate.changed", 1, message),
                     null, Ct));
         }
         await EventuallyAsync(() => Task.FromResult(_market.Calls["BTC-USDT"] == 2), "duplicate fetched again");
@@ -135,7 +135,7 @@ public sealed class CurrentToHistoricalEndToEndTests : IAsyncLifetime
         var exchange = ExchangeId.Parse("Binance");
         var messageId = Guid.NewGuid();
         var message = new MessageEnvelope<string>(
-            messageId, messageId, DateTimeOffset.UtcNow, "funding-rate.changed", 1, "invalid payload");
+            messageId, DateTimeOffset.UtcNow, "funding-rate.changed", 1, "invalid payload");
         var publisher = _host.Services.GetRequiredService<IMessagePublisher>();
         Assert.Equal(MessagePublishResult.Success,
             await publisher.PublishAsync(

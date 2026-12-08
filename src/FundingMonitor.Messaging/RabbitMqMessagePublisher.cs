@@ -50,7 +50,6 @@ public sealed class RabbitMqMessagePublisher : IMessagePublisher, IAsyncDisposab
             {
                 Persistent = true,
                 MessageId = message.MessageId.ToString(),
-                CorrelationId = message.CorrelationId.ToString(),
                 Type = message.MessageType,
                 ContentType = "application/json",
                 Timestamp = new AmqpTimestamp(message.OccurredOnUtc.ToUnixTimeSeconds()),

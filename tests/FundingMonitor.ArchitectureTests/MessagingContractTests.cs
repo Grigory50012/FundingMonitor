@@ -13,20 +13,16 @@ public sealed class MessagingContractTests
     public void MessageEnvelope_PreservesTransportMetadata()
     {
         var messageId = Guid.NewGuid();
-        var correlationId = Guid.NewGuid();
-        var causationId = Guid.NewGuid();
         var occurredOnUtc = DateTimeOffset.UtcNow;
 
         var envelope = new MessageEnvelope<string>(
             messageId,
-            correlationId,
             occurredOnUtc,
             "test.message",
             1,
             "payload");
 
         Assert.Equal(messageId, envelope.MessageId);
-        Assert.Equal(correlationId, envelope.CorrelationId);
         Assert.Equal(occurredOnUtc, envelope.OccurredOnUtc);
         Assert.Equal("test.message", envelope.MessageType);
         Assert.Equal(1, envelope.Version);
@@ -34,11 +30,13 @@ public sealed class MessagingContractTests
 
         var serialized = MessagingJson.SerializeToUtf8Bytes(envelope);
         using var document = JsonDocument.Parse(serialized);
-        Assert.False(document.RootElement.TryGetProperty("causationId", out _));
+        Assert.False(document.RootElement.TryGetProperty("correlationId", out _));
         Assert.Equal(envelope, MessagingJson.Deserialize<MessageEnvelope<string>>(serialized));
 
         var legacyMessage = JsonNode.Parse(serialized)!.AsObject();
-        legacyMessage["causationId"] = causationId;
+        // Messages published before these fields were dropped still carry them.
+        legacyMessage["correlationId"] = messageId;
+        legacyMessage["causationId"] = Guid.NewGuid();
         Assert.Equal(envelope, MessagingJson.Deserialize<MessageEnvelope<string>>(
             Encoding.UTF8.GetBytes(legacyMessage.ToJsonString())));
     }
