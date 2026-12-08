@@ -35,11 +35,10 @@ public sealed class GetFundingArbitrageHandler
         GetFundingArbitrageQuery query)
     {
         var filtered = opportunities.Where(opportunity =>
-            ArbitragePair.Matches(opportunity.Symbol, opportunity.A.Exchange, opportunity.B.Exchange,
-                query.Symbol, query.Exchanges) &&
+            opportunity.Pair.Matches(query.Symbol, query.Exchanges) &&
             // Equal rates earn nothing: such pairs are never an entry, whatever the other filters.
             opportunity.AprSpread != 0m &&
-            ArbitragePair.HasVolume(opportunity.A.Volume24hUsd, opportunity.B.Volume24hUsd, query.MinVolume24hUsd));
+            opportunity.Pair.HasVolume(query.MinVolume24hUsd));
 
         if (query.MinAprPercent is { } minAprPercent)
             filtered = filtered.Where(opportunity => opportunity.AprSpread >= minAprPercent);
@@ -59,9 +58,10 @@ public sealed class GetFundingArbitrageHandler
         IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]>? history,
         DateTimeOffset now)
     {
+        // History is stored per exchange symbol, which may differ from the coin (1000PEPE-USDT).
         if (history is null ||
-            !history.TryGetValue((opportunity.Short.Exchange, opportunity.Symbol), out var shortPayments) ||
-            !history.TryGetValue((opportunity.Long.Exchange, opportunity.Symbol), out var longPayments))
+            !history.TryGetValue((opportunity.Short.Exchange, opportunity.Short.Symbol), out var shortPayments) ||
+            !history.TryGetValue((opportunity.Long.Exchange, opportunity.Long.Symbol), out var longPayments))
             return null;
         return HistoricalSpreadCalculator.Calculate(
             shortPayments,
@@ -78,6 +78,10 @@ public sealed class GetFundingArbitrageHandler
             opportunity.Symbol.Value,
             a.Exchange.Value,
             b.Exchange.Value,
+            a.Symbol.Value,
+            b.Symbol.Value,
+            opportunity.Pair.MultiplierA,
+            opportunity.Pair.MultiplierB,
             a.BidPrice!.Value,
             a.AskPrice!.Value,
             b.BidPrice!.Value,
@@ -96,8 +100,8 @@ public sealed class GetFundingArbitrageHandler
             opportunity.PaymentsB,
             opportunity.Short.Exchange.Value,
             opportunity.Long.Exchange.Value,
-            ExchangeCatalog.GetTradeUrl(a.Exchange, opportunity.Symbol),
-            ExchangeCatalog.GetTradeUrl(b.Exchange, opportunity.Symbol),
+            ExchangeCatalog.GetTradeUrl(a.Exchange, a.Symbol),
+            ExchangeCatalog.GetTradeUrl(b.Exchange, b.Symbol),
             a.NextFundingTime!.Value,
             b.NextFundingTime!.Value,
             Round(stats?.Apr1d),
