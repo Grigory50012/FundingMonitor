@@ -8,6 +8,7 @@
 | --- | --- |
 | [Overview](project/overview.md) | Цели, scope и границы проекта |
 | [Glossary](project/glossary.md) | Термины проекта |
+| [Backlog](project/backlog.md) | Что планируется сделать и что отложено |
 
 ## Техническая документация
 
