@@ -21,8 +21,8 @@ internal sealed class HistoryCollectionSchedule(TimeProvider timeProvider)
     internal static readonly TimeSpan ExchangePause = TimeSpan.FromMinutes(15);
 
     /// <summary>
-    /// Passes start once a minute but drift by milliseconds; without slack a one-minute delay
-    /// would end just after a pass starts and wait for the next one.
+    /// Passes start on a timer and drift by milliseconds; without slack a delay could end just
+    /// after a pass starts and wait for the next one.
     /// </summary>
     private static readonly TimeSpan PassSlack = TimeSpan.FromSeconds(5);
 

@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace FundingMonitor.HistoricalRates.CollectHistoricalRates;
 
 /// <summary>
-/// Once a minute reads the active contracts and collects the history of those whose latest
+/// Every few seconds reads the active contracts and collects the history of those whose latest
 /// payment is missing. Each exchange runs its own pass, so a slow or blocked exchange never
 /// holds back the others; a pass still running is not started again.
 /// </summary>
@@ -21,7 +21,12 @@ internal sealed class HistoryCollectionBackgroundService(
     TimeProvider timeProvider,
     ILogger<HistoryCollectionBackgroundService> logger) : BackgroundService
 {
-    internal static readonly TimeSpan PassInterval = TimeSpan.FromMinutes(1);
+    /// <summary>
+    /// How often the due contracts are checked. The check only reads quotes in memory, and a payment
+    /// is due as soon as the quotes show the next one, so a short interval starts a pass within seconds
+    /// of the payment: the dashboard re-reads history at HH:01, a minute after the usual payment time.
+    /// </summary>
+    internal static readonly TimeSpan PassInterval = TimeSpan.FromSeconds(10);
 
     /// <summary>Errors that concern the whole exchange rather than one contract.</summary>
     private static readonly HashSet<string> ExchangeWideErrors =
@@ -47,7 +52,7 @@ internal sealed class HistoryCollectionBackgroundService(
                 }
                 catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
                 {
-                    logger.LogWarning(exception, "History collection pass skipped; retrying in a minute");
+                    logger.LogWarning(exception, "History collection pass skipped; retrying at the next check");
                 }
             } while (await timer.WaitForNextTickAsync(stoppingToken));
         }

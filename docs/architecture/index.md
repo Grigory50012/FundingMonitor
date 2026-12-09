@@ -41,7 +41,7 @@ flowchart LR
 
 В PostgreSQL хранится только история выплат: schema `historical_rates` принадлежит `HistoricalRates`. Текущие котировки `CurrentMarketData` держит в памяти процесса и восстанавливает за секунды после перезапуска ([ADR 0015](../adr/0015-current-market-data-in-memory.md)). Cross-schema queries, foreign keys и EF navigation properties между модулями запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; он же удаляет schema удалённых модулей. `ApiHost` не изменяет schema при запуске.
 
-Модули не обмениваются событиями и брокер не используется. `HistoricalRates` раз в минуту читает активные контракты через `ICurrentMarketDataModule`, сравнивает последнюю наступившую выплату с последней сохранённой и собирает историю отставших контрактов; upsert по `(Exchange, NormalizedSymbol, FundingTime)` делает повторный сбор безопасным. Состояние сбора хранится в памяти и восстанавливается из истории при старте, поэтому запускается один экземпляр backend ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)).
+Модули не обмениваются событиями и брокер не используется. `HistoricalRates` каждые 10 секунд читает активные контракты через `ICurrentMarketDataModule`, сравнивает последнюю наступившую выплату с последней сохранённой и собирает историю отставших контрактов; upsert по `(Exchange, NormalizedSymbol, FundingTime)` делает повторный сбор безопасным. Состояние сбора хранится в памяти и восстанавливается из истории при старте, поэтому запускается один экземпляр backend ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)).
 
 ## HTTP
 

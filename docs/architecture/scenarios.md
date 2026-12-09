@@ -10,7 +10,7 @@ sequenceDiagram
     participant CR as CurrentMarketData
     participant EI as ExchangeIntegration.Contracts
     participant DB as Котировки в памяти
-    participant HT as Цикл HistoricalRates (каждую минуту)
+    participant HT as Цикл HistoricalRates (каждые 10 с)
     participant HDB as historical_rates
     CT->>CR: Запустить цикл сбора биржи
     CR->>EI: Получить текущие ставки биржи
