@@ -42,6 +42,9 @@ internal sealed record FundingArbitrageOpportunity
     public decimal PriceSpreadPercent => ArbitragePair.CalculatePriceSpreadPercent(ShortBidPerCoin, LongAskPerCoin);
     public decimal AprSpread => Math.Abs(A.Apr - B.Apr);
 
+    /// <summary>Both payments are still ahead: after a payment the leg waits for its next quote.</summary>
+    internal bool IsOpen(DateTimeOffset now) => Short.NextFundingTime > now && Long.NextFundingTime > now;
+
     /// <summary>Returns null when a leg lacks a funding rate, an interval or a future payment time.</summary>
     internal static FundingArbitrageOpportunity? TryCreate(ArbitragePair pair, DateTimeOffset now) =>
         HasFunding(pair.A, now) && HasFunding(pair.B, now) ? new FundingArbitrageOpportunity(pair) : null;

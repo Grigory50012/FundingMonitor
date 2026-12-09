@@ -20,16 +20,15 @@ public static class ArbitrageModule
             .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
         services.AddLogging();
-        services.AddScoped<ArbitrageQuotes>();
         services.AddSingleton<FundingHistoryCache>();
-        services.AddScoped<FundingArbitrageDetector>();
+        services.AddHostedService<FundingHistoryRefreshService>();
+        services.AddSingleton<ArbitrageSnapshotCache>();
+        services.AddScoped<ArbitrageQuotes>();
         services.AddScoped(provider => new GetFuturesArbitrageHandler(provider.GetRequiredService<ArbitrageQuotes>()));
         services.AddScoped(provider => new GetArbitrageCoinsHandler(provider.GetRequiredService<ArbitrageQuotes>()));
-        services.AddScoped(provider =>
-            new GetFundingArbitrageHandler(
-                provider.GetRequiredService<FundingArbitrageDetector>(),
-                provider.GetRequiredService<FundingHistoryCache>(),
-                provider.GetRequiredService<TimeProvider>()));
+        services.AddScoped(provider => new GetFundingArbitrageHandler(
+            provider.GetRequiredService<ArbitrageQuotes>(),
+            provider.GetRequiredService<TimeProvider>()));
         services.AddControllers().AddApplicationPart(typeof(ArbitrageController).Assembly);
         return services;
     }

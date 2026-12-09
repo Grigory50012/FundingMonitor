@@ -5,63 +5,55 @@ using Microsoft.Extensions.Logging;
 
 namespace FundingMonitor.Arbitrage.FundingHistory;
 
+/// <summary>Funding payments of every contract for the last days, by exchange symbol, oldest first.</summary>
+internal sealed class FundingHistory(IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]> payments)
+{
+    public static FundingHistory Empty { get; } = new(new Dictionary<(ExchangeId, Symbol), FundingPoint[]>());
+
+    public IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]> Payments { get; } = payments;
+}
+
 /// <summary>
-/// Funding payments of every contract for the last days, kept in memory and
-/// reloaded at most once a minute: the arbitrage endpoint is polled every few
-/// seconds, while history only changes at payment times.
+/// The last loaded <see cref="FundingHistory"/>. <see cref="FundingHistoryRefreshService"/> reloads it
+/// once a minute, so requests never wait for the database: history only changes at payment times (ADR 0016).
 /// </summary>
 internal sealed class FundingHistoryCache(
     IServiceScopeFactory scopeFactory,
     TimeProvider timeProvider,
     ILogger<FundingHistoryCache> logger)
 {
-    private static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan ReloadInterval = TimeSpan.FromMinutes(1);
     // A day more than the longest window, so the payment before the window is known.
     private static readonly TimeSpan Depth = TimeSpan.FromDays(HistoricalSpreadCalculator.MaxDays + 1);
-    private static readonly IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]> Empty =
-        new Dictionary<(ExchangeId, Symbol), FundingPoint[]>();
 
-    private readonly SemaphoreSlim _reload = new(1, 1);
-    private IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]> _payments = Empty;
-    private DateTimeOffset _loadedAt = DateTimeOffset.MinValue;
+    private volatile FundingHistory _current = FundingHistory.Empty;
 
-    public async Task<IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]>> GetAsync(CancellationToken cancellationToken)
+    /// <summary>A new instance after every successful load: the arbitrage snapshot compares it by reference.</summary>
+    public FundingHistory Current => _current;
+
+    public async Task ReloadAsync(CancellationToken cancellationToken)
     {
-        if (timeProvider.GetUtcNow() - _loadedAt < MaxAge)
-            return _payments;
-
-        await _reload.WaitAsync(cancellationToken);
         try
         {
-            var now = timeProvider.GetUtcNow();
-            if (now - _loadedAt < MaxAge)
-                return _payments;
-
-            using var scope = scopeFactory.CreateScope();
+            await using var scope = scopeFactory.CreateAsyncScope();
             var module = scope.ServiceProvider.GetService<IHistoricalRatesModule>();
-            if (module is not null)
-            {
-                var payments = await module.GetPaymentsAsync(now - Depth, now, cancellationToken);
-                _payments = payments
-                    .GroupBy(payment => (payment.Exchange, payment.Symbol))
-                    .ToDictionary(
-                        group => group.Key,
-                        group => group.Select(payment => new FundingPoint(payment.FundingTime, payment.FundingRate))
-                            .OrderBy(point => point.Time)
-                            .ToArray());
-            }
-            _loadedAt = now;
+            if (module is null)
+                return;
+
+            var now = timeProvider.GetUtcNow();
+            var payments = await module.GetPaymentsAsync(now - Depth, now, cancellationToken);
+            _current = new FundingHistory(payments
+                .GroupBy(payment => (payment.Exchange, payment.Symbol))
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(payment => new FundingPoint(payment.FundingTime, payment.FundingRate))
+                        .OrderBy(point => point.Time)
+                        .ToArray()));
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             // Keep serving the previous data; the table works without history.
             logger.LogWarning(exception, "Failed to load funding history for arbitrage statistics");
-            _loadedAt = timeProvider.GetUtcNow();
         }
-        finally
-        {
-            _reload.Release();
-        }
-        return _payments;
     }
 }

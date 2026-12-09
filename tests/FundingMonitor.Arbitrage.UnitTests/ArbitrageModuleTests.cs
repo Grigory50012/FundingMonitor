@@ -16,31 +16,63 @@ namespace FundingMonitor.Arbitrage.UnitTests;
 public sealed class ArbitrageModuleTests
 {
     [Fact]
-    public async Task SeparateRequests_RecalculatePairsInStableOrder()
+    public async Task SeparateRequests_ShareSnapshotUntilQuotesChange()
     {
-        var services = new ServiceCollection();
-        services.AddSingleton<ICurrentMarketDataModule>(new StubCurrentMarketDataModule([
+        var binance = TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true);
+        var current = new StubCurrentMarketDataModule([
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m, true),
-            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, true)
-        ]));
+            binance
+        ]);
+        var services = new ServiceCollection();
+        services.AddSingleton<ICurrentMarketDataModule>(current);
         services.AddArbitrageModule(new ConfigurationManager());
         using var provider = services.BuildServiceProvider();
         using var firstScope = provider.CreateScope();
         using var secondScope = provider.CreateScope();
         var token = TestContext.Current.CancellationToken;
 
-        var first = await firstScope.ServiceProvider.GetRequiredService<FundingArbitrageDetector>().DetectAsync(token);
-        var second = await secondScope.ServiceProvider.GetRequiredService<FundingArbitrageDetector>().DetectAsync(token);
+        var first = await firstScope.ServiceProvider.GetRequiredService<ArbitrageQuotes>().GetSnapshotAsync(token);
+        var second = await secondScope.ServiceProvider.GetRequiredService<ArbitrageQuotes>().GetSnapshotAsync(token);
 
-        Assert.NotSame(first, second);
-        var pair = Assert.Single(first);
+        Assert.Same(first, second);
+        var pair = Assert.Single(first.Pairs);
         Assert.Equal(ExchangeId.Parse("Binance"), pair.A.Exchange);
         Assert.Equal(ExchangeId.Parse("Bybit"), pair.B.Exchange);
-        Assert.Equal(pair, Assert.Single(second));
+
+        // A new poll of one exchange moves its observation time: the snapshot is rebuilt with the new quote.
+        current.Rates = [current.Rates[0], binance with { BidPrice = 101m, AskPrice = 101m, LastSeenOnUtc = binance.LastSeenOnUtc.AddSeconds(5) }];
+        var third = await firstScope.ServiceProvider.GetRequiredService<ArbitrageQuotes>().GetSnapshotAsync(token);
+        Assert.NotSame(first, third);
+        Assert.Equal(101m, Assert.Single(third.Pairs).A.BidPrice);
+
+        // A quote going stale changes the count even when no exchange answered.
+        current.Rates = [current.Rates[1]];
+        Assert.Empty((await firstScope.ServiceProvider.GetRequiredService<ArbitrageQuotes>().GetSnapshotAsync(token)).Pairs);
     }
 
     [Fact]
-    public async Task DetectAsync_ExcludesOnlyIncompleteLegsAndExpiresAtPayment()
+    public async Task HistoryReload_RebuildsSnapshotWithStatistics()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var current = new StubCurrentMarketDataModule([
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.0002m, 21.9m, true, now),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 100m, 0.0001m, 10.95m, true, now)
+        ]);
+        var history = History(new StubHistoricalRatesModule(
+            [.. Payments("Binance", "BTC-USDT", now, 0.0002m), .. Payments("Bybit", "BTC-USDT", now, 0.0001m)]));
+        var handler = CreateHandler(current, new FundingArbitrageOptions(), history);
+        var token = TestContext.Current.CancellationToken;
+
+        // Before the first load the table works without statistics.
+        Assert.Null(Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).SpreadApr7d);
+
+        await history.ReloadAsync(token);
+
+        Assert.NotNull(Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).SpreadApr7d);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ExcludesOnlyIncompleteLegsAndExpiresAtPayment()
     {
         var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
         var payment = time.Now.AddSeconds(10);
@@ -51,16 +83,16 @@ public sealed class ArbitrageModuleTests
             TestCurrentRate.Create("OKX", "BTC-USDT", 101m, 0.001m, 109.5m, true, time.Now)
                 with { AskPrice = null }
         ]);
-        var detector = new FundingArbitrageDetector(
-            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), time));
+        var handler = new GetFundingArbitrageHandler(Quotes(current, time: time), time);
         var token = TestContext.Current.CancellationToken;
 
-        var pair = Assert.Single(await detector.DetectAsync(token));
-        Assert.Equal(ExchangeId.Parse("Binance"), pair.Short.Exchange);
-        Assert.Equal(ExchangeId.Parse("Bybit"), pair.Long.Exchange);
+        var pair = Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token));
+        Assert.Equal("Binance", pair.ShortExchange);
+        Assert.Equal("Bybit", pair.LongExchange);
 
+        // The quotes have not changed, so the snapshot is the same: the payment is checked on every request.
         time.Now = payment;
-        Assert.Empty(await detector.DetectAsync(token));
+        Assert.Empty(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token));
     }
 
     private sealed class MutableTimeProvider : TimeProvider
@@ -291,7 +323,7 @@ public sealed class ArbitrageModuleTests
                 with { BidPrice = 99m, AskPrice = 101m }
         ]);
         var handler = new GetFuturesArbitrageHandler(
-            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+            Quotes(current));
         var query = new GetFuturesArbitrageQuery("btc", null, 2m, 8m);
         var token = TestContext.Current.CancellationToken;
 
@@ -317,7 +349,7 @@ public sealed class ArbitrageModuleTests
                 with { NextFundingTime = null }
         ]);
         var handler = new GetFuturesArbitrageHandler(
-            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+            Quotes(current));
         var query = new GetFuturesArbitrageQuery(null, null, null, null);
         var token = TestContext.Current.CancellationToken;
 
@@ -341,8 +373,10 @@ public sealed class ArbitrageModuleTests
             // The coin's own symbol on Binance is another asset: its history must not be used.
             .. Payments("Binance", "PEPE-USDT", now, -0.01m)
         ]);
-        var handler = CreateHandler(current, new FundingArbitrageOptions(), history);
+        var cache = History(history);
         var token = TestContext.Current.CancellationToken;
+        await cache.ReloadAsync(token);
+        var handler = CreateHandler(current, new FundingArbitrageOptions(), cache);
 
         var pair = Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token));
 
@@ -380,7 +414,7 @@ public sealed class ArbitrageModuleTests
         ]);
         var handler = CreateHandler(current, new FundingArbitrageOptions());
         var futures = new GetFuturesArbitrageHandler(
-            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+            Quotes(current));
         var token = TestContext.Current.CancellationToken;
 
         Assert.Equal("ETH-USDT", Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token)).Symbol);
@@ -432,7 +466,7 @@ public sealed class ArbitrageModuleTests
             TestCurrentRate.Create("Bybit", "BB-USDT", 150m, -0.0001m, -10.95m, true)
         ]);
         var handler = new GetArbitrageCoinsHandler(
-            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+            Quotes(current));
 
         var coins = await handler.HandleAsync(TestContext.Current.CancellationToken);
 
@@ -448,7 +482,7 @@ public sealed class ArbitrageModuleTests
             TestCurrentRate.Create("OKX", "SATS-USDT", 0.000000039m, 0m, 0m, true)
         ]);
         var handler = new GetFuturesArbitrageHandler(
-            new ArbitrageQuotes(current, Options.Create(new FundingArbitrageOptions()), TimeProvider.System));
+            Quotes(current));
 
         var pair = Assert.Single(await handler.HandleAsync(
             new GetFuturesArbitrageQuery("SATS", null, null, null), TestContext.Current.CancellationToken));
@@ -475,25 +509,37 @@ public sealed class ArbitrageModuleTests
 
     private sealed class StubCurrentMarketDataModule(IReadOnlyList<CurrentMarketDataView> rates) : ICurrentMarketDataModule
     {
+        public IReadOnlyList<CurrentMarketDataView> Rates { get; set; } = rates;
+
         public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(
             CurrentMarketDataQuery query,
-            CancellationToken cancellationToken) => Task.FromResult(rates);
+            CancellationToken cancellationToken) => Task.FromResult(Rates);
     }
 
     private static GetFundingArbitrageHandler CreateHandler(
         ICurrentMarketDataModule currentMarketData,
         FundingArbitrageOptions options,
-        IHistoricalRatesModule? history = null)
-    {
-        var detector = new FundingArbitrageDetector(
-            new ArbitrageQuotes(currentMarketData, Options.Create(options), TimeProvider.System));
-        if (history is null)
-            return new GetFundingArbitrageHandler(detector);
+        FundingHistoryCache? history = null) =>
+        new(Quotes(currentMarketData, options, history));
 
-        var services = new ServiceCollection().AddSingleton(history).BuildServiceProvider();
-        return new GetFundingArbitrageHandler(detector, new FundingHistoryCache(
-            services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
-            NullLogger<FundingHistoryCache>.Instance));
+    private static ArbitrageQuotes Quotes(
+        ICurrentMarketDataModule currentMarketData,
+        FundingArbitrageOptions? options = null,
+        FundingHistoryCache? history = null,
+        TimeProvider? time = null) =>
+        new(currentMarketData, new ArbitrageSnapshotCache(
+            Options.Create(options ?? new FundingArbitrageOptions()),
+            history ?? History(null),
+            time ?? TimeProvider.System));
+
+    private static FundingHistoryCache History(IHistoricalRatesModule? module)
+    {
+        var services = new ServiceCollection();
+        if (module is not null)
+            services.AddSingleton(module);
+        return new FundingHistoryCache(
+            services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), TimeProvider.System,
+            NullLogger<FundingHistoryCache>.Instance);
     }
 
     private static class TestCurrentRate
