@@ -76,7 +76,7 @@ internal sealed class HistoryCollectionBackgroundService(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<ICurrentMarketDataModule>()
-            .GetCurrentMarketDataAsync(new CurrentMarketDataQuery(null, null), cancellationToken);
+            .GetCurrentMarketDataAsync(cancellationToken);
     }
 
     private void StartPasses(

@@ -17,7 +17,6 @@ public static class CurrentMarketDataModule
             services.AddSingleton<CurrentMarketDataStore>();
 
             services.AddScoped<ICurrentMarketDataModule, CurrentMarketDataReader>();
-            services.AddControllers().AddApplicationPart(typeof(FundingRatesController).Assembly);
 
             services.AddOptions<CurrentDataCollectionOptions>()
                 .Bind(configuration.GetSection(CurrentDataCollectionOptions.SectionName))

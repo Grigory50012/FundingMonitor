@@ -53,7 +53,6 @@ ApiHost запускается только после успешного зав
 
 ```bash
 curl --noproxy "*" http://127.0.0.1:5000/openapi/v1.json
-curl --noproxy "*" http://127.0.0.1:5000/api/v1/FundingRates
 curl --noproxy "*" http://127.0.0.1:5000/api/v1/Arbitrage/funding
 curl --noproxy "*" http://127.0.0.1:5000/health
 ```

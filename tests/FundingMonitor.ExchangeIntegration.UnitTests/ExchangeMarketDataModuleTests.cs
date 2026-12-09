@@ -90,7 +90,6 @@ public sealed class ExchangeMarketDataModuleTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal("Exchange.NotSupported", result.Error!.Code);
-        Assert.Equal(ErrorType.Validation, result.Error.Type);
         Assert.Null(gateway.ReceivedHistoricalRequest);
     }
 

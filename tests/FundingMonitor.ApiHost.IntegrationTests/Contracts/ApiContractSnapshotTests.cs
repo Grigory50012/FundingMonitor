@@ -20,8 +20,8 @@ public sealed class ApiContractSnapshotTests(PostgreSqlFixture fixture)
         using var document = JsonDocument.Parse(
             await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var properties = document.RootElement.GetProperty("components").GetProperty("schemas")
-            .GetProperty("FundingRateDto").GetProperty("properties");
-        foreach (var property in new[] { "markPrice", "fundingRate", "apr" })
+            .GetProperty("FundingArbitrageDto").GetProperty("properties");
+        foreach (var property in new[] { "bidPriceA", "fundingRateA", "aprA", "aprSpread" })
             Assert.Equal("number", properties.GetProperty(property).GetProperty("type").GetString());
 
         var historyParameters = document.RootElement.GetProperty("paths").GetProperty("/api/v1/History")

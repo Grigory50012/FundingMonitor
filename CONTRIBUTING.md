@@ -137,7 +137,7 @@ dotnet format                      # Автоисправление
 2. Создайте миграцию в `Persistence/Migrations` этого модуля, указав проект `src/Modules/<Module>/FundingMonitor.<Module>.csproj` и нужный `--context`; startup project — `src/FundingMonitor.DatabaseMigrator`.
 3. Проверьте SQL, snapshot и integration tests; коммитьте миграцию вместе с моделью.
 4. Примените `dotnet run --project src/FundingMonitor.DatabaseMigrator` до запуска ApiHost.
-5. Не редактируйте уже применённые миграции и не добавляйте cross-schema queries/FK. Arbitrage не имеет persistence.
+5. Не редактируйте уже применённые миграции и не добавляйте cross-schema queries/FK. CurrentMarketData, ExchangeIntegration и Arbitrage не имеют persistence.
 
 Границы четырёх модулей и их вертикальные слайсы описаны в [архитектуре](docs/architecture/index.md) и [ADR 0012](docs/adr/0012-strict-modular-monolith.md).
 

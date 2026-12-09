@@ -183,6 +183,5 @@ public sealed class HistoryCollectionScheduleTests
         FundingIntervalHours: next is null ? null : interval,
         NextFundingTime: next,
         LastSeenOnUtc: Now,
-        IsActive: true,
         Apr: 10m);
 }

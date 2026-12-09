@@ -97,7 +97,7 @@ public sealed class CurrentFundingRateCollectorTests
 
             if (exchange == ExchangeId.Parse("Bybit"))
                 return Result<IReadOnlyList<CurrentRateSnapshot>>.Failure(
-                    new Error("Exchange.Timeout", "Exchange request timed out.", ErrorType.Timeout));
+                    new Error("Exchange.Timeout", "Exchange request timed out."));
 
             IReadOnlyList<CurrentRateSnapshot> result =
             [

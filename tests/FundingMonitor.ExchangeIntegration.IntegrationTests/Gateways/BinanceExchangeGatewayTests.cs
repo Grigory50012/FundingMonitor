@@ -132,7 +132,6 @@ public sealed class BinanceExchangeGatewayTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(expectedCode, result.Error!.Code);
-        Assert.Equal(ErrorType.Unavailable, result.Error.Type);
         Assert.True(server.ReceivedPath("/fapi/v1/fundingRate"));
     }
 

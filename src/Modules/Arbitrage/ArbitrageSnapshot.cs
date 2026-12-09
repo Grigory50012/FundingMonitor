@@ -88,8 +88,7 @@ internal sealed class ArbitrageSnapshotCache(
     {
         // The reader already drops quotes not seen within DeactivateMissingAfterMinutes.
         var eligible = current
-            .Where(rate => rate.IsActive &&
-                           rate is { BidPrice: > 0m, AskPrice: > 0m } && rate.BidPrice <= rate.AskPrice)
+            .Where(rate => rate is { BidPrice: > 0m, AskPrice: > 0m } && rate.BidPrice <= rate.AskPrice)
             .OrderBy(rate => rate.Symbol.Value, StringComparer.Ordinal)
             .ThenBy(rate => rate.Exchange.Value, StringComparer.Ordinal);
 

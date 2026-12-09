@@ -102,7 +102,6 @@ npm run generate:api-types
 
 | Method | Path | Назначение |
 | --- | --- | --- |
-| GET | `/api/v1/FundingRates` | Текущие funding rates |
 | GET | `/api/v1/History` | История funding rates |
 | GET | `/api/v1/Arbitrage/funding` | Funding arbitrage opportunities |
 | GET | `/api/v1/Arbitrage/futures` | Futures arbitrage opportunities |

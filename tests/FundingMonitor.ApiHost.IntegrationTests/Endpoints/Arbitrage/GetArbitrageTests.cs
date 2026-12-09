@@ -159,8 +159,7 @@ public sealed class GetArbitrageTests : IDisposable
 
     private sealed class StubCurrentMarketData : ICurrentMarketDataModule
     {
-        public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(
-            CurrentMarketDataQuery query, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<CurrentMarketDataView>>(
             [
                 Rate("Binance", 99m, 0.00002m, 8),
@@ -170,7 +169,7 @@ public sealed class GetArbitrageTests : IDisposable
 
         private static CurrentMarketDataView Rate(string exchange, decimal price, decimal rate, int interval) =>
             new(ExchangeId.Parse(exchange), Symbol.Create("BTC-USDT"), price, rate, interval,
-                exchange == "Bybit" ? FirstPayment.AddHours(1) : FirstPayment, DateTimeOffset.UtcNow, true,
+                exchange == "Bybit" ? FirstPayment.AddHours(1) : FirstPayment, DateTimeOffset.UtcNow,
                 rate * 100m * 365m * 24m / interval) { BidPrice = price, AskPrice = price };
     }
 }

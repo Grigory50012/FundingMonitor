@@ -1,5 +1,5 @@
-using System.Net.Http.Json;
 using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
@@ -7,13 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
-namespace FundingMonitor.ApiHost.IntegrationTests.Endpoints.FundingRates;
+namespace FundingMonitor.ApiHost.IntegrationTests.CurrentMarketData;
 
 [Collection(PostgreSqlCollection.Name)]
-public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : IntegrationTestBase(database)
+/// <summary>The configured cutoff reaches the store through the host's DI and configuration.</summary>
+public sealed class StaleQuotesTests(PostgreSqlFixture database) : IntegrationTestBase(database)
 {
     [Fact]
-    public async Task FailedCollection_AfterConfiguredCutoff_PublicQueryExpiresRate()
+    public async Task FailedCollection_AfterConfiguredCutoff_QuoteExpires()
     {
         var clock = new AdvancingClock();
         await using var factory = Fixture.Factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
@@ -24,13 +25,12 @@ public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : Integra
             services.AddSingleton<IExchangeMarketDataModule, UnavailableExchanges>();
             services.Configure<CurrentDataCollectionOptions>(options => options.DeactivateMissingAfterMinutes = 7);
         }));
-        using var client = factory.CreateClient();
         var ct = TestContext.Current.CancellationToken;
         PostgreSqlFixture.Seed(factory.Services, new FundingRateBuilder().LastSeenAt(clock.Now).Build());
 
-        Assert.Single((await client.GetFromJsonAsync<List<FundingRateDto>>("/api/v1/FundingRates", ct))!);
+        Assert.Single(await ReadAsync(factory.Services, ct));
         clock.Now = clock.Now.AddMinutes(7);
-        Assert.Single((await client.GetFromJsonAsync<List<FundingRateDto>>("/api/v1/FundingRates", ct))!);
+        Assert.Single(await ReadAsync(factory.Services, ct));
         clock.Now = clock.Now.AddSeconds(1);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -38,7 +38,13 @@ public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : Integra
                 .CollectAsync(ExchangeId.Parse("Binance"), ct);
         }
 
-        Assert.Empty((await client.GetFromJsonAsync<List<FundingRateDto>>("/api/v1/FundingRates", ct))!);
+        Assert.Empty(await ReadAsync(factory.Services, ct));
+    }
+
+    private static async Task<IReadOnlyList<CurrentMarketDataView>> ReadAsync(IServiceProvider services, CancellationToken ct)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ICurrentMarketDataModule>().GetCurrentMarketDataAsync(ct);
     }
 
     private sealed class AdvancingClock : TimeProvider
@@ -50,7 +56,7 @@ public sealed class StaleCurrentRatesTests(PostgreSqlFixture database) : Integra
     private sealed class UnavailableExchanges : IExchangeMarketDataModule
     {
         public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(ExchangeId exchange, CancellationToken cancellationToken) =>
-            Task.FromResult(Result<IReadOnlyList<CurrentRateSnapshot>>.Failure(new Error("Exchange.Timeout", "Controlled outage", ErrorType.Timeout)));
+            Task.FromResult(Result<IReadOnlyList<CurrentRateSnapshot>>.Failure(new Error("Exchange.Timeout", "Controlled outage")));
         public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(HistoricalRatesRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -22,7 +22,7 @@ public static decimal Calculate(decimal rate, decimal intervalHours) =>
     rate * 100m * 24m / intervalHours * 365m;
 ```
 
-При формировании HTTP-ответа `FundingRatesController` рассчитывает число выплат в сутки как `24 / FundingIntervalHours` и подставляет `3` при неизвестном интервале.
+При формировании HTTP-ответа `FundingRatesController` (удалён 2026-12-09 вместе с `GET /api/v1/FundingRates`) рассчитывал число выплат в сутки как `24 / FundingIntervalHours` и подставлял `3` при неизвестном интервале.
 
 Формула: `FundingRate * (365 * 24 / IntervalHours) * 100%`
 

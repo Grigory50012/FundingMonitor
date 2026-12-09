@@ -13,7 +13,6 @@ public sealed class InvalidInputTests(PostgreSqlFixture database) : IntegrationT
     [InlineData("/api/v1/History?symbol=BTC", "symbol", "Invalid symbol 'BTC'")]
     [InlineData("/api/v1/History", "symbol", "required")]
     [InlineData("/api/v1/History?symbol=BTC-USDT&exchanges=Kraken", "exchanges", "Invalid exchange name: 'Kraken'")]
-    [InlineData("/api/v1/FundingRates?exchanges=Kraken", "exchanges", "Invalid exchange name: 'Kraken'")]
     [InlineData("/api/v1/Arbitrage/funding?exchanges=Kraken", "exchanges", "Invalid exchange name: 'Kraken'")]
     [InlineData("/api/v1/Arbitrage/futures?exchanges=Kraken", "exchanges", "Invalid exchange name: 'Kraken'")]
     [InlineData("/api/v1/Arbitrage/funding?minAprPercent=-1", "minAprPercent", "non-negative")]

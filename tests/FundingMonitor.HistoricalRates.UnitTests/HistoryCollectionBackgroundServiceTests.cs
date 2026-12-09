@@ -99,8 +99,8 @@ public sealed class HistoryCollectionBackgroundServiceTests
 
     private sealed class CurrentMarketData(IReadOnlyList<CurrentMarketDataView> contracts) : ICurrentMarketDataModule
     {
-        public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(
-            CurrentMarketDataQuery query, CancellationToken cancellationToken) => Task.FromResult(contracts);
+        public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(contracts);
     }
 
     private sealed class Store(IReadOnlyList<LatestPayment> latest) : IHistoricalRatesRepository
@@ -133,7 +133,7 @@ public sealed class HistoryCollectionBackgroundServiceTests
             if (FailBinanceWith is { } code && request.Exchange == ExchangeId.Parse("Binance") &&
                 (FailSymbol is null || FailSymbol == request.Symbol))
                 return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Failure(
-                    new Error(code, "Simulated failure", ErrorType.Unavailable)));
+                    new Error(code, "Simulated failure")));
             return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success(
                 [new HistoricalRatePoint(request.Exchange, request.Symbol, 0.0001m, LastPayment, Now)]));
         }

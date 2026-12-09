@@ -7,7 +7,6 @@ type WithExchangeType<T extends { exchange: string }> = Omit<T, "exchange"> & {
   exchange: ExchangeType;
 };
 
-export type FundingRateDto = WithExchangeType<ApiSchemas["FundingRateDto"]>;
 export type HistoricalFundingRateDto = WithExchangeType<
   ApiSchemas["HistoricalFundingRateDto"]
 >;
