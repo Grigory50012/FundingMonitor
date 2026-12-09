@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.ResponseCompression;
+using FundingMonitor.ApiHost.Shared.Health;
 using FundingMonitor.ApiHost.Shared.Middleware;
 using FundingMonitor.Arbitrage;
 using FundingMonitor.CurrentMarketData;
@@ -28,7 +30,6 @@ try
     builder.Services.AddArbitrageModule(builder.Configuration);
     builder.Services.AddCors(options => options.AddPolicy("AllowAll", policy =>
         policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
-    builder.Services.AddHealthChecks();
     // The arbitrage table polls about 1 MB of JSON every 5 seconds; Brotli or gzip cut it about 8 times.
     // Responses carry no secrets or cookies, so compressing over HTTPS does not expose anything (BREACH).
     builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
@@ -49,7 +50,7 @@ try
     app.UseHttpsRedirection();
     app.UseCors("AllowAll");
     app.MapControllers();
-    app.MapHealthChecks("/health");
+    app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync });
 
     app.Run();
 }

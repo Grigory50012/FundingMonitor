@@ -54,7 +54,7 @@ sequenceDiagram
     end
 ```
 
-**Что пора собрать** решает `HistoryCollectionSchedule`. Последняя наступившая выплата контракта — `NextFundingTime − FundingIntervalHours`. Контракт ждёт сбора, если в истории нет выплаты не раньше этого момента с допуском в минуту (биржи ставят время выплаты с разбросом в миллисекунды) или истории по нему ещё нет. У контракта без известного интервала сравнивать не с чем, и его история обновляется раз в 8 часов. Последняя сохранённая выплата каждого контракта читается из базы один раз при старте (`GetLatestPaymentsAsync`) и дальше хранится в памяти.
+**Что пора собрать** решает `HistoryCollectionSchedule`. Последняя наступившая выплата контракта — `NextFundingTime − FundingIntervalHours`. Контракт ждёт сбора, если в истории нет выплаты не раньше этого момента с допуском в минуту (биржи ставят время выплаты с разбросом в миллисекунды) или истории по нему ещё нет. У контракта без известного интервала сравнивать не с чем, и его история обновляется раз в 8 часов; после неудачного чтения он повторяется по обычной растущей паузе, а не через 8 часов. Последняя сохранённая выплата каждого контракта читается из базы один раз при старте (`GetLatestPaymentsAsync`) и дальше хранится в памяти.
 
 **Окно.** Каждый сбор запрашивает всю историю за последний 31 день (`HistoricalRatesCollector.HistoryDays`): 30 дней, которые показывает фронтенд, и выплата перед ними. Глубина задана в коде, а не в настройках: окно должно помещаться в одну страницу Binance. Поэтому пропуск в любом месте окна, например после недоступности биржи или остановки приложения, закрывается следующим сбором этой пары. Как шлюзы читают окно постранично, описано в [ExchangeIntegration](exchange-integration.md).
 
@@ -66,7 +66,7 @@ sequenceDiagram
 
 - **Выплата ещё не опубликована.** Биржа ответила, но нужной выплаты в ответе нет. Контракт повторяется через 1 минуту, затем пауза удваивается до часа. Так ведут себя, например, контракты на акции Binance: биржа указывает часовой интервал, а платят они только в часы работы биржи акций.
 - **Ошибка по контракту** (таймаут, сеть, неверный символ) — та же растущая пауза от 1 минуты до часа.
-- **Ошибка всей биржи** (`Exchange.RateLimited`, `GeoRestricted`, `AccessDenied`, `Authentication`) останавливает проход и ставит биржу на паузу на 15 минут. Иначе, например, при гео-блокировке Binance каждый проход тратил бы лимит запросов на заведомо неудачные запросы.
+- **Ошибка всей биржи** (`Exchange.RateLimited`, `GeoRestricted`, `AccessDenied`, `Authentication`) останавливает проход и ставит биржу на паузу на 15 минут, когда её подтвердил второй контракт в том же проходе. Иначе, например, при гео-блокировке Binance каждый проход тратил бы лимит запросов на заведомо неудачные запросы. Первая такая ошибка считается ошибкой контракта: если один контракт постоянно отвечает, например, 403, он откладывается сам, а остальные контракты биржи собираются. Настоящий лимит или блокировка при параллельных запросах почти сразу задевает второй контракт.
 
 Пауза относится к выплате, которую контракт ждал: когда наступает следующая выплата, контракт собирается сразу, без остатка паузы. Когда биржа возвращает ошибку, сборщик сохраняет её код во вложенном исключении `HistoricalRatesCollector.ExchangeRequestException`; по коду цикл отличает ошибку биржи от ошибки контракта.
 
@@ -110,6 +110,7 @@ Backend не рассчитывает исторический APR. Frontend п�
 - [Сбор истории](../../../src/Modules/HistoricalRates/CollectHistoricalRates/HistoricalRatesCollector.cs)
 - [Repository и upsert](../../../src/Modules/HistoricalRates/Persistence/HistoricalRatesRepository.cs)
 - [Выдача истории](../../../src/Modules/HistoricalRates/GetHistory/HistoryController.cs)
+- [Проверка `/health` по базе](../../../src/Modules/HistoricalRates/CheckHealth/HistoryDatabaseHealthCheck.cs) (`history-database`): `Unhealthy`, если база истории не отвечает
 - [Очистка истории](../../../src/Modules/HistoricalRates/CleanupHistoricalRates/HistoricalRatesCleanupService.cs) и [тесты расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoricalRatesCleanupTests.cs)
 - Unit tests [расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoryCollectionScheduleTests.cs) и [цикла](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoryCollectionBackgroundServiceTests.cs) и [integration tests](../../../tests/FundingMonitor.HistoricalRates.IntegrationTests/Persistence/HistoricalPersistenceTests.cs)
 

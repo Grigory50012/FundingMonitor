@@ -106,7 +106,7 @@ npm run generate:api-types
 | GET | `/api/v1/Arbitrage/funding` | Funding arbitrage opportunities |
 | GET | `/api/v1/Arbitrage/futures` | Futures arbitrage opportunities |
 | GET | `/api/v1/Arbitrage/coins` | Монеты, которые образуют пары (подсказки фильтра) |
-| GET | `/health` | Приложение запущено |
+| GET | `/health` | Состояние: база истории и свежесть котировок по биржам |
 
 ## README политика
 

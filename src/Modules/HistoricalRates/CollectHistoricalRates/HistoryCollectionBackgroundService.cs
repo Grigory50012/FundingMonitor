@@ -28,7 +28,11 @@ internal sealed class HistoryCollectionBackgroundService(
     /// </summary>
     internal static readonly TimeSpan PassInterval = TimeSpan.FromSeconds(10);
 
-    /// <summary>Errors that concern the whole exchange rather than one contract.</summary>
+    /// <summary>
+    /// Errors that usually concern the whole exchange rather than one contract. The exchange is paused
+    /// only when a second contract of the same pass confirms it, so one contract that keeps failing
+    /// this way is delayed on its own and does not stop the others.
+    /// </summary>
     private static readonly HashSet<string> ExchangeWideErrors =
         ["Exchange.RateLimited", "Exchange.GeoRestricted", "Exchange.AccessDenied", "Exchange.Authentication"];
 
@@ -100,7 +104,7 @@ internal sealed class HistoryCollectionBackgroundService(
         CancellationToken stoppingToken)
     {
         var started = Stopwatch.GetTimestamp();
-        int collected = 0, unpublished = 0, failed = 0;
+        int collected = 0, unpublished = 0, failed = 0, exchangeWideErrors = 0;
         using var exchangePause = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         try
         {
@@ -128,7 +132,15 @@ internal sealed class HistoryCollectionBackgroundService(
                         when (ExchangeWideErrors.Contains(exception.Error.Code))
                     {
                         Interlocked.Increment(ref failed);
-                        // Only the first such error pauses the exchange; the rest arrive while the pass stops.
+                        var delay = schedule.RecordFailure(contract);
+                        if (Interlocked.Increment(ref exchangeWideErrors) == 1)
+                        {
+                            logger.LogDebug(
+                                "History for {Exchange} {Symbol} failed with {ErrorCode}; retrying in {RetryMinutes} min unless another contract confirms it",
+                                exchange.Value, contract.Symbol.Value, exception.Error.Code, delay.TotalMinutes);
+                            return;
+                        }
+                        // Only the confirming error pauses the exchange; the rest arrive while the pass stops.
                         if (exchangePause.IsCancellationRequested)
                             return;
                         var until = schedule.PauseExchange(exchange);

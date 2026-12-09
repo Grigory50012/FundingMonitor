@@ -22,7 +22,8 @@ internal static class ArchitectureGuard
         // Host-only logging configuration and request diagnostics; no business dependencies.
         "FundingMonitor.Hosting.LocalLogging",
         "FundingMonitor.ApiHost.Shared.Middleware.RequestLoggingMiddleware",
-        "Program", "FundingMonitor.ApiHost.Shared.Middleware.ExceptionHandlingMiddleware"
+        "Program", "FundingMonitor.ApiHost.Shared.Middleware.ExceptionHandlingMiddleware",
+        "FundingMonitor.ApiHost.Shared.Health.HealthResponseWriter"
     ];
 
     public static IReadOnlyList<string> CheckAssembly(byte[] assembly)

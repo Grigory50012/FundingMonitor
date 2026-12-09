@@ -57,7 +57,12 @@ curl --noproxy "*" http://127.0.0.1:5000/api/v1/Arbitrage/funding
 curl --noproxy "*" http://127.0.0.1:5000/health
 ```
 
-На Windows используйте `curl.exe`. При исправной системе ожидается HTTP 200; один занятый порт не доказывает работоспособность. `/health` отвечает `Healthy`, когда приложение запущено; он не проверяет базу и внешние биржи. Работу сборщиков показывают логи: итог цикла текущих ставок каждые 5 секунд и итог прохода истории по бирже, когда было что собирать. Frontend запускается командой `npm run dev` из `frontend/FundingMonitor.Web`.
+На Windows используйте `curl.exe`. При исправной системе ожидается HTTP 200; один занятый порт не доказывает работоспособность. `/health` возвращает JSON с общим статусом и результатом каждой проверки:
+
+- `history-database` — отвечает ли база истории (`Unhealthy`, если нет);
+- `current-quotes` — есть ли свежие котировки по каждой бирже: `Degraded` в первые секунды после старта и когда одна из бирж не отвечает дольше `DeactivateMissingAfterMinutes`, `Unhealthy`, когда свежих котировок нет ни по одной бирже.
+
+`Healthy` и `Degraded` отвечают HTTP 200, `Unhealthy` — 503. Пример: `{"status":"Degraded","checks":{"current-quotes":{"status":"Degraded","description":"No fresh quotes from OKX for over 5 min."},"history-database":{"status":"Healthy","description":"The history database answers."}}}`. Работу сборщиков показывают логи: итог цикла текущих ставок каждые 5 секунд и итог прохода истории по бирже, когда было что собирать. Frontend запускается командой `npm run dev` из `frontend/FundingMonitor.Web`.
 
 ## Production
 

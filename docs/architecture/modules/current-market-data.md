@@ -76,6 +76,7 @@ sequenceDiagram
 
 - [Циклы сбора](../../../src/Modules/CurrentMarketData/CollectCurrentMarketData/CurrentCollectionBackgroundService.cs) и [сборщик](../../../src/Modules/CurrentMarketData/CollectCurrentMarketData/CurrentFundingRateCollector.cs)
 - [Хранилище котировок](../../../src/Modules/CurrentMarketData/CurrentMarketDataStore.cs)
+- [Проверка `/health` по котировкам](../../../src/Modules/CurrentMarketData/CheckHealth/CurrentQuotesHealthCheck.cs) (`current-quotes`): `Degraded`, пока нет первых котировок или у одной из бирж нет свежих; `Unhealthy`, когда свежих нет ни у одной
 - [Формула APR](../../../src/FundingMonitor.SharedKernel/FundingApr.cs)
 - [Реализация межмодульного контракта](../../../src/Modules/CurrentMarketData/GetCurrentMarketData/CurrentMarketDataReader.cs)
 - [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentFundingRateCollectorTests.cs) и [чтения из хранилища](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentMarketDataReaderTests.cs): сортировка, устаревание, пропавшие пары

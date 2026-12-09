@@ -72,6 +72,41 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
+    public async Task FailedHistoryReload_KeepsThePreviousHistory()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var module = new StubHistoricalRatesModule(
+            [.. Payments("Binance", "BTC-USDT", now, 0.0002m), .. Payments("Bybit", "BTC-USDT", now, 0.0001m)]);
+        var history = History(module);
+        var token = TestContext.Current.CancellationToken;
+        await history.ReloadAsync(token);
+        var loaded = history.Current;
+
+        module.Fail = true;
+        await history.ReloadAsync(token);
+
+        // The same instance: the snapshot is not rebuilt and the statistics stay in the table.
+        Assert.Same(loaded, history.Current);
+        Assert.NotEmpty(loaded.Payments);
+    }
+
+    [Fact]
+    public async Task ConcurrentRequests_ShareOneRebuild()
+    {
+        var current = new StubCurrentMarketDataModule([
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m)
+        ]);
+        var quotes = Quotes(current);
+        var token = TestContext.Current.CancellationToken;
+
+        var snapshots = await Task.WhenAll(Enumerable.Range(0, 16)
+            .Select(_ => Task.Run(() => quotes.GetSnapshotAsync(token), token)));
+
+        Assert.All(snapshots, snapshot => Assert.Same(snapshots[0], snapshot));
+    }
+
+    [Fact]
     public async Task HandleAsync_ExcludesOnlyIncompleteLegsAndExpiresAtPayment()
     {
         var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
@@ -483,12 +518,16 @@ public sealed class ArbitrageModuleTests
 
     private sealed class StubHistoricalRatesModule(IReadOnlyList<FundingPaymentView> payments) : IHistoricalRatesModule
     {
+        public bool Fail { get; set; }
+
         public Task<IReadOnlyList<FundingPaymentView>> GetPaymentsAsync(
             DateTimeOffset since,
             DateTimeOffset until,
             CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<FundingPaymentView>>(
-                payments.Where(payment => payment.FundingTime > since && payment.FundingTime <= until).ToList());
+            Fail
+                ? Task.FromException<IReadOnlyList<FundingPaymentView>>(new InvalidOperationException("Database is down"))
+                : Task.FromResult<IReadOnlyList<FundingPaymentView>>(
+                    payments.Where(payment => payment.FundingTime > since && payment.FundingTime <= until).ToList());
     }
 
     private sealed class StubCurrentMarketDataModule(IReadOnlyList<CurrentMarketDataView> rates) : ICurrentMarketDataModule
