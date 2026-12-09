@@ -39,7 +39,7 @@
 ```text
 DashboardPage
 -> useDashboardData
--> useHistoryRates / useArbitrageRates / getCurrentRates (один раз, список монет)
+-> useHistoryRates / useArbitrageRates / getArbitrageCoins (один раз, список монет)
 -> feature-owned endpoint functions
 -> /api/v1/*
 ```

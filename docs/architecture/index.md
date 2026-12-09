@@ -27,7 +27,7 @@ flowchart LR
 | `ExchangeIntegration` | SDK бирж, нормализация, rate limits | Без persistence |
 | `CurrentMarketData` | Сбор, актуальность и выдача текущих ставок | В памяти ([ADR 0015](../adr/0015-current-market-data-in-memory.md)) |
 | `HistoricalRates` | Исторический сбор с повторами, выдача выплат | schema `historical_rates`, расписание сбора в памяти |
-| `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, кэш истории выплат в памяти |
+| `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, снимок пар и кэш истории выплат в памяти |
 
 Подробная карта и статус проверки: [модули](modules/index.md). Межмодульные потоки: [сквозные сценарии](scenarios.md).
 
@@ -51,6 +51,7 @@ flowchart LR
 | GET | `/api/v1/History` | HistoricalRates |
 | GET | `/api/v1/Arbitrage/funding` | Arbitrage |
 | GET | `/api/v1/Arbitrage/futures` | Arbitrage |
+| GET | `/api/v1/Arbitrage/coins` | Arbitrage |
 | GET | `/health` | ApiHost: приложение запущено |
 
 В Development доступны `/openapi/v1.json` и `/scalar`. Frontend отображает рассчитанные backend значения текущего APR, spread и freshness, а также выполняет клиентские фильтрацию и сортировку. `/api/v1/History` отдаёт сырые выплаты; APR истории за окна считает frontend.

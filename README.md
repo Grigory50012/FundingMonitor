@@ -106,6 +106,7 @@ npm run generate:api-types
 | GET | `/api/v1/History` | История funding rates |
 | GET | `/api/v1/Arbitrage/funding` | Funding arbitrage opportunities |
 | GET | `/api/v1/Arbitrage/futures` | Futures arbitrage opportunities |
+| GET | `/api/v1/Arbitrage/coins` | Монеты, которые образуют пары (подсказки фильтра) |
 | GET | `/health` | Приложение запущено |
 
 ## README политика

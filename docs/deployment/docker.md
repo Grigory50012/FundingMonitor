@@ -6,7 +6,7 @@ Docker Compose поднимает инфраструктуру; backend и front
 
 | Сервис | Порты | Назначение |
 | --- | --- | --- |
-| PostgreSQL 17 | `5432` | Current и historical funding rates |
+| PostgreSQL 17 | `5432` | История выплат (schema `historical_rates`) |
 
 ## Запуск
 
@@ -73,7 +73,7 @@ curl --noproxy "*" http://127.0.0.1:5000/health
 
 Запускается ровно один экземпляр ApiHost: текущие котировки и состояние сбора истории хранятся в памяти процесса. При обновлении остановить старый ApiHost, выполнить DatabaseMigrator и запустить новую версию; не запускать старую версию одновременно с миграцией или новой версией.
 
-Версия от 2026-12-08 больше не использует RabbitMQ ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)): миграция `RemoveOutbox` удаляет таблицу `current_rates."OutboxMessages"`. Контейнер и volume прежнего брокера новой версии не нужны; после обновления их можно удалить:
+Версия от 2026-12-08 больше не использует RabbitMQ ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)). Таблицу `current_rates."OutboxMessages"` удаляет `DatabaseMigrator` вместе со всей schema `current_rates` (см. ниже). Контейнер и volume прежнего брокера новой версии не нужны; после обновления их можно удалить:
 
 ```bash
 docker rm -f funding_monitor_rabbitmq

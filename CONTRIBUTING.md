@@ -133,7 +133,7 @@ dotnet format                      # Автоисправление
 
 ### Database Changes
 
-1. Измените persistence-модель и DbContext владельца: CurrentMarketData или HistoricalRates.
+1. Измените persistence-модель и DbContext владельца. Сейчас DbContext есть только у HistoricalRates.
 2. Создайте миграцию в `Persistence/Migrations` этого модуля, указав проект `src/Modules/<Module>/FundingMonitor.<Module>.csproj` и нужный `--context`; startup project — `src/FundingMonitor.DatabaseMigrator`.
 3. Проверьте SQL, snapshot и integration tests; коммитьте миграцию вместе с моделью.
 4. Примените `dotnet run --project src/FundingMonitor.DatabaseMigrator` до запуска ApiHost.

@@ -36,12 +36,12 @@ flowchart LR
     UI -->|GET Arbitrage/futures| AF[Arbitrage / GetFuturesArbitrage]
     AF -->|ICurrentMarketDataModule| CR
     AR -->|ICurrentMarketDataModule| CR
-    AR -->|IHistoricalRatesModule, кэш на минуту| HR
+    AR -->|IHistoricalRatesModule, фоновая загрузка раз в минуту| HR
     CR --> CRM[(котировки в памяти)]
     HR --> HRDB[(historical_rates)]
 ```
 
-Backend рассчитывает текущий APR и спред, проверяет актуальность ставок и применяет параметры запроса арбитража. В сценарии [GetFundingArbitrage](modules/arbitrage.md#getfundingarbitrage) контроллер передаёт фильтры обработчику. Обработчик получает рассчитанные пары и фильтрует их, затем берёт выплаты за 8 дней из `FundingHistoryCache` (перечитывается через `IHistoricalRatesModule` не чаще раза в минуту) и добавляет спред по прошлым выплатам: `spreadApr1d/3d/7d`, `positiveShare7d`, `positiveStreakDays`. `GET History` возвращает сырые выплаты; APR истории за окна считает frontend. Frontend отображает результат и выполняет клиентскую пагинацию.
+Backend рассчитывает текущий APR и спред, проверяет актуальность ставок и применяет параметры запроса арбитража. В сценарии [GetFundingArbitrage](modules/arbitrage.md#getfundingarbitrage) контроллер передаёт фильтры обработчику. Пары, возможности и спред по прошлым выплатам (`spreadApr1d/3d/7d`, `positiveShare7d`, `positiveStreakDays`) заранее рассчитаны в снимке `ArbitrageSnapshotCache` без пользовательских фильтров; снимок пересчитывается, только когда изменились котировки или история ([ADR 0016](../adr/0016-arbitrage-computed-once-per-quotes.md)). Выплаты за 8 дней фоновый `FundingHistoryRefreshService` загружает в `FundingHistoryCache` при старте и затем раз в минуту, поэтому запрос не ждёт базу. Обработчик только фильтрует готовые строки и убирает пары, у которых наступила выплата. `GET History` возвращает сырые выплаты; APR истории за окна считает frontend. Frontend отображает результат и выполняет клиентскую пагинацию.
 
 ## Локальный runtime
 

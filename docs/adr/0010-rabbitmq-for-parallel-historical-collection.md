@@ -4,7 +4,7 @@
 **Дата**: 2026-07-26
 **Заменяет**: [ADR 0003](0003-redis-queue-for-historical-collection.md)
 
-Имена topology и producer guarantee уточнены [ADR 0012](0012-strict-modular-monolith.md) и [ADR 0013](0013-simple-outbox-without-inbox.md). Текущая реализация использует direct exchange `current-rates.events`, очереди `historical-rates.collect.*`, DLQ `historical-rates.dead` и PostgreSQL Outbox. Ниже сохранено исходное решение о выборе RabbitMQ и независимых worker pools.
+Имена topology и producer guarantee уточнены [ADR 0012](0012-strict-modular-monolith.md) и [ADR 0013](0013-simple-outbox-without-inbox.md). До 2026-12-08 реализация использовала direct exchange `current-rates.events`, очереди `historical-rates.collect.*`, DLQ `historical-rates.dead` и PostgreSQL Outbox; сейчас история собирается циклом без брокера ([ADR 0014](0014-history-collection-loop-without-broker.md)). Ниже сохранено исходное решение о выборе RabbitMQ и независимых worker pools.
 
 ## Контекст
 

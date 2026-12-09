@@ -3,6 +3,8 @@
 **Статус**: Принято  
 **Дата**: 2026-06-14
 
+> **Обновление 2026-12-09.** EF Core и PostgreSQL остаются, детали ниже устарели. В базе только история выплат (schema `historical_rates`, `HistoricalRatesDbContext`), текущие котировки хранятся в памяти ([ADR 0015](0015-current-market-data-in-memory.md)). Единого `FundingMonitorDbContext` нет: у модуля свой DbContext ([ADR 0012](0012-strict-modular-monolith.md)). `EFCore.BulkExtensions` не используется, пакетная запись — параметризованный `INSERT … ON CONFLICT`. Миграции применяет только `DatabaseMigrator`. Актуальная схема — в [database-schema.md](../database-schema.md). Ниже сохранено исходное решение.
+
 ## Контекст
 
 Нужно хранить:
