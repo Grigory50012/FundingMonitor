@@ -3,6 +3,9 @@ using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage.GetFuturesArbitrage;
 
+/// <summary>A futures opportunity of the snapshot with its response row, built once per snapshot.</summary>
+internal sealed record FuturesArbitrageEntry(ArbitragePair Pair, FuturesArbitrageDto Dto);
+
 public sealed class GetFuturesArbitrageHandler
 {
     private readonly ArbitrageQuotes _quotes;
@@ -12,13 +15,21 @@ public sealed class GetFuturesArbitrageHandler
     internal async Task<IReadOnlyList<FuturesArbitrageDto>> HandleAsync(
         GetFuturesArbitrageQuery query, CancellationToken cancellationToken)
     {
-        var (_, pairs) = await _quotes.GetPairsAsync(cancellationToken);
-        var opportunities = new List<FuturesArbitrageDto>();
+        var snapshot = await _quotes.GetSnapshotAsync(cancellationToken);
+        // The snapshot is already sorted by price spread; filtering keeps the order.
+        return snapshot.Futures
+            .Where(entry => Matches(entry, query))
+            .Select(entry => entry.Dto)
+            .ToList()
+            .AsReadOnly();
+    }
+
+    /// <summary>Pairs with a positive entry price spread, the widest spread first.</summary>
+    internal static IReadOnlyList<FuturesArbitrageEntry> Build(IReadOnlyList<ArbitragePair> pairs)
+    {
+        var entries = new List<FuturesArbitrageEntry>();
         foreach (var pair in pairs)
         {
-            if (!pair.Matches(query.Symbol, query.Exchanges) || !pair.HasVolume(query.MinVolume24hUsd))
-                continue;
-
             var (a, b) = (pair.A, pair.B);
             // Prices of one coin: the legs may list it per a different number of units.
             var (bidA, askA) = (pair.PerCoin(a, a.BidPrice!.Value), pair.PerCoin(a, a.AskPrice!.Value));
@@ -35,23 +46,25 @@ public sealed class GetFuturesArbitrageHandler
                 ? ArbitragePair.CalculatePriceSpreadPercent(bidA, askB)
                 : ArbitragePair.CalculatePriceSpreadPercent(bidB, askA);
             var aprSpread = GetApr(shortRate) - GetApr(longRate);
-            if (query.MinPriceSpreadPercent is { } minSpread && spreadPercent < minSpread)
-                continue;
-            if (query.MaxAdverseAprPercent is { } maxExpense && (aprSpread is null || aprSpread < -maxExpense))
-                continue;
-
-            opportunities.Add(new FuturesArbitrageDto(
+            entries.Add(new FuturesArbitrageEntry(pair, new FuturesArbitrageDto(
                 pair.Coin.Value, a.Exchange.Value, b.Exchange.Value,
                 a.Symbol.Value, b.Symbol.Value, pair.MultiplierA, pair.MultiplierB,
                 a.BidPrice.Value, a.AskPrice.Value, b.BidPrice.Value, b.AskPrice.Value,
                 spread, spreadPercent, aprSpread, shortRate.Exchange.Value, longRate.Exchange.Value,
                 ExchangeCatalog.GetTradeUrl(a.Exchange, a.Symbol),
                 ExchangeCatalog.GetTradeUrl(b.Exchange, b.Symbol),
-                a.Volume24hUsd, b.Volume24hUsd, a.OpenInterestUsd, b.OpenInterestUsd));
+                a.Volume24hUsd, b.Volume24hUsd, a.OpenInterestUsd, b.OpenInterestUsd)));
         }
 
-        return opportunities.OrderByDescending(opportunity => opportunity.PriceSpreadPercent).ToList().AsReadOnly();
+        return entries.OrderByDescending(entry => entry.Dto.PriceSpreadPercent).ToArray();
     }
+
+    private static bool Matches(FuturesArbitrageEntry entry, GetFuturesArbitrageQuery query) =>
+        entry.Pair.Matches(query.Symbol, query.Exchanges) &&
+        entry.Pair.HasVolume(query.MinVolume24hUsd) &&
+        (query.MinPriceSpreadPercent is not { } minSpread || entry.Dto.PriceSpreadPercent >= minSpread) &&
+        (query.MaxAdverseAprPercent is not { } maxExpense ||
+         (entry.Dto.AprSpread is { } aprSpread && aprSpread >= -maxExpense));
 
     private static decimal? GetApr(CurrentMarketDataView rate) =>
         rate is { FundingRate: not null, FundingIntervalHours: > 0 } ? rate.Apr : null;

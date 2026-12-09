@@ -10,9 +10,6 @@ public sealed class GetArbitrageCoinsHandler
 
     internal GetArbitrageCoinsHandler(ArbitrageQuotes quotes) => _quotes = quotes;
 
-    internal async Task<IReadOnlyList<string>> HandleAsync(CancellationToken cancellationToken)
-    {
-        var (_, pairs) = await _quotes.GetPairsAsync(cancellationToken);
-        return pairs.Select(pair => pair.Coin.Value).Distinct().Order(StringComparer.Ordinal).ToList().AsReadOnly();
-    }
+    internal async Task<IReadOnlyList<string>> HandleAsync(CancellationToken cancellationToken) =>
+        (await _quotes.GetSnapshotAsync(cancellationToken)).Coins;
 }

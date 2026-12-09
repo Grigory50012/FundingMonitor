@@ -2,7 +2,24 @@
 
 Модуль рассчитывает межбиржевые возможности на основе котировок `ICurrentMarketDataModule` и прошлых выплат `IHistoricalRatesModule`. `ApiHost` подключает проект `FundingMonitor.Arbitrage` через `AddArbitrageModule`.
 
-На каждый HTTP-запрос модуль читает текущие котировки. Общий отбор оставляет активные котировки с положительными `bid` и `ask` при `bid <= ask`, которые выдаёт `CurrentMarketData`: он сам отсекает котировки, не обновлявшиеся дольше `DeactivateMissingAfterMinutes` (5 минут). Затем модуль строит пары разных бирж для одной монеты. Биржи называют один актив по-разному, и `ExchangeCatalog.ResolveCoin(биржа, символ)` приводит символ к общему имени монеты и множителю (сколько монет в единице символа). Правила применяются по порядку:
+## Снимок арбитража
+
+Каждый HTTP-запрос читает текущие котировки из памяти `CurrentMarketData` (1–2 мс), но пары и возможности пересчитываются, только когда котировки или история изменились ([ADR 0016](../../adr/0016-arbitrage-computed-once-per-quotes.md)). `ArbitrageSnapshotCache` хранит последний снимок: пары, список монет, возможности фандинга со статистикой по истории и возможности фьючерсов — все без пользовательских фильтров и уже отсортированные. Версия снимка — число котировок и время последнего наблюдения по каждой бирже плюс загруженная версия истории. Новый опрос биржи или устаревшая котировка меняют версию; первый запрос, который это увидел, пересобирает снимок, а одновременные запросы ждут этот же расчёт. Запрос только фильтрует готовые строки ответа. Время выплаты проверяется в каждом запросе, поэтому пара пропадает в момент выплаты, даже если котировки ещё не обновились.
+
+```mermaid
+flowchart LR
+    Q[Запрос funding / futures / coins] --> R[ICurrentMarketDataModule]
+    Q --> C[ArbitrageSnapshotCache]
+    C -->|версия совпала| F[Фильтры запроса]
+    C -->|версия изменилась| B[Пары → фандинг со статистикой, фьючерсы, монеты]
+    B --> F
+    H[FundingHistoryRefreshService<br/>раз в минуту] --> HC[FundingHistoryCache]
+    HC --> B
+```
+
+## Пары монет
+
+Общий отбор оставляет активные котировки с положительными `bid` и `ask` при `bid <= ask`, которые выдаёт `CurrentMarketData`: он сам отсекает котировки, не обновлявшиеся дольше `DeactivateMissingAfterMinutes` (5 минут). Затем модуль строит пары разных бирж для одной монеты. Биржи называют один актив по-разному, и `ExchangeCatalog.ResolveCoin(биржа, символ)` приводит символ к общему имени монеты и множителю (сколько монет в единице символа). Правила применяются по порядку:
 
 1. Таблица соответствий биржи (`CoinAliases`). Сейчас в ней:
    - Binance: `BEAMX` → BEAM, `DATAIP` → DATA (Data Network, бывший Story), `LUNA2` → LUNA, `RAYSOL` → RAY.
@@ -33,7 +50,7 @@
 - `historyDays` — сколько дней истории есть у обеих сторон (не больше 7). Окно длиннее этого значения считается неполным.
 - `positiveStreakDays` — сколько дней подряд до текущего момента спред последних выплат был положительным (не больше 7). `0`, если спред по последним выплатам не положителен; отсчёт начинается не раньше, чем у обеих сторон появились выплаты. Интервалы между выплатами округляются до 0,01 ч: биржи ставят метки с разбросом в миллисекунды, и равные ставки иначе дают крошечный «положительный» спред.
 
-Выплаты всех контрактов за 8 дней хранятся в памяти (`FundingHistoryCache`) и перечитываются не чаще раза в минуту: эндпоинт опрашивается каждые несколько секунд, а история меняется только в моменты выплат. Если история недоступна, поля остаются `null`, а таблица работает по текущим ставкам.
+Выплаты всех контрактов за 8 дней хранятся в памяти (`FundingHistoryCache`). Фоновый `FundingHistoryRefreshService` загружает их при старте и затем раз в минуту, поэтому запрос никогда не ждёт базу: история меняется только в моменты выплат. Каждая загрузка — новая версия истории, и снимок пересчитывает статистику. Статистика считается для всех пар снимка, а не только для прошедших фильтр. Пока история не загружена или недоступна, поля остаются `null`, а таблица работает по текущим ставкам; при ошибке загрузки остаётся предыдущая версия.
 
 ## GetFuturesArbitrage
 
@@ -51,8 +68,8 @@
 ## Где смотреть код
 
 - [HTTP-вход](../../../src/Modules/Arbitrage/ArbitrageController.cs)
-- [Отбор котировок и построение пар](../../../src/Modules/Arbitrage/ArbitrageQuotes.cs)
-- [Отбор пар](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageDetector.cs) и [расчёт спредов и направления](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageOpportunity.cs)
-- [Спред по прошлым выплатам](../../../src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs) · [кэш истории](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryCache.cs)
+- [Снимок, его версия и построение пар](../../../src/Modules/Arbitrage/ArbitrageSnapshot.cs) · [чтение котировок](../../../src/Modules/Arbitrage/ArbitrageQuotes.cs)
+- [Возможности фандинга и фильтры](../../../src/Modules/Arbitrage/GetFundingArbitrage/GetFundingArbitrageHandler.cs) · [расчёт спредов и направления](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageOpportunity.cs)
+- [Спред по прошлым выплатам](../../../src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs) · [кэш истории](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryCache.cs) · [фоновая загрузка](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryRefreshService.cs)
 - [Расчёт фьючерсов](../../../src/Modules/Arbitrage/GetFuturesArbitrage/GetFuturesArbitrageHandler.cs)
 - [Список монет](../../../src/Modules/Arbitrage/GetArbitrageCoins/GetArbitrageCoinsHandler.cs)

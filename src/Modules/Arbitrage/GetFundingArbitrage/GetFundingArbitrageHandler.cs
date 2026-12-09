@@ -3,19 +3,17 @@ using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 
+/// <summary>A funding opportunity of the snapshot with its response row, built once per snapshot.</summary>
+internal sealed record FundingArbitrageEntry(FundingArbitrageOpportunity Opportunity, FundingArbitrageDto Dto);
+
 public sealed class GetFundingArbitrageHandler
 {
-    private readonly FundingArbitrageDetector _detector;
-    private readonly FundingHistoryCache? _history;
+    private readonly ArbitrageQuotes _quotes;
     private readonly TimeProvider _timeProvider;
 
-    internal GetFundingArbitrageHandler(
-        FundingArbitrageDetector detector,
-        FundingHistoryCache? history = null,
-        TimeProvider? timeProvider = null)
+    internal GetFundingArbitrageHandler(ArbitrageQuotes quotes, TimeProvider? timeProvider = null)
     {
-        _detector = detector;
-        _history = history;
+        _quotes = quotes;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -23,44 +21,47 @@ public sealed class GetFundingArbitrageHandler
         GetFundingArbitrageQuery query,
         CancellationToken cancellationToken)
     {
-        var opportunities = await _detector.DetectAsync(cancellationToken);
-        var filtered = ApplyFilters(opportunities, query).ToList();
-        var history = _history is null ? null : await _history.GetAsync(cancellationToken);
+        var snapshot = await _quotes.GetSnapshotAsync(cancellationToken);
         var now = _timeProvider.GetUtcNow();
-        return filtered.Select(opportunity => ToDto(opportunity, Stats(opportunity, history, now))).ToList().AsReadOnly();
+        // The snapshot is already sorted by APR spread; filtering keeps the order.
+        return snapshot.Funding
+            .Where(entry => entry.Opportunity.IsOpen(now) && Matches(entry.Opportunity, query))
+            .Select(entry => entry.Dto)
+            .ToList()
+            .AsReadOnly();
     }
 
-    private static IEnumerable<FundingArbitrageOpportunity> ApplyFilters(
-        IReadOnlyList<FundingArbitrageOpportunity> opportunities,
-        GetFundingArbitrageQuery query)
-    {
-        var filtered = opportunities.Where(opportunity =>
-            opportunity.Pair.Matches(query.Symbol, query.Exchanges) &&
-            // Equal rates earn nothing: such pairs are never an entry, whatever the other filters.
-            opportunity.AprSpread != 0m &&
-            opportunity.Pair.HasVolume(query.MinVolume24hUsd));
+    /// <summary>
+    /// Opportunities of all pairs with their history statistics, best APR spread first. Equal rates earn
+    /// nothing, so such pairs are never an entry, whatever the filters.
+    /// </summary>
+    internal static IReadOnlyList<FundingArbitrageEntry> Build(
+        IReadOnlyList<ArbitragePair> pairs,
+        FundingHistory.FundingHistory history,
+        DateTimeOffset now) =>
+        pairs
+            .Select(pair => FundingArbitrageOpportunity.TryCreate(pair, now))
+            .OfType<FundingArbitrageOpportunity>()
+            .Where(opportunity => opportunity.AprSpread != 0m)
+            .OrderByDescending(opportunity => opportunity.AprSpread)
+            .Select(opportunity => new FundingArbitrageEntry(
+                opportunity, ToDto(opportunity, Stats(opportunity, history.Payments, now))))
+            .ToArray();
 
-        if (query.MinAprPercent is { } minAprPercent)
-            filtered = filtered.Where(opportunity => opportunity.AprSpread >= minAprPercent);
-
-        if (query.MaxAdversePriceSpreadPercent is { } maxAdverseSpreadPercent)
-            filtered = filtered.Where(opportunity => opportunity.PriceSpreadPercent >= -maxAdverseSpreadPercent);
-
-        if (query.SameFundingIntervalOnly)
-            filtered = filtered.Where(opportunity =>
-                opportunity.FundingIntervalHoursA == opportunity.FundingIntervalHoursB);
-
-        return filtered.OrderByDescending(opportunity => opportunity.AprSpread);
-    }
+    private static bool Matches(FundingArbitrageOpportunity opportunity, GetFundingArbitrageQuery query) =>
+        opportunity.Pair.Matches(query.Symbol, query.Exchanges) &&
+        opportunity.Pair.HasVolume(query.MinVolume24hUsd) &&
+        (query.MinAprPercent is not { } minApr || opportunity.AprSpread >= minApr) &&
+        (query.MaxAdversePriceSpreadPercent is not { } maxAdverse || opportunity.PriceSpreadPercent >= -maxAdverse) &&
+        (!query.SameFundingIntervalOnly || opportunity.FundingIntervalHoursA == opportunity.FundingIntervalHoursB);
 
     private static HistoricalSpreadStats? Stats(
         FundingArbitrageOpportunity opportunity,
-        IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]>? history,
+        IReadOnlyDictionary<(ExchangeId, Symbol), FundingPoint[]> history,
         DateTimeOffset now)
     {
         // History is stored per exchange symbol, which may differ from the coin (1000PEPE-USDT).
-        if (history is null ||
-            !history.TryGetValue((opportunity.Short.Exchange, opportunity.Short.Symbol), out var shortPayments) ||
+        if (!history.TryGetValue((opportunity.Short.Exchange, opportunity.Short.Symbol), out var shortPayments) ||
             !history.TryGetValue((opportunity.Long.Exchange, opportunity.Long.Symbol), out var longPayments))
             return null;
         return HistoricalSpreadCalculator.Calculate(
