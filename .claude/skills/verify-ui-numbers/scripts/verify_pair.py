@@ -116,15 +116,20 @@ def annualize(rate, interval):
     return rate * 100 * 24 / interval * 365 if interval is not None and interval > 0 else None
 
 
+def to_second(t):
+    return t.replace(microsecond=0)
+
+
 def segments(short, s_int, long, l_int, start, now):
-    times = sorted({t for t, _ in short + long if start < t <= now} | {start})
+    # Payment times are compared to the second, as in HistoricalSpreadCalculator.Segments.
+    times = sorted({to_second(t) for t, _ in short + long if start < to_second(t) <= now} | {start})
     result = []
     si = li = -1
     for i, t in enumerate(times):
         end = times[i + 1] if i + 1 < len(times) else now
-        while si + 1 < len(short) and short[si + 1][0] <= t:
+        while si + 1 < len(short) and to_second(short[si + 1][0]) <= t:
             si += 1
-        while li + 1 < len(long) and long[li + 1][0] <= t:
+        while li + 1 < len(long) and to_second(long[li + 1][0]) <= t:
             li += 1
         if end <= t:
             continue

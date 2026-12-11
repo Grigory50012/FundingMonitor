@@ -116,7 +116,9 @@ internal static class HistoricalSpreadCalculator
 
     /// <summary>
     /// Splits [from, now] at every payment: in each segment the spread is that of the latest
-    /// settled payments of both legs, each annualized with its own interval.
+    /// settled payments of both legs, each annualized with its own interval. Payment times are
+    /// compared to the second: Binance may stamp 12:00:00.003 while Bybit stamps 12:00:00.000,
+    /// and the 3 ms between them would pair the new rate of one leg with the old rate of the other.
     /// </summary>
     private static List<Segment> Segments(
         IReadOnlyList<FundingPoint> shortPayments,
@@ -126,8 +128,8 @@ internal static class HistoricalSpreadCalculator
         DateTimeOffset from,
         DateTimeOffset now)
     {
-        var times = shortPayments.Select(payment => payment.Time)
-            .Concat(longPayments.Select(payment => payment.Time))
+        var times = shortPayments.Select(payment => ToSecond(payment.Time))
+            .Concat(longPayments.Select(payment => ToSecond(payment.Time)))
             .Where(time => time > from && time <= now)
             .Append(from)
             .Distinct()
@@ -141,8 +143,8 @@ internal static class HistoricalSpreadCalculator
         {
             var time = times[index];
             var end = index + 1 < times.Length ? times[index + 1] : now;
-            while (shortIndex + 1 < shortPayments.Count && shortPayments[shortIndex + 1].Time <= time) shortIndex++;
-            while (longIndex + 1 < longPayments.Count && longPayments[longIndex + 1].Time <= time) longIndex++;
+            while (shortIndex + 1 < shortPayments.Count && ToSecond(shortPayments[shortIndex + 1].Time) <= time) shortIndex++;
+            while (longIndex + 1 < longPayments.Count && ToSecond(longPayments[longIndex + 1].Time) <= time) longIndex++;
             if (end <= time)
                 continue;
 
@@ -156,6 +158,9 @@ internal static class HistoricalSpreadCalculator
 
         return segments;
     }
+
+    private static DateTimeOffset ToSecond(DateTimeOffset time) =>
+        new(time.Ticks - time.Ticks % TimeSpan.TicksPerSecond, time.Offset);
 
     /// <summary>Share of the known time when the spread was positive, in percent.</summary>
     private static decimal? PositiveShare(IReadOnlyList<Segment> segments)

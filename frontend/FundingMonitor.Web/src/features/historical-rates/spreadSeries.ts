@@ -53,14 +53,18 @@ export function buildSpreadSeries(
   };
   const shortValues = legValues(short, fallback.short);
   const longValues = legValues(long, fallback.long);
-  const times = [...new Set([...short, ...long].map(({ ts }) => ts))].sort((a, b) => a - b);
+  // Payments are matched to the second: Binance may stamp 12:00:00.003 while Bybit stamps
+  // 12:00:00.000, and the 3 ms between them would pair the new rate of one leg with the old
+  // rate of the other (the backend's HistoricalSpreadCalculator does the same).
+  const toSecond = (ts: number) => Math.floor(ts / 1000) * 1000;
+  const times = [...new Set([...short, ...long].map(({ ts }) => toSecond(ts)))].sort((a, b) => a - b);
 
   const result: SpreadPoint[] = [];
   let shortIndex = -1;
   let longIndex = -1;
   for (const ts of times) {
-    while (shortIndex + 1 < shortValues.length && shortValues[shortIndex + 1].ts <= ts) shortIndex++;
-    while (longIndex + 1 < longValues.length && longValues[longIndex + 1].ts <= ts) longIndex++;
+    while (shortIndex + 1 < shortValues.length && toSecond(shortValues[shortIndex + 1].ts) <= ts) shortIndex++;
+    while (longIndex + 1 < longValues.length && toSecond(longValues[longIndex + 1].ts) <= ts) longIndex++;
     const shortValue = shortValues[shortIndex];
     const longValue = longValues[longIndex];
     if (shortValue?.apr == null || longValue?.apr == null) continue;
