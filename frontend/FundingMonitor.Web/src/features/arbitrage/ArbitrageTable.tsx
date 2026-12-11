@@ -101,7 +101,7 @@ function LegMark({ leg, coin }: { leg: Leg; coin: string }) {
   if (mark == null) return null;
   return (
     <span
-      className="panel-caption tabular-nums whitespace-nowrap cursor-help"
+      className="panel-caption tabular-nums max-w-full truncate cursor-help"
       style={{ color: "var(--tg-text-tertiary)" }}
       title={mark.title}
     >
@@ -129,7 +129,7 @@ function ExchangeCell({ leg, coin, now, border = cellBorder }: { leg: Leg; coin:
   return (
     <td className="px-4 py-2" style={border}>
       {/* Fixed-width group centred under the header; the badge has a fixed width so Short/Long line up. */}
-      <div className="relative mx-auto flex w-fit items-center gap-2">
+      <div className="mx-auto flex w-fit items-center gap-2">
         <span
           className="w-9 shrink-0 text-left panel-text font-semibold"
           style={{ color: leg.role === "long" ? "var(--tg-positive)" : leg.role === "short" ? "var(--tg-negative)" : undefined }}
@@ -137,8 +137,10 @@ function ExchangeCell({ leg, coin, now, border = cellBorder }: { leg: Leg; coin:
           {leg.role === "long" ? "Long" : leg.role === "short" ? "Short" : "—"}
         </span>
         <ExchangeLink exchange={leg.exchange} url={leg.url} className="w-[5.5rem]" />
-        {/* Outside the centred group, so marks do not shift the badges of other rows. */}
-        <span className="absolute left-full ml-2 flex items-center gap-2">
+        {/* A fixed-width slot in every row, so marks take their own room instead of running into the
+            price column, and badges stay aligned whether a row has marks or not. The exchange ticker
+            and the stale warning are stacked. */}
+        <span className="flex w-[3.25rem] shrink-0 flex-col items-start leading-tight">
           <LegMark leg={leg} coin={coin} />
           <StaleMark leg={leg} now={now} />
         </span>
@@ -572,7 +574,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     <div className="h-full flex flex-col">
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable]">
         <table className={`w-full table-fixed panel-text border-separate border-spacing-0 ${futures ? "[&_td]:px-1 [&_th]:px-1 [&_td_div]:flex-wrap [&_th_div]:flex-wrap [&_th_button]:flex-wrap" : "min-w-[1100px]"} [&_tbody_td]:border-b [&_tbody_td]:border-[var(--tg-border)] [&_td]:break-words`}>
-          <colgroup>{(futures ? [16, 29, 21, 21, 13] : [9, 15, 11, 12, 13, 10, 9, 10, 11]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
+          <colgroup>{(futures ? [16, 29, 21, 21, 13] : [9, 17, 11, 12, 12, 9, 9, 10, 11]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
           <thead style={{ backgroundColor: "var(--tg-bg-secondary)" }}>
             <tr>
               <th className={headerClass} style={headerStyle}>Символ</th>
