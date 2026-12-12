@@ -4,7 +4,8 @@ import { ArbitrageTable, type ArbitrageRow } from "./ArbitrageTable";
 import { CompactFilter } from "../filters/CompactFilter";
 import { useFuturesArbitrage } from "./useFuturesArbitrage";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
-import { parsePercent } from "../../widgets/dashboard/useDashboardData";
+import { parsePercent } from "../../shared/lib/percent";
+import { STORAGE_KEYS } from "../../config/storageKeys";
 import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import type { ExchangeType } from "../../types";
 
@@ -25,7 +26,7 @@ interface Props {
 }
 
 export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, selected, onUpdatedAt, onHoverChange }: Props) {
-  const [saved, setFilters] = useLocalStorage("arbitrage.futures.filters", defaults);
+  const [saved, setFilters] = useLocalStorage(STORAGE_KEYS.futuresFilters, defaults);
   // Filters saved before a filter was added lack its key: it gets the default.
   const filters = { ...defaults, ...saved };
   const update = setFilters;

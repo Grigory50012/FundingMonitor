@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { parsePercent } from "../../shared/lib/percent";
 import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
@@ -9,7 +10,6 @@ import { startDashboardRefresh } from "./dashboardRefresh";
 
 const DEFAULT_COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE"];
 
-
 export const EMPTY_ARBITRAGE_FILTERS = {
   exchanges: [] as ExchangeType[],
   symbol: "",
@@ -18,13 +18,6 @@ export const EMPTY_ARBITRAGE_FILTERS = {
   minVolume24hUsd: "",
   sameFundingIntervalOnly: false,
 };
-
-export function parsePercent(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)) return undefined;
-  const parsed = Number(trimmed.replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
 
 /** `arbitragePaused`: the user is reading the table, so its rows must not reshuffle. */
 export function useDashboardData(fundingActive = true, arbitragePaused = false) {

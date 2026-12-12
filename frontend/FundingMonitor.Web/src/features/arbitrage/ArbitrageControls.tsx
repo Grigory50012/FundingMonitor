@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { parsePercent } from "../../widgets/dashboard/useDashboardData";
+import { parsePercent } from "../../shared/lib/percent";
 import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import { formatAge } from "./arbitrageTableModel";
 

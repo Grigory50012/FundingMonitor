@@ -13,6 +13,7 @@ import { useHistoryRates } from "../../features/historical-rates/useHistoryRates
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { Panel } from "../../shared/ui/Panel";
+import { ErrorBanner } from "../../shared/ui/ErrorBanner";
 import { Spinner } from "../../shared/ui/Spinner";
 import { formatNumber, formatPercent } from "../../shared/lib/format";
 import { PERIODS, type ExchangeType } from "../../types";
@@ -217,18 +218,7 @@ export function PairPage() {
       style={{ backgroundColor: "var(--tg-bg)" }}
     >
       <main className="max-w-[1920px] mx-auto p-1.5 flex flex-col lg:h-dvh lg:min-h-[760px]">
-        {errorMessage && (
-          <div
-            className="mb-1.5 p-3 rounded-lg"
-            style={{
-              backgroundColor: "rgba(229, 57, 53, 0.15)",
-              border: "1px solid rgba(229, 57, 53, 0.3)",
-              color: "var(--tg-negative)",
-            }}
-          >
-            {errorMessage}
-          </div>
-        )}
+        {errorMessage && <ErrorBanner message={errorMessage} />}
 
         {/* The pair panel: the live situation. The row names the coin, legs and intervals, so history has no title. */}
         <Panel className="px-3 py-2 shrink-0">

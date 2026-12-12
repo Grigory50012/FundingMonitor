@@ -6,6 +6,8 @@ import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
 import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/ArbitrageTable";
 import { CompactFilter } from "../../features/filters/CompactFilter";
 import { Panel } from "../../shared/ui/Panel";
+import { ErrorBanner } from "../../shared/ui/ErrorBanner";
+import { readSession, writeSession } from "../../shared/lib/sessionStore";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { pairPath, parseTab, type PairRouteState, type PairTab } from "../pair-analysis/pairRoute";
 import { EMPTY_ARBITRAGE_FILTERS, useDashboardData } from "./useDashboardData";
@@ -14,7 +16,7 @@ type LastPair = { symbol: string; short: string; long: string };
 
 function readLastPair(): LastPair | null {
   try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(STORAGE_KEYS.lastPair) ?? "null");
+    const value: unknown = JSON.parse(readSession(STORAGE_KEYS.lastPair) ?? "null");
     if (!value || typeof value !== "object") return null;
     const pair = value as Record<string, unknown>;
     return typeof pair.symbol === "string" && typeof pair.short === "string" && typeof pair.long === "string"
@@ -53,11 +55,7 @@ export function DashboardPage() {
         { exchange: row.exchangeB, symbol: row.symbolB, url: row.exchangeBUrl, intervalHours: "fundingIntervalHoursB" in row ? row.fundingIntervalHoursB : null },
       ],
     };
-    try {
-      sessionStorage.setItem(STORAGE_KEYS.lastPair, JSON.stringify({ symbol: row.symbol, short: row.shortExchange, long: row.longExchange }));
-    } catch {
-      // Storage disabled: the row is just not highlighted on return.
-    }
+    writeSession(STORAGE_KEYS.lastPair, JSON.stringify({ symbol: row.symbol, short: row.shortExchange, long: row.longExchange }));
     navigate(pairPath(row, mode), { state });
   }
 
@@ -67,18 +65,7 @@ export function DashboardPage() {
       style={{ backgroundColor: "var(--tg-bg)" }}
     >
       <main className="max-w-[1920px] mx-auto p-1.5">
-        {errorMessage && (
-          <div
-            className="mb-1.5 p-3 rounded-lg"
-            style={{
-              backgroundColor: "rgba(229, 57, 53, 0.15)",
-              border: "1px solid rgba(229, 57, 53, 0.3)",
-              color: "var(--tg-negative)",
-            }}
-          >
-            {errorMessage}
-          </div>
-        )}
+        {errorMessage && <ErrorBanner message={errorMessage} />}
 
         {/* Fits the screen, so the table scrolls inside a fully visible panel instead of competing with the page scroll. */}
         <Panel className="relative p-3 flex flex-col h-[clamp(480px,calc(100dvh-0.75rem),1400px)]">

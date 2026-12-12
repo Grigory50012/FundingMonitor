@@ -3,6 +3,7 @@ import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useR
 import { paginateGroups } from "./arbitragePagination";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
+import { readSession, writeSession } from "../../shared/lib/sessionStore";
 import { Spinner } from "../../shared/ui/Spinner";
 import { PriceValue } from "../../shared/ui/PriceValue";
 import { buildPriceFormats } from "../../shared/lib/priceFormat";
@@ -29,12 +30,8 @@ interface ArbitrageTableProps {
 
 function readSavedScroll(key: string | null) {
   if (!key) return null;
-  try {
-    const value = Number(sessionStorage.getItem(key));
-    return Number.isFinite(value) && value > 0 ? value : null;
-  } catch {
-    return null;
-  }
+  const value = Number(readSession(key));
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 type SortColumn = "aprSpread" | "spreadApr3d" | "priceSpreadPercent" | "symbol";
@@ -472,7 +469,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
 }) => {
   const priceFormats = useMemo(() => buildPriceFormats(data.flatMap(priceSamples)), [data]);
   const [sortConfig, setSortConfig] = useLocalStorage<SortConfig>(
-    futures ? "arbitrage.futures.tableSort" : STORAGE_KEYS.arbitrageSort,
+    futures ? STORAGE_KEYS.futuresSort : STORAGE_KEYS.arbitrageSort,
     { column: futures ? "priceSpreadPercent" : "aprSpread", direction: "desc" },
     (value) => {
       if (!value || typeof value !== "object") return false;
@@ -482,9 +479,9 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     },
   );
   const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(new Set());
-  const [page, setPage] = useLocalStorage(futures ? "arbitrage.futures.page" : STORAGE_KEYS.arbitragePage, 1,
+  const [page, setPage] = useLocalStorage(futures ? STORAGE_KEYS.futuresPage : STORAGE_KEYS.arbitragePage, 1,
     (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0);
-  const [pageSize, setPageSize] = useLocalStorage(futures ? "arbitrage.futures.pageSize" : STORAGE_KEYS.arbitragePageSize, 25,
+  const [pageSize, setPageSize] = useLocalStorage(futures ? STORAGE_KEYS.futuresPageSize : STORAGE_KEYS.arbitragePageSize, 25,
     (value) => typeof value === "number" && [25, 50, 100].includes(value));
   const [previousFiltersKey, setPreviousFiltersKey] = useState(filtersKey);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -567,7 +564,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
 
   // Scroll survives a visit to the pair page: it is saved per tab for the browser session and
   // restored once the rows are back. A new page, page size, filter or sort starts from the top.
-  const scrollKey = standalone ? null : `fundingMonitor.arbitrageScroll.${futures ? "futures" : "funding"}`;
+  const scrollKey = standalone ? null : `${STORAGE_KEYS.arbitrageScrollPrefix}.${futures ? "futures" : "funding"}`;
   const pendingScroll = useRef(readSavedScroll(scrollKey));
   const viewKey = `${pagination.page}|${pageSize}|${filtersKey}|${JSON.stringify(sortConfig)}`;
   const shownViewKey = useRef<string | null>(null);
@@ -584,12 +581,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     shownViewKey.current = viewKey;
   });
   const saveScroll = (event: React.UIEvent<HTMLDivElement>) => {
-    if (!scrollKey) return;
-    try {
-      sessionStorage.setItem(scrollKey, String(Math.round(event.currentTarget.scrollTop)));
-    } catch {
-      // Storage disabled: the table just opens at the top.
-    }
+    if (scrollKey) writeSession(scrollKey, String(Math.round(event.currentTarget.scrollTop)));
   };
 
   if (isLoading) {

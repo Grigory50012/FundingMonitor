@@ -13,10 +13,10 @@
 | Features | `src/features/historical-rates` | History API, график и таблица APR |
 | Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для фильтра (`getArbitrageCoins`) |
 | Features | `src/features/filters` | Фильтр монеты и бирж для арбитража |
-| Entities | `src/entities/exchange` | Exchange constants, `ExchangeBadge` и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
-| Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue`, `Spinner`, `EmptyState`, `SortIcon` |
+| Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
+| Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
 | Shared API | `src/shared/api` | Axios client и API error helper |
-| Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Formatting, sorting, symbols и local storage |
+| Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Форматирование, разбор ввода (`parsePercent`, `parseUsdAmount`), `sessionStore` (sessionStorage без ошибок при отключённом хранилище), `useLocalStorage` |
 
 ## Активные UI части
 
@@ -37,7 +37,7 @@
 
 ## Удалённые legacy-компоненты
 
-`CoinSelector` и `ExchangeSelector` удалены; их функции объединены в `CompactFilter`. Таблица текущих ставок `CurrentRatesTable` удалена (коммит `d6e81cd`). Legacy `src/components`, `src/containers`, root `src/api` и feature-agnostic data hooks также удалены: widgets импортируют feature owners напрямую.
+`CoinSelector` и `ExchangeSelector` удалены; их функции объединены в `CompactFilter`. Неиспользуемые `ExchangeBadge`, `EmptyState`, общий `SortIcon`, `shared/lib/sort.ts` и `shared/lib/symbols.ts` удалены. Таблица текущих ставок `CurrentRatesTable` удалена (коммит `d6e81cd`). Legacy `src/components`, `src/containers`, root `src/api` и feature-agnostic data hooks также удалены: widgets импортируют feature owners напрямую.
 
 ## Data Flow
 
@@ -49,17 +49,18 @@ PairPage      -> useArbitrageRates (все пары монеты) / useFuturesAr
 -> /api/v1/*
 ```
 
-`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. На главной таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) каждые 5 секунд обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключения в `features/arbitrage`: `FuturesPanel.tsx` импортирует `CompactFilter` из `features/filters`, а `FuturesPanel.tsx` и `ArbitrageControls.tsx` — `parsePercent` из `widgets/dashboard/useDashboardData`.
+`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. На главной таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) каждые 5 секунд обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключение в `features/arbitrage`: `FuturesPanel.tsx` импортирует `CompactFilter` из `features/filters`.
 
 Backend состоит из модулей `CurrentMarketData`, `HistoricalRates`, `Arbitrage` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
 
 ## State
 
+- Все ключи `localStorage` и `sessionStorage` объявлены в `src/config/storageKeys.ts` (`STORAGE_KEYS`). Значения ключей — то, что уже сохранено у пользователей: переименование сбрасывает настройку.
 - Фильтры сохраняются через `useLocalStorage` и восстанавливаются после перезагрузки страницы.
-- Фильтры фандинга и фильтры фьючерсов (`arbitrage.futures.filters`) хранятся отдельно. Выбранная пара хранится в адресе; прежний ключ `fundingMonitor.mainFilters` удаляется при запуске.
+- Фильтры фандинга и фильтры фьючерсов (`arbitrage.futures.filters`) хранятся отдельно. Выбранная пара хранится в адресе; прежний ключ `fundingMonitor.mainFilters` (`STORAGE_KEYS.legacyMainFilters`) удаляется при запуске.
 - В `sessionStorage` (до закрытия вкладки браузера): прокрутка таблицы каждой вкладки (`fundingMonitor.arbitrageScroll.funding` / `.futures`) и последняя открытая пара (`STORAGE_KEYS.lastPair`), которая подсвечена в таблице при возврате.
 - Вид графика истории (`historyViewMode`: `spread` | `cumulative` | `exchanges`) и период графика сохраняются в `localStorage`.
-- Сортировка, размер и номер страницы арбитража сохраняются после перезагрузки, отдельно для фандинга и фьючерсов. Ключ `STORAGE_KEYS.exchangeSort` объявлен, но не используется. При изменении фильтров, сортировки или размера страницы арбитраж возвращается на первую страницу; при уменьшении результатов выбирается последняя доступная страница после загрузки данных.
+- Сортировка, размер и номер страницы арбитража сохраняются после перезагрузки, отдельно для фандинга и фьючерсов. При изменении фильтров, сортировки или размера страницы арбитраж возвращается на первую страницу; при уменьшении результатов выбирается последняя доступная страница после загрузки данных.
 - TanStack Query управляет серверными данными; Redux и Zustand сейчас не используются.
 
 ## Связанные заметки
