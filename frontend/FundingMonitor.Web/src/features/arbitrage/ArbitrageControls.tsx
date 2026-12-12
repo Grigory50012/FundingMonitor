@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
 import { parsePercent } from "../../shared/lib/percent";
 import { parseUsdAmount } from "../../shared/lib/usdAmount";
+import { useNow } from "../../shared/hooks/useNow";
 import { formatAge } from "./arbitrageTableModel";
 
 const UNITS = {
@@ -56,11 +56,7 @@ export function RefreshControl({updatedAt, autoRefresh, setAutoRefresh, paused}:
   setAutoRefresh: (value: boolean) => void;
   paused: boolean;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(id);
-  }, []);
+  const now = useNow(1_000);
   const age = Math.max(0, now - updatedAt);
   const ageText = !updatedAt ? "" : `обновлено ${age < 2_000 ? "только что" : `${formatAge(age)} назад`}`;
   const state = !autoRefresh ? "остановлено" : paused ? "пауза" : "";

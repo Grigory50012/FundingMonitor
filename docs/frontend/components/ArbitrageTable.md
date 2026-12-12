@@ -8,6 +8,27 @@
 frontend/FundingMonitor.Web/src/features/arbitrage/ArbitrageTable.tsx
 ```
 
+Файлы таблицы в `src/features/arbitrage`:
+
+| Файл | Что делает |
+| --- | --- |
+| `ArbitrageTable.tsx` | Сборка таблицы: группы на странице, раскрытие «+N пары», загрузка и пустое состояние |
+| `arbitrageRowModel.ts` | Тип строки `ArbitrageRow` (фандинг или фьючерсы), `isFundingRow`, `getLeg` — нога A или B с ролью, ценами и фандингом |
+| `arbitrageSortModel.ts` | Сортировка: круг направлений по клику, сравнение (пустые значения — в конце), проверка сохранённой сортировки, `groupBySymbol` — группы монет с лучшей парой во главе. Тест `tests/arbitrageSortModel.test.mjs` |
+| `arbitrageTableModel.ts` | Знаки под символом, пометки ног, ликвидность, лимиты ставок, форматирование (тест `tests/arbitrageTableModel.test.mjs`) |
+| `arbitragePagination.ts` | Разбиение групп на страницы |
+| `table/useTableState.ts` | Хуки: сохранённая сортировка (`useTableSort`), страница и размер (`usePageSettings`, `usePagination`), прокрутка (`useSavedScroll`) |
+| `table/TableHeader.tsx` | Ширины колонок и шапка с сортировкой |
+| `table/PairRows.tsx` | Две строки пары (Short, Long), подсказка с разбором APR |
+| `table/LegCells.tsx` | Ячейки ноги: биржа с пометками, цена с ликвидностью, ставка и время выплаты |
+| `table/PairCells.tsx` | Ячейки пары: спред цены, доход в сутки, APR, APR 3д |
+| `table/PairSignals.tsx` | Знаки под символом |
+| `table/SymbolCell.tsx` | Монета и переключатель «+N пары» |
+| `table/TablePager.tsx` | Подвал: «1–25 из 85», размер страницы, стрелки |
+| `table/tableStyles.ts` | Границы ячеек, цвета и форматы чисел таблицы |
+
+Отсчёты времени (до выплаты, «⚠ мин», «обновлено … назад») тикают сами через `useNow` (`src/shared/hooks`).
+
 ## Props
 
 ```ts

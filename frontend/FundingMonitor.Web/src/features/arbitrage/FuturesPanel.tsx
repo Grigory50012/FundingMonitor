@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { PercentFilter, ResetButton } from "./ArbitrageControls";
-import { ArbitrageTable, type ArbitrageRow } from "./ArbitrageTable";
+import { ArbitrageTable } from "./ArbitrageTable";
+import type { ArbitrageRow } from "./arbitrageRowModel";
 import { CompactFilter } from "../filters/CompactFilter";
 import { useFuturesArbitrage } from "./useFuturesArbitrage";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";

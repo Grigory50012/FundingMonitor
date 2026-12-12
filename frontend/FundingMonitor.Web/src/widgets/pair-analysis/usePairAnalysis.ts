@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import type { ArbitrageRow } from "../../features/arbitrage/ArbitrageTable";
+import type { ArbitrageRow } from "../../features/arbitrage/arbitrageRowModel";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { useFuturesArbitrage } from "../../features/arbitrage/useFuturesArbitrage";
 import { calculateAprStats } from "../../features/historical-rates/aprStats";

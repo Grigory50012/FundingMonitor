@@ -16,7 +16,7 @@
 | Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
 | Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
 | Shared API | `src/shared/api` | Axios client и API error helper |
-| Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Форматирование, разбор ввода (`parsePercent`, `parseUsdAmount`), `sessionStore` (sessionStorage без ошибок при отключённом хранилище), `useLocalStorage` |
+| Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Форматирование, разбор ввода (`parsePercent`, `parseUsdAmount`), `sessionStore` (sessionStorage без ошибок при отключённом хранилище), `useLocalStorage`, `useNow` (текущее время с заданным шагом для отсчётов) |
 
 ## Активные UI части
 
@@ -42,7 +42,7 @@
 | --- | --- | --- |
 | [HistoryTable](HistoryTable.md) | `src/features/historical-rates/HistoryAprSummary.tsx` | APR по периодам (считается на frontend) |
 | [HistoryPanel](HistoryPanel.md) | `src/features/historical-rates/HistoryChartPanel.tsx` и модули графика (`historyChartData.ts`, `historyChartModel.ts`, `historyChartHover.tsx`) | График исторических rates |
-| [ArbitrageTable](ArbitrageTable.md) | `src/features/arbitrage/ArbitrageTable.tsx` | Таблица арбитража (фандинг и фьючерсы) |
+| [ArbitrageTable](ArbitrageTable.md) | `src/features/arbitrage/ArbitrageTable.tsx`, части — в `src/features/arbitrage/table` | Таблица арбитража (фандинг и фьючерсы) |
 | [FuturesPanel](FuturesPanel.md) | `src/features/arbitrage/FuturesPanel.tsx`, `ArbitrageControls.tsx` | Вкладка «Фьючерсы»; `PercentFilter`, `RefreshControl`, `ResetButton` |
 | [CompactFilter](CompactFilter.md) | `src/features/filters/CompactFilter.tsx` | Поиск монеты и мультивыбор бирж в фильтрах арбитража |
 
