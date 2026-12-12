@@ -1,3 +1,4 @@
+using FundingMonitor.CurrentMarketData.CheckHealth;
 using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
 using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.CurrentMarketData.GetCurrentMarketData;
@@ -17,7 +18,7 @@ public static class CurrentMarketDataModule
             services.AddSingleton<CurrentMarketDataStore>();
 
             services.AddScoped<ICurrentMarketDataModule, CurrentMarketDataReader>();
-            services.AddControllers().AddApplicationPart(typeof(FundingRatesController).Assembly);
+            services.AddHealthChecks().AddCheck<CurrentQuotesHealthCheck>(CurrentQuotesHealthCheck.Name);
 
             services.AddOptions<CurrentDataCollectionOptions>()
                 .Bind(configuration.GetSection(CurrentDataCollectionOptions.SectionName))

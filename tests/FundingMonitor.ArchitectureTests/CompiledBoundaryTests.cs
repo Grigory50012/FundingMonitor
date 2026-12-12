@@ -8,13 +8,13 @@ namespace FundingMonitor.ArchitectureTests;
 
 public sealed class CompiledBoundaryTests
 {
-    private const string CurrentMarketDataContextReference =
+    private const string CurrentMarketDataModuleReference =
         "public class Probe { public System.Type Value => typeof(FundingMonitor.CurrentMarketData.CurrentMarketDataModule); }";
     private const string HistoricalRatesContextReference =
         "public class Probe { public FundingMonitor.HistoricalRates.Persistence.HistoricalRatesDbContext Value = null!; }";
 
     [Theory]
-    [InlineData("FundingMonitor.Arbitrage", CurrentMarketDataContextReference, "foreign module")]
+    [InlineData("FundingMonitor.Arbitrage", CurrentMarketDataModuleReference, "foreign module")]
     [InlineData("FundingMonitor.CurrentMarketData", "public class Leak { public FundingMonitor.Arbitrage.GetFundingArbitrage.FundingArbitrageDto Value = null!; }", "only the host")]
     [InlineData("FundingMonitor.CurrentMarketData", HistoricalRatesContextReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration", HistoricalRatesContextReference, "foreign module")]
@@ -23,9 +23,9 @@ public sealed class CompiledBoundaryTests
     [InlineData("FundingMonitor.ApiHost", "namespace FundingMonitor.ApiHost.Services; internal class FundingCalculator { public decimal Calculate(decimal rate) => rate * 3; }", "host surface")]
     [InlineData("FundingMonitor.ApiHost", "namespace FundingMonitor.ApiHost.Shared.Middleware; internal class RatesRepository { }", "host surface")]
     [InlineData("FundingMonitor.ApiHost", "public class Program { private class RatesRepository { } }", "host surface")]
-    [InlineData("FundingMonitor.CurrentMarketData.Contracts", CurrentMarketDataContextReference, "foreign module")]
-    [InlineData("FundingMonitor.HistoricalRates", CurrentMarketDataContextReference, "foreign module")]
-    [InlineData("FundingMonitor.DatabaseMigrator", CurrentMarketDataContextReference, "foreign module")]
+    [InlineData("FundingMonitor.CurrentMarketData.Contracts", CurrentMarketDataModuleReference, "foreign module")]
+    [InlineData("FundingMonitor.HistoricalRates", CurrentMarketDataModuleReference, "foreign module")]
+    [InlineData("FundingMonitor.DatabaseMigrator", CurrentMarketDataModuleReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration", "public class Leak { public FundingMonitor.CurrentMarketData.Contracts.ICurrentMarketDataModule Value = null!; }", "foreign module")]
     [InlineData("FundingMonitor.CurrentMarketData", "public class Leak { public System.Type Module => typeof(FundingMonitor.ExchangeIntegration.ExchangeIntegrationModule); }", "only the host")]
     public void Guard_RejectsCompiledViolationWithoutProjectReference(string assemblyName, string source, string expected)

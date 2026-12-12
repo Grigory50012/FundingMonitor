@@ -3,24 +3,12 @@ import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { getArbitrageCoins } from "../../features/arbitrage/api/getArbitrageCoins";
-import { useHistoryRates } from "../../features/historical-rates/useHistoryRates";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
-import { toUsdtSymbol } from "../../shared/lib/symbols";
-import { PERIODS, type ExchangeType } from "../../types";
-import type { TimeRangeType } from "../../types/history";
-import { TIME_RANGES } from "../../types/history";
+import type { ExchangeType } from "../../types";
 import { startDashboardRefresh } from "./dashboardRefresh";
 
 const DEFAULT_COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE"];
 
-
-export type FilterState = {
-  exchanges: ExchangeType[];
-  symbol: string;
-  direction?: { short: string; long: string } | null;
-  /** Legs of the selected pair; symbol is the exchange's own (1000PEPE-USDT), absent in filters saved before it. */
-  fundingLegs?: { exchange: string; symbol?: string; url: string; intervalHours: number | null }[];
-};
 
 export const EMPTY_ARBITRAGE_FILTERS = {
   exchanges: [] as ExchangeType[],
@@ -40,16 +28,6 @@ export function parsePercent(value: string): number | undefined {
 
 /** `arbitragePaused`: the user is reading the table, so its rows must not reshuffle. */
 export function useDashboardData(fundingActive = true, arbitragePaused = false) {
-  const [savedFilters, setMainFilters] = useLocalStorage<FilterState>(
-    STORAGE_KEYS.mainFilters,
-    {
-      exchanges: ["Binance", "Bybit"],
-      symbol: "BTC",
-    },
-  );
-  const mainFilters: FilterState = savedFilters.exchanges.length === 2 ? savedFilters : {
-    ...savedFilters, exchanges: ["Binance", "Bybit"],
-  };
   const [savedArbitrageFilters, setArbitrageFilters] = useLocalStorage(
     STORAGE_KEYS.arbitrageFilters,
     EMPTY_ARBITRAGE_FILTERS,
@@ -66,18 +44,6 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
   // Filters saved before a filter was added lack its key: it gets the default.
   const arbitrageFilters = { ...EMPTY_ARBITRAGE_FILTERS, ...savedArbitrageFilters };
   const [arbitrageAutoRefresh, setArbitrageAutoRefresh] = useState(true);
-  const history = useHistoryRates({
-    symbol: toUsdtSymbol(mainFilters.symbol),
-    symbolByExchange: Object.fromEntries((mainFilters.fundingLegs ?? [])
-      .filter((leg) => leg.symbol)
-      .map((leg) => [leg.exchange, leg.symbol!])),
-    exchanges:
-      mainFilters.exchanges.length > 0 ? mainFilters.exchanges : undefined,
-    // The longest chart period and APR window (the APR table shows every window at once),
-    // plus a day, so the payment before the window is known.
-    days: Math.max(...PERIODS.map((period) => period.days)) + 1,
-  });
-
   const minAprPercent = parsePercent(arbitrageFilters.minAprPercent);
   const maxAdversePriceSpreadPercent = parsePercent(arbitrageFilters.maxAdversePriceSpreadPercent);
   const minVolume24hUsd = parseUsdAmount(arbitrageFilters.minVolume24hUsd);
@@ -99,29 +65,13 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
   }, fundingActive && arbitrageFiltersValid, arbitrageAutoRefresh);
 
   const refreshArbitrage = arbitrage.refresh;
-  const refreshHistoryPair = Boolean(mainFilters.symbol && mainFilters.direction);
-  const historyOpportunities = useArbitrageRates(
-    { symbol: toUsdtSymbol(mainFilters.symbol).toUpperCase() },
-    fundingActive && refreshHistoryPair,
-    arbitrageAutoRefresh,
-  );
-  const refreshHistoryOpportunities = historyOpportunities.refresh;
   useEffect(() => startDashboardRefresh(() => {
     if (fundingActive && arbitrageAutoRefresh && !arbitragePaused && arbitrageFiltersValid) {
       void refreshArbitrage({ cancelRefetch: false });
     }
-    if (fundingActive && arbitrageAutoRefresh && refreshHistoryPair) {
-      void refreshHistoryOpportunities({ cancelRefetch: false });
-    }
-  }), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitragePaused, arbitrageFiltersValid, refreshHistoryPair, refreshHistoryOpportunities]);
+  }), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitragePaused, arbitrageFiltersValid]);
 
   const [allCoins, setAllCoins] = useState<string[]>([]);
-  const [timeRange, setTimeRange] = useLocalStorage<TimeRangeType>(
-    STORAGE_KEYS.timeRange,
-    "1d",
-    (value) => TIME_RANGES.some((range) => range.value === value),
-  );
-
   const loadAllCoins = useCallback(async () => {
     try {
       const data = await getArbitrageCoins();
@@ -141,20 +91,13 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
   );
 
   return {
-    mainFilters,
-    setMainFilters,
     arbitrageFilters,
     setArbitrageFilters,
     arbitrageFiltersValid,
     arbitrageAutoRefresh,
     setArbitrageAutoRefresh,
-    history,
     arbitrage,
-    historyOpportunities: historyOpportunities.data,
-    historyOpportunitiesUpdatedAt: historyOpportunities.updatedAt,
     availableCoins,
-    timeRange,
-    setTimeRange,
-    errorMessage: history.error ?? (fundingActive ? arbitrage.error : null) ?? null,
+    errorMessage: fundingActive ? arbitrage.error : null,
   };
 }

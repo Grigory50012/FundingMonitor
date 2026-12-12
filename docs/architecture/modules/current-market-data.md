@@ -8,7 +8,6 @@
 
 ```mermaid
 flowchart LR
-    HTTP[GET FundingRates] --> R[GetCurrentMarketData]
     AR[Arbitrage] -->|ICurrentMarketDataModule| R
     HR[HistoricalRates] -->|ICurrentMarketDataModule| R
     C[CollectCurrentMarketData] --> EI[ExchangeIntegration.Contracts]
@@ -52,45 +51,34 @@ sequenceDiagram
 
 **После перезапуска** котировок нет, пока биржа не ответит в первый раз (обычно несколько секунд): таблица арбитража в это время пустая, а сбор истории не находит контрактов и ждёт следующую минуту.
 
-Модуль не сообщает об изменениях: `HistoricalRates` сам раз в минуту читает активные контракты и по `NextFundingTime` и `FundingIntervalHours` определяет, какую историю пора обновить ([ADR 0014](../../adr/0014-history-collection-loop-without-broker.md)).
+Модуль не сообщает об изменениях: `HistoricalRates` сам каждые 10 секунд читает активные контракты и по `NextFundingTime` и `FundingIntervalHours` определяет, какую историю пора обновить ([ADR 0014](../../adr/0014-history-collection-loop-without-broker.md)).
 
 ## Чтение текущих ставок
 
-В срезе `GetCurrentMarketData` контроллер разбирает HTTP-параметры и формирует DTO. Контроллер, `Arbitrage` и `HistoricalRates` используют `ICurrentMarketDataModule`, который реализует `CurrentMarketDataReader`: он берёт свежие котировки из хранилища, фильтрует и сортирует их (по символу, затем по бирже) и превращает в `CurrentMarketDataView`.
+В срезе `GetCurrentMarketData` `CurrentMarketDataReader` реализует `ICurrentMarketDataModule`: берёт свежие котировки из хранилища, сортирует их (по символу, затем по бирже) и превращает в `CurrentMarketDataView`. Им пользуются `Arbitrage` и `HistoricalRates`. HTTP-эндпоинта у модуля нет: `GET /api/v1/FundingRates` удалён 2026-12-09, потому что интерфейс его не вызывал; текущие данные пар видны в ответах `Arbitrage`.
 
 ```mermaid
 sequenceDiagram
-    participant User as HTTP client
     participant AR as Arbitrage / HistoricalRates
-    participant P as FundingRatesController
     participant R as ICurrentMarketDataModule / CurrentMarketDataReader
     participant S as CurrentMarketDataStore
-    alt HTTP
-        User->>P: symbol?, exchanges?
-        P->>R: GetCurrentMarketDataAsync(query)
-    else Другой модуль
-        AR->>R: GetCurrentMarketDataAsync(query)
-    end
+    AR->>R: GetCurrentMarketDataAsync()
     R->>S: GetFresh(): ObservedOnUtc >= now - threshold
     S-->>R: Свежие котировки
-    alt HTTP
-        R-->>P: CurrentMarketDataView[] с Apr
-        P-->>User: FundingRateDto[]
-    else Другой модуль
-        R-->>AR: CurrentMarketDataView[]
-    end
+    R-->>AR: CurrentMarketDataView[] с Apr
 ```
 
-Порог `DeactivateMissingAfterMinutes` по умолчанию равен 5 минутам. Проверка свежести выполняется **при каждом чтении**, поэтому биржа, которая давно не дала успешный набор, пропадает из выдачи и из расчёта `Arbitrage` через 5 минут, даже если её котировки ещё лежат в памяти. `IsActive` в `CurrentMarketDataView` всегда `true`: устаревшие котировки не возвращаются. `LastSeenOnUtc` — время наблюдения котировки (`ObservedOnUtc`).
+Порог `DeactivateMissingAfterMinutes` по умолчанию равен 5 минутам. Проверка свежести выполняется **при каждом чтении**, поэтому биржа, которая давно не дала успешный набор, пропадает из расчёта `Arbitrage` и из цикла истории через 5 минут, даже если её котировки ещё лежат в памяти. `LastSeenOnUtc` — время наблюдения котировки (`ObservedOnUtc`).
 
-`CurrentMarketDataQuery.Symbol` фильтрует по базовому активу (например, `BTC`), а не по полной паре `BTC-USDT`. `Apr` вычисляет backend при чтении по формуле `FundingApr.Calculate` из `SharedKernel` (её же использует `Arbitrage` для исторических окон); без ставки или интервала `Apr` равен 0. HTTP DTO берёт готовый `Apr`, не рассчитывая его на frontend.
+`Apr` вычисляет backend при чтении по формуле `FundingApr.Calculate` из `SharedKernel` (её же использует `Arbitrage` для исторических окон); без ставки или интервала `Apr` равен 0.
 
 ## Основные файлы и проверки
 
 - [Циклы сбора](../../../src/Modules/CurrentMarketData/CollectCurrentMarketData/CurrentCollectionBackgroundService.cs) и [сборщик](../../../src/Modules/CurrentMarketData/CollectCurrentMarketData/CurrentFundingRateCollector.cs)
 - [Хранилище котировок](../../../src/Modules/CurrentMarketData/CurrentMarketDataStore.cs)
+- [Проверка `/health` по котировкам](../../../src/Modules/CurrentMarketData/CheckHealth/CurrentQuotesHealthCheck.cs) (`current-quotes`): `Degraded`, пока нет первых котировок или у одной из бирж нет свежих; `Unhealthy`, когда свежих нет ни у одной
 - [Формула APR](../../../src/FundingMonitor.SharedKernel/FundingApr.cs)
-- [HTTP-сценарий чтения](../../../src/Modules/CurrentMarketData/GetCurrentMarketData/FundingRatesController.cs) и [реализация межмодульного контракта](../../../src/Modules/CurrentMarketData/GetCurrentMarketData/CurrentMarketDataReader.cs)
-- [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentFundingRateCollectorTests.cs) и [чтения из хранилища](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentMarketDataReaderTests.cs): сортировка, фильтры, устаревание, пропавшие пары
+- [Реализация межмодульного контракта](../../../src/Modules/CurrentMarketData/GetCurrentMarketData/CurrentMarketDataReader.cs)
+- [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentFundingRateCollectorTests.cs) и [чтения из хранилища](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentMarketDataReaderTests.cs): сортировка, устаревание, пропавшие пары
 
 См. также [ADR 0015](../../adr/0015-current-market-data-in-memory.md) и [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).

@@ -122,53 +122,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/FundingRates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    symbol?: string;
-                    exchanges?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["FundingRateDto"][];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/History": {
         parameters: {
             query?: never;
@@ -305,21 +258,6 @@ export interface components {
             fundingRateFloorA?: null | number;
             /** Format: double */
             fundingRateFloorB?: null | number;
-        };
-        FundingRateDto: {
-            exchange: string;
-            symbol: string;
-            /** Format: double */
-            markPrice: number;
-            /** Format: double */
-            fundingRate: number;
-            /** Format: double */
-            apr: number;
-            /** Format: int32 */
-            numberOfPaymentsPerDay: number;
-            /** Format: date-time */
-            nextFundingTime: null | string;
-            exchangeUrl: string;
         };
         FuturesArbitrageDto: {
             symbol: string;

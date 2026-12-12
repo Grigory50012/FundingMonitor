@@ -80,6 +80,21 @@ public sealed class HistoricalSpreadCalculatorTests
     }
 
     [Fact]
+    public void PositiveStreak_IgnoresMillisecondsBetweenLegsPayingAtOnce()
+    {
+        // FIGHT-USDT on 2026-12-11: Bybit (long) stamped 12:00:00.000, Binance (short) 12:00:00.003.
+        // For those 3 ms the new long rate met the old short rate, and the streak restarted.
+        var shortLeg = Payments(4, 48, ago => ago == 0 ? 0.0023m : 0.0010m);
+        shortLeg[^1] = shortLeg[^1] with { Time = shortLeg[^1].Time.AddMilliseconds(3) };
+        var longLeg = Payments(4, 48, ago => ago == 0 ? 0.0013m : 0.0001m);
+
+        var stats = HistoricalSpreadCalculator.Calculate(shortLeg, longLeg, Now, 4, 4)!;
+
+        Assert.Equal(100m, stats.PositiveShare7d);
+        Assert.Equal(7m, stats.PositiveStreakDays);
+    }
+
+    [Fact]
     public void PositiveStreak_IsZeroWhenSpreadTurnedNegative()
     {
         // Positive all week, the latest short payment went negative.

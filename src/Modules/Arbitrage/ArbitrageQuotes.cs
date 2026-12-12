@@ -7,7 +7,7 @@ internal sealed class ArbitrageQuotes(ICurrentMarketDataModule rates, ArbitrageS
 {
     internal async Task<ArbitrageSnapshot> GetSnapshotAsync(CancellationToken cancellationToken)
     {
-        var current = await rates.GetCurrentMarketDataAsync(new CurrentMarketDataQuery(null, null), cancellationToken);
+        var current = await rates.GetCurrentMarketDataAsync(cancellationToken);
         return await snapshots.GetAsync(current, cancellationToken);
     }
 }

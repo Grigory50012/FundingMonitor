@@ -145,6 +145,20 @@ public sealed class HistoryCollectionScheduleTests
     }
 
     [Fact]
+    public void UnknownInterval_FailureIsRetriedAfterTheDelay()
+    {
+        var contract = Contract("BTC-USDT", next: null);
+
+        var delay = _schedule.RecordFailure(contract);
+        Assert.Empty(_schedule.SelectDue(Binance, [contract]));
+        _clock.Advance(delay);
+        Assert.Single(_schedule.SelectDue(Binance, [contract]));
+
+        Assert.True(_schedule.RecordSuccess(contract, Now.AddHours(-1)));
+        Assert.Empty(_schedule.SelectDue(Binance, [contract]));
+    }
+
+    [Fact]
     public void PausedExchange_SelectsNothingUntilThePauseEnds()
     {
         var contract = Contract("BTC-USDT", next: Now.AddHours(8));
@@ -183,6 +197,5 @@ public sealed class HistoryCollectionScheduleTests
         FundingIntervalHours: next is null ? null : interval,
         NextFundingTime: next,
         LastSeenOnUtc: Now,
-        IsActive: true,
         Apr: 10m);
 }

@@ -10,7 +10,6 @@ public sealed record CurrentMarketDataView(
     int? FundingIntervalHours,
     DateTimeOffset? NextFundingTime,
     DateTimeOffset LastSeenOnUtc,
-    bool IsActive,
     decimal Apr,
     decimal? BidPrice = null,
     decimal? AskPrice = null,

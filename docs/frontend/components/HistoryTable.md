@@ -11,7 +11,7 @@ frontend/FundingMonitor.Web/src/features/historical-rates/aprStats.ts
 
 ## Поведение
 
-- Данные считает `calculateAprStats` в `DashboardPage` из той же истории, что и график (`useHistoryRates` после `filterHistoryByExchange`), отдельного запроса к API нет.
+- Данные считает `calculateAprStats` в `PairPage` из той же истории, что и график (`useHistoryRates` после `filterHistoryByExchange`), отдельного запроса к API нет.
 - APR за скользящие окна 1, 2, 3, 7, 14, 21, 30 дней: `Sum(FundingRate) × 100 × 365 / days` по выплатам в `(now − days, now]`. Пересчитывается при обновлении истории и раз в минуту.
 - Строки: биржи выбранной пары, Short первой (подписи и цвета линий из `historySeriesPresentation.ts`), и при выбранном направлении — «Спред APR» = Short − Long (зелёный в плюс, красный в минус).
 - Колонка выбранного периода подсвечена нейтральным фоном; клик по любой ячейке колонки или её заголовку меняет период графика, при наведении подсвечивается вся колонка.

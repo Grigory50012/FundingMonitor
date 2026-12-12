@@ -21,8 +21,8 @@ internal sealed class HistoryCollectionSchedule(TimeProvider timeProvider)
     internal static readonly TimeSpan ExchangePause = TimeSpan.FromMinutes(15);
 
     /// <summary>
-    /// Passes start once a minute but drift by milliseconds; without slack a one-minute delay
-    /// would end just after a pass starts and wait for the next one.
+    /// Passes start on a timer and drift by milliseconds; without slack a delay could end just
+    /// after a pass starts and wait for the next one.
     /// </summary>
     private static readonly TimeSpan PassSlack = TimeSpan.FromSeconds(5);
 
@@ -105,8 +105,10 @@ internal sealed class HistoryCollectionSchedule(TimeProvider timeProvider)
         // A delay belongs to the payment it waited for: the next payment is collected at once.
         if (state.RetryAt > now + PassSlack && state.RetryFor == ExpectedPayment(contract))
             return false;
+        // Without a known interval a failed read is retried after its delay; a successful one waits for the refresh.
         return IsBehind(contract, state)
-               ?? (state.LastAttempt is not { } lastAttempt || now - lastAttempt >= UnknownIntervalRefresh);
+               ?? (state.RetryAt is not null ||
+                   state.LastAttempt is not { } lastAttempt || now - lastAttempt >= UnknownIntervalRefresh);
     }
 
     /// <summary>Null when the contract has no known interval, so there is no payment to compare with.</summary>

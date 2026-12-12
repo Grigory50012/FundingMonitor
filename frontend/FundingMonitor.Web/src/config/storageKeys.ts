@@ -1,5 +1,6 @@
 export const STORAGE_KEYS = {
-  mainFilters: "fundingMonitor.mainFilters",
+  /** Pair last opened from the table, highlighted on return (sessionStorage). */
+  lastPair: "fundingMonitor.lastPair",
   arbitrageFilters: "fundingMonitor.arbitrageFilters",
   historyViewMode: "fundingMonitor.historyViewMode",
   timeRange: "fundingMonitor.timeRange",

@@ -1,3 +1,4 @@
+using FundingMonitor.HistoricalRates.CheckHealth;
 using FundingMonitor.HistoricalRates.CleanupHistoricalRates;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
 using FundingMonitor.HistoricalRates.Contracts;
@@ -21,6 +22,7 @@ public static class HistoricalRatesModule
             services.AddHistoricalRatesPersistence(configuration);
             services.AddScoped<IHistoricalRatesRepository, HistoricalRatesRepository>();
             services.AddScoped<IHistoricalRatesModule, HistoricalRatesReader>();
+            services.AddHealthChecks().AddCheck<HistoryDatabaseHealthCheck>(HistoryDatabaseHealthCheck.Name);
 
             services.AddControllers().AddApplicationPart(typeof(HistoryController).Assembly);
 

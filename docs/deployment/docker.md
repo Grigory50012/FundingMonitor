@@ -6,7 +6,7 @@ Docker Compose поднимает инфраструктуру; backend и front
 
 | Сервис | Порты | Назначение |
 | --- | --- | --- |
-| PostgreSQL 17 | `5432` | Current и historical funding rates |
+| PostgreSQL 17 | `5432` | История выплат (schema `historical_rates`) |
 
 ## Запуск
 
@@ -53,12 +53,16 @@ ApiHost запускается только после успешного зав
 
 ```bash
 curl --noproxy "*" http://127.0.0.1:5000/openapi/v1.json
-curl --noproxy "*" http://127.0.0.1:5000/api/v1/FundingRates
 curl --noproxy "*" http://127.0.0.1:5000/api/v1/Arbitrage/funding
 curl --noproxy "*" http://127.0.0.1:5000/health
 ```
 
-На Windows используйте `curl.exe`. При исправной системе ожидается HTTP 200; один занятый порт не доказывает работоспособность. `/health` отвечает `Healthy`, когда приложение запущено; он не проверяет базу и внешние биржи. Работу сборщиков показывают логи: итог цикла текущих ставок каждые 5 секунд и итог прохода истории по бирже, когда было что собирать. Frontend запускается командой `npm run dev` из `frontend/FundingMonitor.Web`.
+На Windows используйте `curl.exe`. При исправной системе ожидается HTTP 200; один занятый порт не доказывает работоспособность. `/health` возвращает JSON с общим статусом и результатом каждой проверки:
+
+- `history-database` — отвечает ли база истории (`Unhealthy`, если нет);
+- `current-quotes` — есть ли свежие котировки по каждой бирже: `Degraded` в первые секунды после старта и когда одна из бирж не отвечает дольше `DeactivateMissingAfterMinutes`, `Unhealthy`, когда свежих котировок нет ни по одной бирже.
+
+`Healthy` и `Degraded` отвечают HTTP 200, `Unhealthy` — 503. Пример: `{"status":"Degraded","checks":{"current-quotes":{"status":"Degraded","description":"No fresh quotes from OKX for over 5 min."},"history-database":{"status":"Healthy","description":"The history database answers."}}}`. Работу сборщиков показывают логи: итог цикла текущих ставок каждые 5 секунд и итог прохода истории по бирже, когда было что собирать. Frontend запускается командой `npm run dev` из `frontend/FundingMonitor.Web`.
 
 ## Production
 
@@ -73,7 +77,7 @@ curl --noproxy "*" http://127.0.0.1:5000/health
 
 Запускается ровно один экземпляр ApiHost: текущие котировки и состояние сбора истории хранятся в памяти процесса. При обновлении остановить старый ApiHost, выполнить DatabaseMigrator и запустить новую версию; не запускать старую версию одновременно с миграцией или новой версией.
 
-Версия от 2026-12-08 больше не использует RabbitMQ ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)): миграция `RemoveOutbox` удаляет таблицу `current_rates."OutboxMessages"`. Контейнер и volume прежнего брокера новой версии не нужны; после обновления их можно удалить:
+Версия от 2026-12-08 больше не использует RabbitMQ ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)). Таблицу `current_rates."OutboxMessages"` удаляет `DatabaseMigrator` вместе со всей schema `current_rates` (см. ниже). Контейнер и volume прежнего брокера новой версии не нужны; после обновления их можно удалить:
 
 ```bash
 docker rm -f funding_monitor_rabbitmq

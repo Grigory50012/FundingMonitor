@@ -33,6 +33,17 @@ test("different intervals are annualized per leg and the slower leg is held", ()
   assert.equal(points[5].long.ts, T0 + 5 * HOUR);
 });
 
+test("legs paying in the same second are matched despite millisecond stamps", () => {
+  // FIGHT-USDT on 2026-12-11: Bybit (long) stamped 12:00:00.000, Binance (short) 12:00:00.003.
+  const short = series(4, [0.1, 0.23]);
+  short[1] = { ...short[1], ts: short[1].ts + 3 };
+  const points = buildSpreadSeries(short, series(4, [0.01, 0.13]));
+
+  assert.equal(points.length, 2);
+  assert.equal(points[1].ts, T0 + 4 * HOUR);
+  close(points[1].spread, (0.23 - 0.13) * 6 * 365);
+});
+
 test("the spread starts once both legs have a payment", () => {
   const points = buildSpreadSeries(series(1, [0.01, 0.01, 0.01]), series(1, [0.01], T0 + 2 * HOUR), { short: 1, long: 1 });
 

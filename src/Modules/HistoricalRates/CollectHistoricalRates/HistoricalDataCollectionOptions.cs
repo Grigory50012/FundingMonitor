@@ -1,6 +1,6 @@
 namespace FundingMonitor.HistoricalRates.CollectHistoricalRates;
 
-public sealed class HistoricalDataCollectionOptions
+internal sealed class HistoricalDataCollectionOptions
 {
     public const string SectionName = "HistoricalDataCollectionOptions";
 

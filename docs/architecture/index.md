@@ -27,7 +27,7 @@ flowchart LR
 | `ExchangeIntegration` | SDK бирж, нормализация, rate limits | Без persistence |
 | `CurrentMarketData` | Сбор, актуальность и выдача текущих ставок | В памяти ([ADR 0015](../adr/0015-current-market-data-in-memory.md)) |
 | `HistoricalRates` | Исторический сбор с повторами, выдача выплат | schema `historical_rates`, расписание сбора в памяти |
-| `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, кэш истории выплат в памяти |
+| `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, снимок пар и кэш истории выплат в памяти |
 
 Подробная карта и статус проверки: [модули](modules/index.md). Межмодульные потоки: [сквозные сценарии](scenarios.md).
 
@@ -41,17 +41,17 @@ flowchart LR
 
 В PostgreSQL хранится только история выплат: schema `historical_rates` принадлежит `HistoricalRates`. Текущие котировки `CurrentMarketData` держит в памяти процесса и восстанавливает за секунды после перезапуска ([ADR 0015](../adr/0015-current-market-data-in-memory.md)). Cross-schema queries, foreign keys и EF navigation properties между модулями запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; он же удаляет schema удалённых модулей. `ApiHost` не изменяет schema при запуске.
 
-Модули не обмениваются событиями и брокер не используется. `HistoricalRates` раз в минуту читает активные контракты через `ICurrentMarketDataModule`, сравнивает последнюю наступившую выплату с последней сохранённой и собирает историю отставших контрактов; upsert по `(Exchange, NormalizedSymbol, FundingTime)` делает повторный сбор безопасным. Состояние сбора хранится в памяти и восстанавливается из истории при старте, поэтому запускается один экземпляр backend ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)).
+Модули не обмениваются событиями и брокер не используется. `HistoricalRates` каждые 10 секунд читает активные контракты через `ICurrentMarketDataModule`, сравнивает последнюю наступившую выплату с последней сохранённой и собирает историю отставших контрактов; upsert по `(Exchange, NormalizedSymbol, FundingTime)` делает повторный сбор безопасным. Состояние сбора хранится в памяти и восстанавливается из истории при старте, поэтому запускается один экземпляр backend ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)).
 
 ## HTTP
 
 | Метод | Маршрут | Модуль |
 | --- | --- | --- |
-| GET | `/api/v1/FundingRates` | CurrentMarketData |
 | GET | `/api/v1/History` | HistoricalRates |
 | GET | `/api/v1/Arbitrage/funding` | Arbitrage |
 | GET | `/api/v1/Arbitrage/futures` | Arbitrage |
-| GET | `/health` | ApiHost: приложение запущено |
+| GET | `/api/v1/Arbitrage/coins` | Arbitrage |
+| GET | `/health` | ApiHost; проверки HistoricalRates (база) и CurrentMarketData (котировки) |
 
 В Development доступны `/openapi/v1.json` и `/scalar`. Frontend отображает рассчитанные backend значения текущего APR, spread и freshness, а также выполняет клиентские фильтрацию и сортировку. `/api/v1/History` отдаёт сырые выплаты; APR истории за окна считает frontend.
 

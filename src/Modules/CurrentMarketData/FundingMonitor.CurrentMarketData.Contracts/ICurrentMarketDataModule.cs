@@ -2,7 +2,6 @@ namespace FundingMonitor.CurrentMarketData.Contracts;
 
 public interface ICurrentMarketDataModule
 {
-    Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(
-        CurrentMarketDataQuery query,
-        CancellationToken cancellationToken);
+    /// <summary>Fresh quotes of all exchanges, ordered by symbol and then exchange.</summary>
+    Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(CancellationToken cancellationToken);
 }

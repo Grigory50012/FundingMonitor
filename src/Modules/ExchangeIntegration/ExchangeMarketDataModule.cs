@@ -31,6 +31,5 @@ internal sealed class ExchangeMarketDataModule : IExchangeMarketDataModule
         Result<T>.Failure(
             new Error(
                 "Exchange.NotSupported",
-                $"Exchange '{exchange}' is not supported.",
-                ErrorType.Validation));
+                $"Exchange '{exchange}' is not supported."));
 }

@@ -2,7 +2,6 @@ using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.HistoricalRates.CollectHistoricalRates;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.SharedKernel;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -11,7 +10,7 @@ namespace FundingMonitor.HistoricalRates.UnitTests;
 public sealed class HistoricalRatesCollectorTests
 {
     [Fact]
-    public async Task RepeatedEvent_CollectsHistoryAgain()
+    public async Task RepeatedCollection_ReadsHistoryAgain()
     {
         var market = new Market();
         var store = new Store();
@@ -30,7 +29,7 @@ public sealed class HistoricalRatesCollectorTests
     [Fact]
     public async Task CollectAsync_RequestsFullHistoryWindow()
     {
-        // The full window is requested every time, so a gap anywhere in it is filled by the next event.
+        // The full window is requested every time, so a gap anywhere in it is filled by the next collection.
         var now = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
         var market = new Market();
         var collector = new HistoricalRatesCollector(market, new Store(),

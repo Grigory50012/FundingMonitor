@@ -67,7 +67,7 @@ npm run generate:api-types
 ## Основные возможности
 
 - Независимый сбор текущих funding rates и лучших bid/ask по каждой бирже. Интервал в конфигурации ApiHost составляет 5 секунд.
-- Сбор истории выплат: раз в минуту для контрактов, у которых не хватает последней выплаты, независимо по каждой бирже.
+- Сбор истории выплат: проверка каждые 10 секунд, сбор для контрактов, у которых не хватает последней выплаты, независимо по каждой бирже.
 - REST API для текущих ставок, истории и arbitrage.
 - React/Vite dashboard с фильтрами по символу и биржам.
 - APR analytics по периодам 1, 2, 3, 7, 14, 21 и 30 дней.
@@ -102,11 +102,11 @@ npm run generate:api-types
 
 | Method | Path | Назначение |
 | --- | --- | --- |
-| GET | `/api/v1/FundingRates` | Текущие funding rates |
 | GET | `/api/v1/History` | История funding rates |
 | GET | `/api/v1/Arbitrage/funding` | Funding arbitrage opportunities |
 | GET | `/api/v1/Arbitrage/futures` | Futures arbitrage opportunities |
-| GET | `/health` | Приложение запущено |
+| GET | `/api/v1/Arbitrage/coins` | Монеты, которые образуют пары (подсказки фильтра) |
+| GET | `/health` | Состояние: база истории и свежесть котировок по биржам |
 
 ## README политика
 

@@ -43,10 +43,27 @@ public sealed class HistoryCollectionBackgroundServiceTests
 
         var (schedule, _) = await RunFirstPassAsync([.. binance, okx], market, store, until: () => store.Writes.Count == 1);
 
-        // Concurrency 1: the first Binance error stops the pass before the second contract.
-        Assert.Single(market.Requests, request => request.Exchange == ExchangeId.Parse("Binance"));
+        // The second contract confirms the error is exchange-wide, so Binance is paused.
+        Assert.Equal(2, market.Requests.Count(request => request.Exchange == ExchangeId.Parse("Binance")));
         Assert.Equal(ExchangeId.Parse("OKX"), Assert.Single(store.Writes).Single().Exchange);
         Assert.Empty(schedule.SelectDue(ExchangeId.Parse("Binance"), binance));
+    }
+
+    [Fact]
+    public async Task ExchangeWideErrorOfOneContract_DelaysOnlyThatContract()
+    {
+        var failing = Contract("BTC-USDT", next: LastPayment.AddHours(8));
+        var other = Contract("ETH-USDT", next: LastPayment.AddHours(8));
+        var market = new Market { FailBinanceWith = "Exchange.AccessDenied", FailSymbol = failing.Symbol };
+        var store = new Store([]);
+
+        var (schedule, clock) = await RunFirstPassAsync([failing, other], market, store, until: () => store.Writes.Count == 1);
+
+        // One contract alone does not prove the exchange is blocked: the rest are still collected.
+        Assert.Equal(other.Symbol, Assert.Single(store.Writes).Single().Symbol);
+        Assert.Empty(schedule.SelectDue(failing.Exchange, [failing, other]));
+        clock.Advance(HistoryCollectionSchedule.FirstRetryDelay);
+        Assert.Equal(failing, Assert.Single(schedule.SelectDue(failing.Exchange, [failing, other])));
     }
 
     [Fact]
@@ -66,11 +83,25 @@ public sealed class HistoryCollectionBackgroundServiceTests
         Assert.Equal(failing, Assert.Single(schedule.SelectDue(failing.Exchange, [failing, other])));
     }
 
+    [Fact]
+    public async Task FailedStart_IsRetriedAtTheNextCheck()
+    {
+        var contract = Contract("BTC-USDT", next: LastPayment.AddHours(8));
+        var store = new Store([]) { FailReadsLeft = 1 };
+
+        // The first check cannot read the stored history; the next one, a PassInterval later, collects.
+        await RunFirstPassAsync([contract], new Market(), store, until: () => store.Writes.Count == 1,
+            advanceAfterStart: HistoryCollectionBackgroundService.PassInterval);
+
+        Assert.Equal(contract.Symbol, Assert.Single(store.Writes).Single().Symbol);
+    }
+
     private static async Task<(HistoryCollectionSchedule Schedule, FakeTimeProvider Clock)> RunFirstPassAsync(
         IReadOnlyList<CurrentMarketDataView> contracts,
         Market market,
         Store store,
-        Func<bool> until)
+        Func<bool> until,
+        TimeSpan? advanceAfterStart = null)
     {
         var clock = new FakeTimeProvider(Now);
         var services = new ServiceCollection();
@@ -88,6 +119,13 @@ public sealed class HistoryCollectionBackgroundServiceTests
         var cancellationToken = TestContext.Current.CancellationToken;
 
         await service.StartAsync(cancellationToken);
+        if (advanceAfterStart is { } advance)
+        {
+            var started = DateTime.UtcNow.AddSeconds(5);
+            while (store.ReadAttempts == 0 && DateTime.UtcNow < started)
+                await Task.Delay(10, cancellationToken);
+            clock.Advance(advance);
+        }
         var deadline = DateTime.UtcNow.AddSeconds(10);
         while (!until() && DateTime.UtcNow < deadline)
             await Task.Delay(10, cancellationToken);
@@ -99,16 +137,25 @@ public sealed class HistoryCollectionBackgroundServiceTests
 
     private sealed class CurrentMarketData(IReadOnlyList<CurrentMarketDataView> contracts) : ICurrentMarketDataModule
     {
-        public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(
-            CurrentMarketDataQuery query, CancellationToken cancellationToken) => Task.FromResult(contracts);
+        public Task<IReadOnlyList<CurrentMarketDataView>> GetCurrentMarketDataAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(contracts);
     }
 
     private sealed class Store(IReadOnlyList<LatestPayment> latest) : IHistoricalRatesRepository
     {
         public ConcurrentQueue<IReadOnlyCollection<HistoricalFundingRate>> Writes { get; } = new();
 
-        public Task<IReadOnlyList<LatestPayment>> GetLatestPaymentsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(latest);
+        public int FailReadsLeft { get; set; }
+        public int ReadAttempts => _readAttempts;
+        private int _readAttempts;
+
+        public Task<IReadOnlyList<LatestPayment>> GetLatestPaymentsAsync(CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _readAttempts);
+            if (FailReadsLeft-- > 0)
+                return Task.FromException<IReadOnlyList<LatestPayment>>(new InvalidOperationException("Database is down"));
+            return Task.FromResult(latest);
+        }
 
         public Task StoreHistoryAsync(IReadOnlyCollection<HistoricalFundingRate> rates, CancellationToken cancellationToken)
         {
@@ -133,7 +180,7 @@ public sealed class HistoryCollectionBackgroundServiceTests
             if (FailBinanceWith is { } code && request.Exchange == ExchangeId.Parse("Binance") &&
                 (FailSymbol is null || FailSymbol == request.Symbol))
                 return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Failure(
-                    new Error(code, "Simulated failure", ErrorType.Unavailable)));
+                    new Error(code, "Simulated failure")));
             return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success(
                 [new HistoricalRatePoint(request.Exchange, request.Symbol, 0.0001m, LastPayment, Now)]));
         }

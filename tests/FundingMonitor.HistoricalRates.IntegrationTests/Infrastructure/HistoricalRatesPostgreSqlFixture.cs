@@ -3,7 +3,6 @@ using FundingMonitor.HistoricalRates.CollectHistoricalRates;
 using FundingMonitor.HistoricalRates.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -50,7 +49,6 @@ public sealed class HistoricalRatesPostgreSqlFixture : IAsyncLifetime
         services.AddSingleton(exchangeModule);
         services.AddSingleton<TimeProvider>(new FixedTimeProvider(
             new DateTimeOffset(2026, 9, 8, 12, 0, 0, TimeSpan.Zero)));
-        services.AddSingleton(Options.Create(new HistoricalDataCollectionOptions()));
         services.AddDbContext<HistoricalRatesDbContext>(options =>
         {
             options.UseNpgsql(_container.GetConnectionString());

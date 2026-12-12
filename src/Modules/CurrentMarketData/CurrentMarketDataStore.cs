@@ -49,6 +49,19 @@ internal sealed class CurrentMarketDataStore(
             .Where(quote => quote.ObservedOnUtc >= cutoff);
     }
 
+    /// <summary>Whether any exchange has delivered a successful snapshot since the start.</summary>
+    public bool HasReceivedQuotes => !_exchanges.IsEmpty;
+
+    /// <summary>Exchanges that have at least one fresh quote.</summary>
+    public IReadOnlySet<ExchangeId> FreshExchanges()
+    {
+        var cutoff = Cutoff();
+        return _exchanges
+            .Where(entry => entry.Value.Values.Any(quote => quote.ObservedOnUtc >= cutoff))
+            .Select(entry => entry.Key)
+            .ToHashSet();
+    }
+
     /// <summary>Forgets every quote; integration tests start each test from an empty store.</summary>
     internal void Clear() => _exchanges.Clear();
 

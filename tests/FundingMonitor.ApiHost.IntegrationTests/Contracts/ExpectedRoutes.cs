@@ -4,7 +4,6 @@ internal static class ExpectedRoutes
 {
     internal static readonly string[] Paths =
     [
-        "/api/v1/FundingRates",
         "/api/v1/History?symbol=BTC-USDT",
         "/api/v1/Arbitrage/funding",
         "/api/v1/Arbitrage/futures",
