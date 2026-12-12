@@ -25,7 +25,18 @@
 - **Главная** `/` (`src/widgets/dashboard/DashboardPage.tsx`) — панель «Арбитраж» на всю высоту экрана с вкладками «Фандинг» ([ArbitrageTable](ArbitrageTable.md)) и «Фьючерсы» ([FuturesPanel](FuturesPanel.md)), у каждой своя строка фильтров. Вкладка — в адресе (`/?tab=futures`), поэтому «назад» возвращает на неё. Клик по строке открывает анализ пары.
 - **Анализ пары** `/pair/:symbol/:exchangeA/:exchangeB` (`src/widgets/pair-analysis/PairPage.tsx`), например `/pair/FIGHT-USDT/Binance/Bybit`, с `?tab=futures` — если пару открыли из фьючерсов. Две панели на высоту экрана, плотно, как в терминалах бирж: отступ страницы и промежуток между панелями 6 px (`p-1.5`, `mt-1.5`), внутри панелей 8–12 px, скругление `rounded-lg` (общее для `Panel`). Так же плотно устроена главная: `p-1.5`, панель арбитража `p-3`. Верхняя — живая ситуация, низкая панель (`px-3 py-2`): та же строка пары, что в таблице (`ArbitrageTable` с `standalone`, без колонки «APR 3д»); кнопка «← Арбитраж» стоит в заголовке колонки «Символ» (`symbolHeader`), а если строки нет — над сообщением. Нижняя — история пары: над графиком переключатели вида и периода, график ([HistoryPanel](HistoryPanel.md)) и таблица APR ([HistoryTable](HistoryTable.md)); переключатели отделены от строки пары, потому что её не меняют. Монета, ноги и интервалы видны в строке, поэтому отдельного заголовка истории нет.
 
-Адрес задаёт монету и две биржи; направление Short/Long не входит в адрес, его берёт живая строка. Разбор и сборка адреса — `pairRoute.ts` (без runtime-импортов, тест `tests/pairRoute.test.mjs`).
+Адрес задаёт монету и две биржи; направление Short/Long не входит в адрес, его берёт живая строка. Разбор и сборка адреса — `pairRoute.ts` (`parsePairParams`, `pairPath`; без runtime-импортов, тест `tests/pairRoute.test.mjs`).
+
+Файлы страницы пары в `src/widgets/pair-analysis`:
+
+| Файл | Что делает |
+| --- | --- |
+| `PairPage.tsx` | Раскладка: панель пары, панель истории |
+| `usePairAnalysis.ts` | Данные страницы: пара из адреса, живая строка (обновление каждые 5 секунд), история, APR по периодам, сохранённые вид и период графика, «назад» |
+| `pairAnalysisModel.ts` | Расчёты без runtime-импортов (тест `tests/pairAnalysisModel.test.mjs`): направление и символы бирж из живой строки или из состояния перехода, ноги истории со ссылками, текущим интервалом и его сменами (смена засчитывается, когда её подтверждают два интервала подряд; смена, о которой биржа сообщила заранее, — `announced`), живые ставки для графика, средний спред и итог за период |
+| `HistoryToolbar.tsx` | Переключатели над графиком: вид, «ср. за …» / «итого за …», период |
+| `HistoryLegs.tsx` | `HistoryLegs` — ноги со ссылками и интервалами, когда живой строки нет; `IntervalNotes` — строка о смене интервала, когда живая строка есть |
+| `pairAnalysisFormat.ts` | Текст смен интервала: «5 дек 08:00: 8ч → 4ч» |
 
 | Документ | Реальная реализация | Назначение |
 | --- | --- | --- |
@@ -44,7 +55,7 @@
 ```text
 DashboardPage -> useDashboardData -> useArbitrageRates / getArbitrageCoins (список монет)
               -> FuturesPanel -> useFuturesArbitrage
-PairPage      -> useArbitrageRates (все пары монеты) / useFuturesArbitrage (вкладка «Фьючерсы») / useHistoryRates
+PairPage      -> usePairAnalysis -> useArbitrageRates (все пары монеты) / useFuturesArbitrage (вкладка «Фьючерсы») / useHistoryRates
 -> feature-owned endpoint functions
 -> /api/v1/*
 ```

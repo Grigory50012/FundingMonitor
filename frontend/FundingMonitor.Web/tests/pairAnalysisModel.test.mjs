@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+const source = await readFile(new URL("../src/widgets/pair-analysis/pairAnalysisModel.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+});
+const model = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const T0 = Date.parse("2026-12-01T00:00:00Z");
+const minutes = (...hours) => hours.map((hour) => (T0 + hour * HOUR) / MINUTE);
+const payments = (exchange, ...hours) => hours.map((hour) => ({ exchange, fundingTime: new Date(T0 + hour * HOUR).toISOString() }));
+
+test("payment minutes: one exchange, unique, oldest first, nothing after now", () => {
+  const history = [
+    ...payments("Bybit", 8, 0),
+    { exchange: "bybit", fundingTime: new Date(T0 + 8 * HOUR + 1).toISOString() },
+    ...payments("Bybit", 16),
+    ...payments("OKX", 4),
+  ];
+  assert.deepEqual(model.paymentMinutes(history, "Bybit", T0 + 12 * HOUR), minutes(0, 8));
+});
+
+test("an interval change counts once two gaps in a row confirm it", () => {
+  const changes = model.intervalChanges(minutes(0, 8, 16, 24, 28, 32, 36), T0);
+  assert.deepEqual(changes, [{ ts: T0 + 24 * HOUR, fromMinutes: 480, toMinutes: 240, announced: false }]);
+});
+
+test("a single missing payment is not an interval change", () => {
+  assert.deepEqual(model.intervalChanges(minutes(0, 8, 16, 32, 40, 48), T0), []);
+});
+
+test("changes before the period are left out", () => {
+  assert.deepEqual(model.intervalChanges(minutes(0, 8, 16, 24, 28, 32, 36), T0 + 30 * HOUR), []);
+});
+
+test("history legs: Short then Long, interval from the live row, link fallbacks", () => {
+  const history = [...payments("Bybit", 0, 8, 16), ...payments("OKX", 0, 4, 8, 12, 16)];
+  const legs = model.buildHistoryLegs({
+    direction: { short: "Bybit", long: "OKX" },
+    live: [{ exchange: "Bybit", symbol: "FIGHT-USDT", url: "https://bybit/live", intervalHours: 8, nextFundingTime: null }],
+    saved: [{ exchange: "OKX", url: "" }],
+    history,
+    symbol: "FIGHT-USDT",
+    periodStart: T0,
+    now: T0 + 17 * HOUR,
+  });
+
+  assert.deepEqual(legs.map(({ role, exchange }) => [role, exchange]), [["Short", "Bybit"], ["Long", "OKX"]]);
+  assert.equal(legs[0].url, "https://bybit/live");
+  assert.equal(legs[0].intervalHours, 8);
+  // No live or saved interval and link: the gap between the last payments and the exchange's trade page.
+  assert.equal(legs[1].intervalHours, 4);
+  assert.equal(legs[1].url, "https://www.okx.com/en/trade-swap/fight-usdt-swap");
+  assert.deepEqual(legs[1].intervalChanges, []);
+});
+
+test("an interval the exchange reports before any payment is an announced change", () => {
+  const [leg] = model.buildHistoryLegs({
+    direction: { short: "Binance", long: "OKX" },
+    live: [{ exchange: "Binance", symbol: "X-USDT", url: "u", intervalHours: 4, nextFundingTime: new Date(T0 + 24 * HOUR).toISOString() }],
+    saved: undefined,
+    history: payments("Binance", 0, 8, 16),
+    symbol: "X-USDT",
+    periodStart: T0,
+    now: T0 + 17 * HOUR,
+  });
+  assert.equal(leg.intervalHours, 4);
+  assert.deepEqual(leg.intervalChanges, [{ ts: T0 + 24 * HOUR, fromMinutes: 480, toMinutes: 240, announced: true }]);
+});
+
+test("no direction, no legs", () => {
+  assert.deepEqual(model.buildHistoryLegs({ direction: null, live: [], saved: [], history: [], symbol: "X-USDT", periodStart: 0, now: 0 }), []);
+});
+
+test("intervals by exchange skip legs without one", () => {
+  assert.deepEqual(model.intervalHoursByExchange([
+    { role: "Short", exchange: "Bybit", intervalHours: 8, intervalChanges: [] },
+    { role: "Long", exchange: "OKX", intervalChanges: [] },
+  ]), { Bybit: 8 });
+});
+
+test("live rate of an exchange comes from any row of the coin, in percent", () => {
+  const rows = [
+    { symbol: "ETH-USDT", exchangeA: "Bybit", exchangeB: "OKX", fundingRateA: 0.9, fundingRateB: 0.9 },
+    { symbol: "FIGHT-USDT", exchangeA: "OKX", exchangeB: "Bybit", fundingRateA: 0.0002, fundingRateB: -0.0001,
+      fundingIntervalHoursA: 4, fundingIntervalHoursB: 8, nextFundingTimeA: "bad", nextFundingTimeB: new Date(T0).toISOString() },
+  ];
+  const rates = model.currentRates(rows, "FIGHT-USDT", ["Bybit", "OKX", "Binance"]);
+  assert.deepEqual(rates.map(({ exchange, intervalHours, nextFundingTime }) => [exchange, intervalHours, nextFundingTime]),
+    [["Bybit", 8, T0], ["OKX", 4, null]]);
+  assert.ok(Math.abs(rates[0].rate - -0.01) < 1e-12);
+  assert.ok(Math.abs(rates[1].rate - 0.02) < 1e-12);
+});
+
+test("period average is Short − Long of the APR table, partial if either leg is", () => {
+  const stats = [
+    { exchange: "Bybit", period: "1 день", apr: 50, totalFundingRatePercent: 0.2, partial: false },
+    { exchange: "OKX", period: "1 день", apr: 20, totalFundingRatePercent: 0.05, partial: true },
+    { exchange: "Bybit", period: "3 дня", apr: 999, totalFundingRatePercent: 9, partial: false },
+  ];
+  const average = model.periodAverage(stats, "1 день", { short: "bybit", long: "OKX" });
+  assert.equal(average.value, 30);
+  assert.ok(Math.abs(average.total - 0.15) < 1e-12);
+  assert.equal(average.partial, true);
+  assert.equal(model.periodAverage(stats, "3 дня", { short: "Bybit", long: "OKX" }), null);
+  assert.equal(model.periodAverage(stats, "1 день", null), null);
+});
+
+test("direction and exchange symbols come from the live row, else from the opened row", () => {
+  const row = { shortExchange: "OKX", longExchange: "Bybit", exchangeA: "OKX", exchangeB: "Bybit", symbolA: "PEPE-USDT", symbolB: "1000PEPE-USDT" };
+  const state = { short: "Bybit", long: "OKX", legs: [{ exchange: "Bybit", symbol: "1000PEPE-USDT" }, { exchange: "OKX" }] };
+
+  assert.deepEqual(model.resolveDirection(row, state), { short: "OKX", long: "Bybit" });
+  assert.deepEqual(model.resolveDirection(undefined, state), { short: "Bybit", long: "OKX" });
+  assert.equal(model.resolveDirection(undefined, {}), null);
+  assert.deepEqual(model.symbolsByExchange(row, state.legs), { OKX: "PEPE-USDT", Bybit: "1000PEPE-USDT" });
+  assert.deepEqual(model.symbolsByExchange(undefined, state.legs), { Bybit: "1000PEPE-USDT" });
+});
+
+test("fallback trade links", () => {
+  assert.equal(model.fallbackTradeUrl("Binance", "FIGHT-USDT"), "https://www.binance.com/en/futures/FIGHTUSDT");
+  assert.equal(model.fallbackTradeUrl("Bybit", "FIGHT-USDT"), "https://www.bybit.com/trade/usdt/FIGHTUSDT");
+  assert.equal(model.fallbackTradeUrl("Binance", "weird"), undefined);
+  assert.equal(model.fallbackTradeUrl("Kraken", "FIGHT-USDT"), undefined);
+});
