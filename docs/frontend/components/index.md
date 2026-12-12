@@ -20,7 +20,12 @@
 
 ## Активные UI части
 
-`DashboardPage` состоит из двух панелей. Верхняя — секция «История ставок финансирования — {symbol}»: график ([HistoryPanel](HistoryPanel.md)) и под ним таблица APR ([HistoryTable](HistoryTable.md)); в шапке — ноги Short/Long, переключатели вида и периода. Пара выбирается кликом по строке таблицы арбитража, отдельного поиска монеты у истории нет. Нижняя — «Арбитраж» с вкладками «Фандинг» ([ArbitrageTable](ArbitrageTable.md)) и «Фьючерсы» ([FuturesPanel](FuturesPanel.md)), у каждой своя строка фильтров.
+Две страницы на React Router ([ADR 0017](../../adr/0017-frontend-pages-and-routing.md)), маршруты в `src/App.tsx`:
+
+- **Главная** `/` (`src/widgets/dashboard/DashboardPage.tsx`) — панель «Арбитраж» на всю высоту экрана с вкладками «Фандинг» ([ArbitrageTable](ArbitrageTable.md)) и «Фьючерсы» ([FuturesPanel](FuturesPanel.md)), у каждой своя строка фильтров. Вкладка — в адресе (`/?tab=futures`), поэтому «назад» возвращает на неё. Клик по строке открывает анализ пары.
+- **Анализ пары** `/pair/:symbol/:exchangeA/:exchangeB` (`src/widgets/pair-analysis/PairPage.tsx`), например `/pair/FIGHT-USDT/Binance/Bybit`, с `?tab=futures` — если пару открыли из фьючерсов. Две панели на высоту экрана, плотно, как в терминалах бирж: отступ страницы и промежуток между панелями 6 px (`p-1.5`, `mt-1.5`), внутри панелей 8–12 px, скругление `rounded-lg` (общее для `Panel`). Так же плотно устроена главная: `p-1.5`, панель арбитража `p-3`. Верхняя — живая ситуация, низкая панель (`px-3 py-2`): та же строка пары, что в таблице (`ArbitrageTable` с `standalone`, без колонки «APR 3д»); кнопка «← Арбитраж» стоит в заголовке колонки «Символ» (`symbolHeader`), а если строки нет — над сообщением. Нижняя — история пары: над графиком переключатели вида и периода, график ([HistoryPanel](HistoryPanel.md)) и таблица APR ([HistoryTable](HistoryTable.md)); переключатели отделены от строки пары, потому что её не меняют. Монета, ноги и интервалы видны в строке, поэтому отдельного заголовка истории нет.
+
+Адрес задаёт монету и две биржи; направление Short/Long не входит в адрес, его берёт живая строка. Разбор и сборка адреса — `pairRoute.ts` (без runtime-импортов, тест `tests/pairRoute.test.mjs`).
 
 | Документ | Реальная реализация | Назначение |
 | --- | --- | --- |
@@ -37,21 +42,22 @@
 ## Data Flow
 
 ```text
-DashboardPage
--> useDashboardData
--> useHistoryRates / useArbitrageRates / getArbitrageCoins (один раз, список монет)
+DashboardPage -> useDashboardData -> useArbitrageRates / getArbitrageCoins (список монет)
+              -> FuturesPanel -> useFuturesArbitrage
+PairPage      -> useArbitrageRates (все пары монеты) / useFuturesArbitrage (вкладка «Фьючерсы») / useHistoryRates
 -> feature-owned endpoint functions
 -> /api/v1/*
 ```
 
-`FuturesPanel` загружает `/Arbitrage/futures` своим `useQuery`. Общий таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга и строки выбранной в истории монеты (`historyOpportunities`, из них — живые ставки графика); текущие ставки не опрашиваются; при остановленном автообновлении таймер ничего не запускает. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключения в `features/arbitrage`: `FuturesPanel.tsx` импортирует `CompactFilter` из `features/filters`, а `FuturesPanel.tsx` и `ArbitrageControls.tsx` — `parsePercent` из `widgets/dashboard/useDashboardData`.
+`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. На главной таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) каждые 5 секунд обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключения в `features/arbitrage`: `FuturesPanel.tsx` импортирует `CompactFilter` из `features/filters`, а `FuturesPanel.tsx` и `ArbitrageControls.tsx` — `parsePercent` из `widgets/dashboard/useDashboardData`.
 
 Backend состоит из модулей `CurrentMarketData`, `HistoricalRates`, `Arbitrage` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
 
 ## State
 
 - Фильтры сохраняются через `useLocalStorage` и восстанавливаются после перезагрузки страницы.
-- Основной фильтр (выбранная пара истории), фильтры фандинга и фильтры фьючерсов (`arbitrage.futures.filters`) хранятся отдельно.
+- Фильтры фандинга и фильтры фьючерсов (`arbitrage.futures.filters`) хранятся отдельно. Выбранная пара хранится в адресе; прежний ключ `fundingMonitor.mainFilters` удаляется при запуске.
+- В `sessionStorage` (до закрытия вкладки браузера): прокрутка таблицы каждой вкладки (`fundingMonitor.arbitrageScroll.funding` / `.futures`) и последняя открытая пара (`STORAGE_KEYS.lastPair`), которая подсвечена в таблице при возврате.
 - Вид графика истории (`historyViewMode`: `spread` | `cumulative` | `exchanges`) и период графика сохраняются в `localStorage`.
 - Сортировка, размер и номер страницы арбитража сохраняются после перезагрузки, отдельно для фандинга и фьючерсов. Ключ `STORAGE_KEYS.exchangeSort` объявлен, но не используется. При изменении фильтров, сортировки или размера страницы арбитраж возвращается на первую страницу; при уменьшении результатов выбирается последняя доступная страница после загрузки данных.
 - TanStack Query управляет серверными данными; Redux и Zustand сейчас не используются.

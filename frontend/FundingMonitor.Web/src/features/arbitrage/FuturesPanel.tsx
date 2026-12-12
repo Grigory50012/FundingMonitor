@@ -1,16 +1,13 @@
 import { useEffect } from "react";
 import { PercentFilter, ResetButton } from "./ArbitrageControls";
 import { ArbitrageTable, type ArbitrageRow } from "./ArbitrageTable";
-import { useQuery } from "@tanstack/react-query";
 import { CompactFilter } from "../filters/CompactFilter";
-import { apiClient } from "../../shared/api/client";
+import { useFuturesArbitrage } from "./useFuturesArbitrage";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { parsePercent } from "../../widgets/dashboard/useDashboardData";
 import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import type { ExchangeType } from "../../types";
-import type { components } from "../../types/generated/api";
 
-type Row = components["schemas"]["FuturesArbitrageDto"];
 const defaults = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "", minVolume24hUsd: "" };
 const fields = [
   ["minPriceSpreadPercent", "Минимальный спред цены, %", "Спред цены от"],
@@ -21,11 +18,13 @@ interface Props {
   /** Auto-refresh on and the cursor not over the table. */
   autoRefresh: boolean;
   onSelect: (row: ArbitrageRow) => void;
+  /** Last opened pair; its rows are highlighted. */
+  selected?: { symbol: string; short: string; long: string } | null;
   onUpdatedAt: (updatedAt: number) => void;
   onHoverChange: (hovered: boolean) => void;
 }
 
-export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, onUpdatedAt, onHoverChange }: Props) {
+export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, selected, onUpdatedAt, onHoverChange }: Props) {
   const [saved, setFilters] = useLocalStorage("arbitrage.futures.filters", defaults);
   // Filters saved before a filter was added lack its key: it gets the default.
   const filters = { ...defaults, ...saved };
@@ -38,9 +37,7 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, onUpdate
     maxAdverseAprPercent: parsePercent(filters.maxAdverseAprPercent),
     minVolume24hUsd: parseUsdAmount(filters.minVolume24hUsd),
   };
-  const query = useQuery({ queryKey: ["arbitrage", "futures", params], enabled: valid,
-    queryFn: async ({ signal }) => (await apiClient.get<Row[]>("/Arbitrage/futures", { params, signal })).data,
-    refetchInterval: autoRefresh ? 5000 : false, refetchOnWindowFocus: false });
+  const query = useFuturesArbitrage(params, valid, autoRefresh);
   useEffect(() => onUpdatedAt(query.dataUpdatedAt), [query.dataUpdatedAt, onUpdatedAt]);
   return <>
     <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
@@ -54,6 +51,6 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, onUpdate
     </div>
     {!valid ? <p>Введите число от 0</p> : query.isError ? <p role="alert">Не удалось загрузить арбитраж фьючерсов</p>
       : <div className="flex-1 min-h-0" onMouseEnter={() => onHoverChange(true)} onMouseLeave={() => onHoverChange(false)}><ArbitrageTable futures data={query.data ?? []} filtersKey={JSON.stringify(params)} isLoading={query.isPending}
-          onArbitrageClick={onSelect} /></div>}
+          onArbitrageClick={onSelect} selected={selected} /></div>}
   </>;
 }

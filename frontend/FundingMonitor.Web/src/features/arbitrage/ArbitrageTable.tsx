@@ -1,5 +1,5 @@
 import { formatPercent } from "../../shared/lib/format";
-import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { paginateGroups } from "./arbitragePagination";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
@@ -19,8 +19,22 @@ interface ArbitrageTableProps {
   filtersKey?: string;
   isLoading?: boolean;
   onArbitrageClick?: (row: ArbitrageRow) => void;
-  /** Pair open in the history panel; its rows are highlighted. */
+  /** Last opened pair; its rows are highlighted. */
   selected?: { symbol: string; short: string; long: string } | null;
+  /** One pair outside the table (the pair panel): no sorting, paging or saved scroll, lower rows. */
+  standalone?: boolean;
+  /** Replaces the «Символ» header, e.g. with the pair panel's back button. */
+  symbolHeader?: React.ReactNode;
+}
+
+function readSavedScroll(key: string | null) {
+  if (!key) return null;
+  try {
+    const value = Number(sessionStorage.getItem(key));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 type SortColumn = "aprSpread" | "spreadApr3d" | "priceSpreadPercent" | "symbol";
@@ -364,8 +378,10 @@ function PairSignals({ row }: { row: ArbitrageRow }) {
   );
 }
 
-function PairRows({ row, symbolCell, priceFormats, now, selected, onClick }: {
+function PairRows({ row, symbolCell, priceFormats, now, selected, onClick, showHistoryApr = true }: {
   row: ArbitrageRow;
+  /** The pair page shows history APR in its own table under the chart. */
+  showHistoryApr?: boolean;
   symbolCell: React.ReactNode;
   /** By exchange symbol for leg prices, by coin for the spread of one coin. */
   priceFormats: ReadonlyMap<string, PriceFormat>;
@@ -405,7 +421,7 @@ function PairRows({ row, symbolCell, priceFormats, now, selected, onClick }: {
         <td className="px-4 py-3 text-center panel-value align-middle" rowSpan={2} style={cellBorder} title={title}>
           <AprValue row={view} />
         </td>
-        {"fundingRateA" in view && (
+        {"fundingRateA" in view && showHistoryApr && (
           <td className="px-2 py-3 text-center align-middle" rowSpan={2} style={cellBorder}>
             <HistoryApr row={view} />
           </td>
@@ -451,6 +467,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   isLoading = false,
   onArbitrageClick,
   selected = null,
+  standalone = false,
+  symbolHeader,
 }) => {
   const priceFormats = useMemo(() => buildPriceFormats(data.flatMap(priceSamples)), [data]);
   const [sortConfig, setSortConfig] = useLocalStorage<SortConfig>(
@@ -479,6 +497,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
 
   // Numeric columns start with the best values on top: desc → asc → off.
   const handleSort = (column: SortColumn) => {
+    if (standalone) return;
     setPage(1);
     setSortConfig((prev) => {
       const first: SortDirection = column === "symbol" ? "asc" : "desc";
@@ -535,17 +554,43 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     return result.sort((a, b) => compareRows(a.best, b.best));
   }, [data, compareRows, futures]);
 
-  const pagination = paginateGroups(groupedData, page, pageSize);
-  if (previousFiltersKey !== filtersKey) {
+  // The pair panel shows every row it gets and leaves the table's saved page alone.
+  const pagination = paginateGroups(groupedData, standalone ? 1 : page, standalone ? Math.max(groupedData.length, 1) : pageSize);
+  if (standalone) {
+    // Nothing to sync.
+  } else if (previousFiltersKey !== filtersKey) {
     setPreviousFiltersKey(filtersKey);
     setPage(1);
   } else if (!isLoading && pagination.page !== page) {
     setPage(pagination.page);
   }
 
-  useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [pagination.page, pageSize, filtersKey, sortConfig]);
+  // Scroll survives a visit to the pair page: it is saved per tab for the browser session and
+  // restored once the rows are back. A new page, page size, filter or sort starts from the top.
+  const scrollKey = standalone ? null : `fundingMonitor.arbitrageScroll.${futures ? "futures" : "funding"}`;
+  const pendingScroll = useRef(readSavedScroll(scrollKey));
+  const viewKey = `${pagination.page}|${pageSize}|${filtersKey}|${JSON.stringify(sortConfig)}`;
+  const shownViewKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element || standalone) return;
+    if (shownViewKey.current !== null && shownViewKey.current !== viewKey) {
+      pendingScroll.current = null;
+      element.scrollTop = 0;
+    } else if (pendingScroll.current !== null && element.scrollHeight > element.clientHeight) {
+      element.scrollTop = pendingScroll.current;
+      pendingScroll.current = null;
+    }
+    shownViewKey.current = viewKey;
+  });
+  const saveScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    if (!scrollKey) return;
+    try {
+      sessionStorage.setItem(scrollKey, String(Math.round(event.currentTarget.scrollTop)));
+    } catch {
+      // Storage disabled: the table just opens at the top.
+    }
+  };
 
   if (isLoading) {
     return (
@@ -566,27 +611,28 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
     );
   }
 
-  const ariaSort = (column: SortColumn) => sortConfig.column === column
+  const ariaSort = (column: SortColumn) => standalone ? undefined : sortConfig.column === column
     ? sortConfig.direction === "desc" ? "descending" : sortConfig.direction === "asc" ? "ascending" : "none"
     : undefined;
 
   return (
-    <div className="h-full flex flex-col">
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable]">
-        <table className={`w-full table-fixed panel-text border-separate border-spacing-0 ${futures ? "[&_td]:px-1 [&_th]:px-1 [&_td_div]:flex-wrap [&_th_div]:flex-wrap [&_th_button]:flex-wrap" : "min-w-[1100px]"} [&_tbody_td]:border-b [&_tbody_td]:border-[var(--tg-border)] [&_td]:break-words`}>
-          <colgroup>{(futures ? [16, 29, 21, 21, 13] : [9, 17, 11, 12, 12, 9, 9, 10, 11]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
+    <div className={standalone ? "shrink-0" : "h-full flex flex-col"}>
+      <div ref={scrollRef} onScroll={scrollKey ? saveScroll : undefined}
+        className={standalone ? "overflow-x-auto" : "flex-1 min-h-0 overflow-auto [scrollbar-gutter:stable]"}>
+        <table className={`w-full table-fixed panel-text ${standalone ? "[&_th]:px-2 [&_th]:py-1.5 [&_td]:py-1.5" : ""} border-separate border-spacing-0 ${futures ? "[&_td]:px-1 [&_th]:px-1 [&_td_div]:flex-wrap [&_th_div]:flex-wrap [&_th_button]:flex-wrap" : "min-w-[1100px]"} [&_tbody_td]:border-b [&_tbody_td]:border-[var(--tg-border)] [&_td]:break-words`}>
+          <colgroup>{(futures ? [16, 29, 21, 21, 13] : standalone ? [10, 19, 12, 13, 14, 10, 10, 12] : [9, 17, 11, 12, 12, 9, 9, 10, 11]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
           <thead style={{ backgroundColor: "var(--tg-bg-secondary)" }}>
             <tr>
-              <th className={headerClass} style={headerStyle}>Символ</th>
+              <th className={headerClass} style={headerStyle}>{symbolHeader ?? "Символ"}</th>
               <th className={headerClass} style={headerStyle}>Биржи</th>
               <th className={headerClass} style={headerStyle}>
                 <span title="Short — bid (цена продажи), Long — ask (цена покупки)">Цена в стакане</span>
               </th>
-              <th className={`${headerClass} cursor-pointer transition-colors`} style={headerStyle}
+              <th className={`${headerClass} ${standalone ? "" : "cursor-pointer"} transition-colors`} style={headerStyle}
                 aria-sort={ariaSort("priceSpreadPercent")} onClick={() => handleSort("priceSpreadPercent")}>
                 <div className="flex items-center justify-center gap-2">
                   <span title="Bid шорта − Ask лонга. Плюс — вход по выгодной цене">Спред цены</span>
-                  <SortIcon active={sortConfig.column === "priceSpreadPercent"} direction={sortConfig.direction} />
+                  {!standalone && <SortIcon active={sortConfig.column === "priceSpreadPercent"} direction={sortConfig.direction} />}
                 </div>
               </th>
               {!futures && <>
@@ -611,10 +657,10 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
               >
                 <button type="button" className="mx-auto flex items-center gap-2" onClick={() => handleSort("aprSpread")}>
                   {futures ? "APR фандинга" : "APR"}
-                  <SortIcon active={sortConfig.column === "aprSpread"} direction={sortConfig.direction} />
+                  {!standalone && <SortIcon active={sortConfig.column === "aprSpread"} direction={sortConfig.direction} />}
                 </button>
               </th>
-              {!futures && (
+              {!futures && !standalone && (
                 <th
                   scope="col"
                   aria-sort={ariaSort("spreadApr3d")}
@@ -624,7 +670,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   <button type="button" className="mx-auto flex items-center gap-2" onClick={() => handleSort("spreadApr3d")}
                     title="Спред APR по прошлым выплатам за 3 дня (под ним 1 и 7 дней) и доля времени за неделю, когда спред был в плюсе. Показывает, держится ли выгода или это минутный всплеск">
                     APR 3д
-                    <SortIcon active={sortConfig.column === "spreadApr3d"} direction={sortConfig.direction} />
+                    {!standalone && <SortIcon active={sortConfig.column === "spreadApr3d"} direction={sortConfig.direction} />}
                   </button>
                 </th>
               )}
@@ -640,6 +686,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                     now={now}
                     selected={isSelectedPair(group.best, selected)}
                     onClick={onArbitrageClick}
+                    showHistoryApr={!standalone}
                     symbolCell={
                       <div className="flex flex-col items-center justify-center gap-0.5">
                         <span className="panel-value" style={{ color: "var(--tg-text)" }}>
@@ -679,7 +726,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
         </table>
       </div>
       {/* Quiet footer: count on the left, page size and arrows on the right; arrows only when there is more than one page. */}
-      <nav aria-label="Страницы арбитражных возможностей" className="mt-2 flex items-center justify-between gap-3 pt-1 text-xs tabular-nums text-[var(--tg-text-tertiary)]">
+      {!standalone && <nav aria-label="Страницы арбитражных возможностей" className="mt-2 flex items-center justify-between gap-3 pt-1 text-xs tabular-nums text-[var(--tg-text-tertiary)]">
         <span>{pagination.start}–{pagination.end} из {groupedData.length}</span>
         <div className="flex items-center gap-3">
           <label className="relative flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 hover:bg-[var(--tg-bg-tertiary)] hover:text-[var(--tg-text-secondary)]"
@@ -712,7 +759,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
             </div>
           )}
         </div>
-      </nav>
+      </nav>}
     </div>
   );
 };
