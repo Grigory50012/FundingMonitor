@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+// Local-time ticks depend on the zone: fix one with a non-zero offset.
+process.env.TZ = "Asia/Tokyo";
+
+const source = await readFile(new URL("../src/features/historical-rates/historyChartModel.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+});
+const {
+  toRateSeries, findPayment, findNearestTime, getUtcTicks, getTimeTicks, getXTicks,
+  valueBounds, valueTickDigits, valueAxisWidth, formatDuration,
+} = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const T0 = Date.parse("2026-12-01T00:00:00Z");
+const points = (...hours) => hours.map((hour) => ({ ts: T0 + hour * HOUR }));
+
+test("rate series: one exchange, percent, minute-rounded, oldest first, nothing after now", () => {
+  const data = [
+    { exchange: "Bybit", fundingTime: "2026-12-01T08:00:00.000Z", fundingRate: 0.0002 },
+    { exchange: "Binance", fundingTime: "2026-12-01T08:00:00.001Z", fundingRate: 0.0001 },
+    { exchange: "Binance", fundingTime: "2026-12-01T00:00:00.002Z", fundingRate: -0.0003 },
+    { exchange: "Binance", fundingTime: "2026-12-01T16:00:00Z", fundingRate: 0.0005 },
+    { exchange: "Binance", fundingTime: "not a date", fundingRate: 0.0009 },
+  ];
+
+  const series = toRateSeries(data, "Binance", T0 + 12 * HOUR);
+
+  assert.deepEqual(series.map(({ ts }) => ts), [T0, T0 + 8 * HOUR]);
+  assert.ok(Math.abs(series[0].rate - -0.03) < 1e-12);
+  assert.ok(Math.abs(series[1].rate - 0.01) < 1e-12);
+});
+
+test("findPayment returns the last point at or before the time", () => {
+  const list = points(0, 8, 16);
+  assert.equal(findPayment(list, T0 - 1), -1);
+  assert.equal(findPayment(list, T0), 0);
+  assert.equal(findPayment(list, T0 + 9 * HOUR), 1);
+  assert.equal(findPayment(list, T0 + 16 * HOUR), 2);
+  assert.equal(findPayment(list, T0 + 99 * HOUR), 2);
+  assert.equal(findPayment([], T0), -1);
+});
+
+test("findNearestTime looks across every list and prefers the earlier point on a tie", () => {
+  assert.equal(findNearestTime([points(0, 8), points(5)], T0 + 6 * HOUR), T0 + 5 * HOUR);
+  assert.equal(findNearestTime([points(0, 8)], T0 + 4 * HOUR), T0);
+  assert.equal(findNearestTime([points(8), points(0)], T0 + 4 * HOUR), T0);
+  assert.equal(findNearestTime([[], []], T0), undefined);
+});
+
+test("UTC ticks follow the step and drop labels that would overlap", () => {
+  const to = T0 + DAY * 1.015;
+  assert.deepEqual(getUtcTicks(T0, to, 4, 1000), [0, 4, 8, 12, 16, 20, 24].map((hour) => T0 + hour * HOUR));
+  // 4 hours are ~25 px here: every other tick is dropped.
+  assert.deepEqual(getUtcTicks(T0, to, 4, 150), [0, 8, 16, 24].map((hour) => T0 + hour * HOUR));
+});
+
+test("local ticks fall on local midnights and keep clear of the plot edges", () => {
+  // Midnight in Tokyo (UTC+9) is 15:00 UTC the day before.
+  const from = Date.parse("2026-11-24T15:00:00Z");
+  const ticks = getTimeTicks(from, from + 7 * DAY, 24, 700);
+  assert.deepEqual(ticks, [1, 2, 3, 4, 5, 6].map((day) => from + day * DAY));
+});
+
+test("periods up to 3 days use hour ticks, a narrow 3-day chart every 12 hours", () => {
+  const from = T0;
+  const to = T0 + 3 * DAY;
+  assert.deepEqual(getXTicks("3d", 3, from, to, 300), [0, 1, 2, 3, 4, 5, 6].map((half) => T0 + half * 12 * HOUR));
+  assert.deepEqual(getXTicks("3d", 3, from, to, 2000), getUtcTicks(from, to, 8, 2000));
+  assert.deepEqual(getXTicks("1w", 7, from, to, 2000), getTimeTicks(from, to, 24, 2000));
+});
+
+test("value bounds always include zero and skip missing values", () => {
+  assert.deepEqual(valueBounds([3, null, 7, undefined]), { min: 0, max: 7 });
+  assert.deepEqual(valueBounds([-2, -5]), { min: -5, max: 0 });
+  assert.deepEqual(valueBounds([]), { min: 0, max: 0 });
+});
+
+test("Y labels get the decimals of the step next to zero", () => {
+  assert.equal(valueTickDigits([-0.02, -0.01, 0, 0.01], 2), 2);
+  assert.equal(valueTickDigits([0, 0.005, 0.01], 2), 3);
+  assert.equal(valueTickDigits([0, 500, 1000], 0), 0);
+  assert.equal(valueTickDigits([0, 500, 1000], 2), 2);
+  // Only negative values: the step is taken below zero.
+  assert.equal(valueTickDigits([-0.0025, 0], 0), 4);
+});
+
+test("Y axis is at least 50 px and grows with the longest label", () => {
+  assert.equal(valueAxisWidth(["0%", "5%"]), 50);
+  assert.equal(valueAxisWidth(["0%", "−15 000%"]), Math.ceil(8 * 6.2) + 10);
+});
+
+test("durations to the next payment", () => {
+  assert.equal(formatDuration(-5_000), "0м");
+  assert.equal(formatDuration(45 * 60_000), "45м");
+  assert.equal(formatDuration(2 * HOUR), "2ч");
+  assert.equal(formatDuration(90 * 60_000), "1ч 30м");
+});
