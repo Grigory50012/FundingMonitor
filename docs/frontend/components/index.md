@@ -12,7 +12,7 @@
 | Widgets | `src/widgets/dashboard` | Dashboard page и orchestration hook |
 | Features | `src/features/historical-rates` | History API, график и таблица APR |
 | Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для фильтра (`getArbitrageCoins`) |
-| Features | `src/features/filters` | Фильтр монеты и бирж для арбитража |
+| Features | `src/features/filters` | Фильтры вкладок арбитража: `CompactFilter` (монета и биржи), `FilterBar`, `usePersistedFilters`, `NumericFilter`, `ResetButton` |
 | Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
 | Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
 | Shared API | `src/shared/api` | Axios client и API error helper |
@@ -43,7 +43,7 @@
 | [HistoryTable](HistoryTable.md) | `src/features/historical-rates/HistoryAprSummary.tsx` | APR по периодам (считается на frontend) |
 | [HistoryPanel](HistoryPanel.md) | `src/features/historical-rates/HistoryChartPanel.tsx` и модули графика (`historyChartData.ts`, `historyChartModel.ts`, `historyChartHover.tsx`) | График исторических rates |
 | [ArbitrageTable](ArbitrageTable.md) | `src/features/arbitrage/ArbitrageTable.tsx`, части — в `src/features/arbitrage/table` | Таблица арбитража (фандинг и фьючерсы) |
-| [FuturesPanel](FuturesPanel.md) | `src/features/arbitrage/FuturesPanel.tsx`, `ArbitrageControls.tsx` | Вкладка «Фьючерсы»; `PercentFilter`, `RefreshControl`, `ResetButton` |
+| [FuturesPanel](FuturesPanel.md) | `src/features/arbitrage/FuturesPanel.tsx`, `RefreshControl.tsx`, `src/features/filters` | Вкладка «Фьючерсы»; общие для обеих вкладок `FilterBar`, `usePersistedFilters`, `NumericFilter`, `ResetButton`, `RefreshControl` |
 | [CompactFilter](CompactFilter.md) | `src/features/filters/CompactFilter.tsx` | Поиск монеты и мультивыбор бирж в фильтрах арбитража |
 
 ## Удалённые legacy-компоненты
@@ -60,7 +60,7 @@ PairPage      -> usePairAnalysis -> useArbitrageRates (все пары моне�
 -> /api/v1/*
 ```
 
-`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. На главной таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) каждые 5 секунд обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключение в `features/arbitrage`: `FuturesPanel.tsx` импортирует `CompactFilter` из `features/filters`.
+`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. На главной таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) каждые 5 секунд обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключение в `features/arbitrage`: `FuturesPanel.tsx` импортирует фильтры (`FilterBar`, `usePersistedFilters`) из `features/filters`.
 
 Backend состоит из модулей `CurrentMarketData`, `HistoricalRates`, `Arbitrage` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
 

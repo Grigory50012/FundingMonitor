@@ -1,20 +1,22 @@
 import { useEffect } from "react";
-import { PercentFilter, ResetButton } from "./ArbitrageControls";
+import { STORAGE_KEYS } from "../../config/storageKeys";
+import type { ExchangeType } from "../../types";
+import { FilterBar } from "../filters/FilterBar";
+import type { NumericFilterSpec } from "../filters/filtersModel";
+import { usePersistedFilters } from "../filters/usePersistedFilters";
 import { ArbitrageTable } from "./ArbitrageTable";
 import type { ArbitrageRow } from "./arbitrageRowModel";
-import { CompactFilter } from "../filters/CompactFilter";
 import { useFuturesArbitrage } from "./useFuturesArbitrage";
-import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
-import { parsePercent } from "../../shared/lib/percent";
-import { STORAGE_KEYS } from "../../config/storageKeys";
-import { parseUsdAmount } from "../../shared/lib/usdAmount";
-import type { ExchangeType } from "../../types";
 
-const defaults = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "", minVolume24hUsd: "" };
-const fields = [
-  ["minPriceSpreadPercent", "Минимальный спред цены, %", "Спред цены от"],
-  ["maxAdverseAprPercent", "Максимальный расход по APR, %", "Расход APR до"],
-] as const;
+const DEFAULT_FILTERS = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "", minVolume24hUsd: "" };
+type NumericKey = "minPriceSpreadPercent" | "maxAdverseAprPercent" | "minVolume24hUsd";
+const NUMERIC_FILTERS: NumericFilterSpec<NumericKey>[] = [
+  { key: "minPriceSpreadPercent", id: "minPriceSpreadPercent", unit: "%", label: "Минимальный спред цены, %", prefix: "Спред цены от" },
+  { key: "maxAdverseAprPercent", id: "maxAdverseAprPercent", unit: "%", label: "Максимальный расход по APR, %", prefix: "Расход APR до" },
+  { key: "minVolume24hUsd", id: "futuresMinVolume24hUsd", unit: "$",
+    label: "Минимальный объём торгов за 24 ч на каждой из двух бирж, $ (например 500K или 1M)", prefix: "Объём от" },
+];
+
 interface Props {
   availableSymbols: string[];
   /** Auto-refresh on and the cursor not over the table. */
@@ -27,30 +29,18 @@ interface Props {
 }
 
 export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, selected, onUpdatedAt, onHoverChange }: Props) {
-  const [saved, setFilters] = useLocalStorage(STORAGE_KEYS.futuresFilters, defaults);
-  // Filters saved before a filter was added lack its key: it gets the default.
-  const filters = { ...defaults, ...saved };
-  const update = setFilters;
-  const valid = fields.every(([key]) => !filters[key].trim() || parsePercent(filters[key]) !== undefined) &&
-    (!filters.minVolume24hUsd.trim() || parseUsdAmount(filters.minVolume24hUsd) !== undefined);
+  const { filters, values, valid, update, reset } = usePersistedFilters(STORAGE_KEYS.futuresFilters, DEFAULT_FILTERS, NUMERIC_FILTERS);
   const params = {
     symbol: filters.symbol || undefined, exchanges: filters.exchanges.join(",") || undefined,
-    minPriceSpreadPercent: parsePercent(filters.minPriceSpreadPercent),
-    maxAdverseAprPercent: parsePercent(filters.maxAdverseAprPercent),
-    minVolume24hUsd: parseUsdAmount(filters.minVolume24hUsd),
+    minPriceSpreadPercent: values.minPriceSpreadPercent,
+    maxAdverseAprPercent: values.maxAdverseAprPercent,
+    minVolume24hUsd: values.minVolume24hUsd,
   };
   const query = useFuturesArbitrage(params, valid, autoRefresh);
   useEffect(() => onUpdatedAt(query.dataUpdatedAt), [query.dataUpdatedAt, onUpdatedAt]);
   return <>
-    <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
-      <CompactFilter selectedSymbol={filters.symbol} onSymbolChange={symbol => update({ ...filters, symbol })}
-        selectedExchanges={filters.exchanges} onExchangesChange={exchanges => update({ ...filters, exchanges })} availableSymbols={availableSymbols}/>
-      {fields.map(([key, label, prefix]) => <PercentFilter key={key} field={key} label={label} prefix={prefix} value={filters[key]}
-        onChange={value => update({ ...filters, [key]: value })} />)}
-      <PercentFilter field="futuresMinVolume24hUsd" label="Минимальный объём торгов за 24 ч на каждой из двух бирж, $ (например 500K или 1M)"
-        prefix="Объём от" unit="$" value={filters.minVolume24hUsd} onChange={value => update({ ...filters, minVolume24hUsd: value })} />
-      <ResetButton filters={filters} defaults={defaults} onReset={() => update(defaults)} />
-    </div>
+    <FilterBar filters={filters} defaults={DEFAULT_FILTERS} numeric={NUMERIC_FILTERS} update={update} reset={reset}
+      availableSymbols={availableSymbols} />
     {!valid ? <p>Введите число от 0</p> : query.isError ? <p role="alert">Не удалось загрузить арбитраж фьючерсов</p>
       : <div className="flex-1 min-h-0" onMouseEnter={() => onHoverChange(true)} onMouseLeave={() => onHoverChange(false)}><ArbitrageTable futures data={query.data ?? []} filtersKey={JSON.stringify(params)} isLoading={query.isPending}
           onArbitrageClick={onSelect} selected={selected} /></div>}
