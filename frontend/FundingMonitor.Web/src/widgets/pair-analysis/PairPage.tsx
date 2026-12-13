@@ -4,6 +4,8 @@ import { HistoryChartPanel } from "../../features/historical-rates/HistoryChartP
 import { ErrorBanner } from "../../shared/ui/ErrorBanner";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
+import { TerminalPanel } from "../../features/terminal/TerminalPanel";
+import type { FundingArbitrageDto } from "../../types";
 import { HistoryLegs, IntervalNotes } from "./HistoryLegs";
 import { HistoryToolbar } from "./HistoryToolbar";
 import { usePairAnalysis } from "./usePairAnalysis";
@@ -59,7 +61,8 @@ export function PairPage() {
 
         {/* History panel: its switches sit over the chart, apart from the live row they do not change. */}
         {validPair && (
-          <Panel className="mt-1.5 p-3 flex flex-col min-h-[520px] lg:min-h-0 lg:flex-1">
+          <div className="mt-1.5 flex gap-1.5 min-h-[520px] lg:min-h-0 lg:flex-1">
+          <Panel className="p-3 flex flex-col min-w-0 flex-1">
             <section aria-label={`История ставок финансирования — ${coin}`} className="flex flex-col min-w-0 flex-1 min-h-0">
               <HistoryToolbar
                 hasDirection={direction != null}
@@ -103,6 +106,9 @@ export function PairPage() {
               />
             </section>
           </Panel>
+          {/* The terminal works with the funding row: its prices, rates and history APR. */}
+          {tab === "funding" && panelRow && "fundingRateA" in panelRow && <TerminalPanel row={panelRow as FundingArbitrageDto} />}
+          </div>
         )}
       </main>
     </div>
