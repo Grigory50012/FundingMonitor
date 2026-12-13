@@ -1,17 +1,19 @@
+import { CopyText } from "../../../shared/ui/CopyText";
 import { morePairsLabel } from "../arbitrageTableModel";
 
-/** Coin name, and a quiet "+N пары" toggle when the coin has other exchange pairs. */
+/** Coin name (click copies it), and a quiet "+N пары" toggle when the coin has other exchange pairs. */
 export function SymbolCell({ symbol, otherPairs, expanded, onToggle }: {
   symbol: string;
   otherPairs: number;
   expanded: boolean;
   onToggle: () => void;
 }) {
+  const coin = symbol.replace("-USDT", "");
   return (
     <div className="flex flex-col items-center justify-center gap-0.5">
-      <span className="panel-value" style={{ color: "var(--tg-text)" }}>
-        {symbol.replace("-USDT", "")}
-      </span>
+      <CopyText text={coin} className="panel-value" style={{ color: "var(--tg-text)" }}>
+        {coin}
+      </CopyText>
       {otherPairs > 0 && (
         <button
           type="button"
