@@ -4,7 +4,7 @@ import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { formatNumber } from "../../shared/lib/format";
 import { Panel } from "../../shared/ui/Panel";
 import type { FundingArbitrageDto } from "../../types";
-import { calculateEntry, formatPayback, parseAmount, type CalculatorLeg, type Payback } from "./terminalModel";
+import { calculateEntry, calculateProtection, formatLevel, formatPayback, parseAmount, type CalculatorLeg, type Payback, type ProtectionPair } from "./terminalModel";
 
 const DEFAULT_FEES: Record<string, string> = { Binance: "0,05", Bybit: "0,055", OKX: "0,05" };
 
@@ -51,6 +51,25 @@ function LegLine({ leg }: { leg: CalculatorLeg }) {
   );
 }
 
+const signedShare = (move: number) => `${move > 0 ? "+" : "−"}${formatNumber(Math.abs(move) * 100, { maximumFractionDigits: 0 })}%`;
+const roleColor = (role: "Short" | "Long") => role === "Short" ? "var(--tg-negative)" : "var(--tg-positive)";
+
+function PairLine({ label, pair }: { label: string; pair: ProtectionPair }) {
+  return (
+    <div className="py-0.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[var(--tg-text-secondary)]">{label}</span>
+        <span className="tabular-nums text-[var(--tg-text-secondary)]">{signedShare(pair.move)}</span>
+      </div>
+      <div className="flex items-baseline justify-between gap-3 tabular-nums"
+        title={`SL ${pair.stop.role} ${pair.stop.exchange} срабатывает первым, затем TP ${pair.takeProfit.role} ${pair.takeProfit.exchange} закрывает вторую ногу. Триггер — по цене маркировки (Mark)`}>
+        <span>SL <span style={{ color: roleColor(pair.stop.role) }}>{pair.stop.exchange}</span> {formatLevel(pair.stop.price)}</span>
+        <span>TP <span style={{ color: roleColor(pair.takeProfit.role) }}>{pair.takeProfit.exchange}</span> {formatLevel(pair.takeProfit.price)}</span>
+      </div>
+    </div>
+  );
+}
+
 function paybackText(payback: Payback | null) {
   return payback ? formatPayback(payback.hours) : "—";
 }
@@ -64,6 +83,7 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
   const [size, setSize] = useLocalStorage(STORAGE_KEYS.terminalSize, "1000", (value) => typeof value === "string");
   const [fees, setFees] = useLocalStorage<Record<string, string>>(STORAGE_KEYS.terminalFees, DEFAULT_FEES,
     (value) => !!value && typeof value === "object" && Object.values(value).every((item) => typeof item === "string"));
+  const [leverage, setLeverage] = useLocalStorage(STORAGE_KEYS.terminalLeverage, "3", (value) => typeof value === "string");
   const [now] = useState(() => Date.now());
 
   if (!open) {
@@ -85,9 +105,10 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
       return fee === undefined ? [] : [[exchange, fee]];
     })),
   });
+  const protection = result ? calculateProtection(result, { leverage: parseAmount(leverage) ?? 0 }) : null;
 
   return (
-    <Panel className="flex w-[320px] shrink-0 flex-col p-3 panel-text">
+    <Panel className="flex w-[320px] shrink-0 flex-col overflow-y-auto! p-3 panel-text">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="panel-title">Терминал</h2>
         <button type="button" className="icon-button" onClick={() => setOpen(false)} title="Свернуть терминал" aria-label="Свернуть терминал">›</button>
@@ -99,6 +120,7 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
           <Field key={exchange} label={`Комиссия ${exchange}`} title={`Ваша комиссия taker на ${exchange}, %. Сохраняется в браузере`}
             value={feeFor(exchange)} onChange={(value) => setFees({ ...fees, [exchange]: value })} unit="%" width="5ch" />
         ))}
+        <Field label="Плечо" title="Плечо обеих ног, от 1 до 125" value={leverage} onChange={setLeverage} unit="×" width="4ch" />
       </div>
 
       {!result ? (
@@ -143,6 +165,25 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
               </span>
             </Row>
           </section>
+
+          {protection && (
+            <section className="border-t border-[var(--tg-border)] pt-2">
+              <Row label="Маржа" title={`На каждую ногу — размер ноги / плечо; всего ${money(protection.totalMarginUsd)} на двух биржах`}>
+                {money(protection.marginPerLegUsd[0])} + {money(protection.marginPerLegUsd[1])}
+              </Row>
+              {protection.liquidation.map((item) => (
+                <Row key={item.exchange} label={`Ликвидация ${item.exchange}`}
+                  title="Изолированная маржа, поддерживающая маржа 1% — приблизительно и с запасом. На кросс-марже ликвидация дальше и зависит от баланса счёта">
+                  <span style={{ color: roleColor(item.role) }}>≈ {formatLevel(item.price)}</span>
+                  <span className="text-[var(--tg-text-secondary)]"> {signedShare(item.move)}</span>
+                </Row>
+              ))}
+              <div className="mt-1">
+                <PairLine label="Если цена растёт" pair={protection.up} />
+                <PairLine label="Если цена падает" pair={protection.down} />
+              </div>
+            </section>
+          )}
         </div>
       )}
     </Panel>

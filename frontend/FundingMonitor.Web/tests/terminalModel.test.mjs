@@ -89,3 +89,44 @@ test("amounts and payback are parsed and formatted the Russian way", () => {
   assert.equal(model.formatPayback(60), "2,5 д");
   assert.equal(model.formatPayback(400), "17 д");
 });
+
+const entry = () => model.calculateEntry(fight, { sizeUsd: 1400, takerFeePercent: { Binance: 0.05, Bybit: 0.11 } });
+
+test("isolated liquidation is 1/L minus maintenance away from entry, up for the short and down for the long", () => {
+  const result = model.calculateProtection(entry(), { leverage: 5 });
+  const [short, long] = result.liquidation;
+  assert.equal(short.role, "Short"); close(short.move, 0.19); close(short.price, 0.035 * 1.19);
+  assert.equal(long.role, "Long"); close(long.move, -0.19); close(long.price, 0.035 * 0.81);
+  close(result.marginPerLegUsd[0], 280); close(result.totalMarginUsd, 560, 4);
+});
+
+test("the leg in danger stops at 80% of the way and the other leg takes profit 1% farther", () => {
+  const result = model.calculateProtection(entry(), { leverage: 5 });
+  // price up: Binance short in danger
+  assert.equal(result.up.stop.exchange, "Binance");
+  close(result.up.stop.price, 0.035 * (1 + 0.19 * 0.8));
+  assert.equal(result.up.takeProfit.exchange, "Bybit");
+  close(result.up.takeProfit.price, 0.035 * (1 + 0.19 * 0.8 + 0.01));
+  assert.ok(result.up.takeProfit.price > result.up.stop.price);
+  // price down: Bybit long in danger, the short's take profit is lower
+  assert.equal(result.down.stop.exchange, "Bybit");
+  close(result.down.stop.price, 0.035 * (1 - 0.152));
+  close(result.down.takeProfit.price, 0.035 * (1 - 0.152 - 0.01));
+  assert.ok(result.down.takeProfit.price < result.down.stop.price);
+});
+
+test("levels stay in contract units of each exchange", () => {
+  const pepe = { ...fight, symbolA: "1000PEPE-USDT", multiplierA: 1000, bidPriceA: 10, askPriceA: 10.01, symbolB: "PEPE-USDT", bidPriceB: 0.00999, askPriceB: 0.01 };
+  const result = model.calculateProtection(model.calculateEntry(pepe, { sizeUsd: 1000, takerFeePercent: {} }), { leverage: 10 });
+  close(result.liquidation[0].price, 10 * 1.09);
+  close(result.up.takeProfit.price, 0.01 * (1 + 0.09 * 0.8 + 0.01), 9);
+});
+
+test("leverage outside 1–125 gives no protection; at 1x a short is liquidated only near a doubling", () => {
+  assert.equal(model.calculateProtection(entry(), { leverage: 0.5 }), null);
+  assert.equal(model.calculateProtection(entry(), { leverage: 200 }), null);
+  const one = model.calculateProtection(entry(), { leverage: 1 });
+  close(one.liquidation[0].move, 0.99);
+  close(one.liquidation[1].move, -0.99);
+  assert.equal(model.formatLevel(0.0485534), "0,048553");
+});

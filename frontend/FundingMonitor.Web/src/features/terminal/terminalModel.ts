@@ -176,3 +176,78 @@ export function formatPayback(hours: number | null): string {
   const days = hours / 24;
   return `${days < 10 ? days.toFixed(1).replace(".", ",") : Math.round(days)} д`;
 }
+
+export type ProtectionOptions = {
+  leverage: number;
+  /** Maintenance margin rate; 1% is above the first tier of most coins, so the estimate errs towards safety. */
+  maintenanceRate?: number;
+  /** Share of the way from entry to liquidation where the stop loss sits. */
+  stopShare?: number;
+  /** How much farther than the stop the other leg's take profit sits, share of price. */
+  takeProfitGap?: number;
+};
+
+/** Paired orders for one direction of the price: the leg in danger stops first, the other takes profit just after. */
+export type ProtectionPair = {
+  /** Stop loss of the leg moving towards liquidation, per its contract unit. */
+  stop: { exchange: string; role: "Short" | "Long"; price: number };
+  /** Take profit of the other leg, a bit farther, so the leg in danger closes first. */
+  takeProfit: { exchange: string; role: "Short" | "Long"; price: number };
+  /** Price move to the stop, share of entry: positive — up. */
+  move: number;
+};
+
+export type ProtectionResult = {
+  leverage: number;
+  /** Margin of each leg, USDT. */
+  marginPerLegUsd: number[];
+  totalMarginUsd: number;
+  /** Isolated-margin liquidation price per leg (per contract unit) and the move to it, share of entry. */
+  liquidation: { exchange: string; role: "Short" | "Long"; price: number; move: number }[];
+  /** Price up: the short is in danger. Price down: the long. */
+  up: ProtectionPair;
+  down: ProtectionPair;
+};
+
+/**
+ * Approximate isolated-margin liquidation and paired TP/SL for the legs of an entry:
+ * a short is liquidated at entry × (1 + 1/L − mmr), a long at entry × (1 − 1/L + mmr).
+ * Cross margin moves liquidation farther with the account balance, so this is the cautious case.
+ */
+export function calculateProtection(entry: CalculatorResult, options: ProtectionOptions): ProtectionResult | null {
+  const { leverage, maintenanceRate = 0.01, stopShare = 0.8, takeProfitGap = 0.01 } = options;
+  if (!(leverage >= 1) || leverage > 125) return null;
+  const [short, long] = entry.legs;
+  const liquidationMove = (role: "Short" | "Long") => {
+    const move = Math.max(1 / leverage - maintenanceRate, 0);
+    return role === "Short" ? move : -move;
+  };
+  const liquidation = entry.legs.map((leg) => {
+    const move = liquidationMove(leg.role);
+    return { exchange: leg.exchange, role: leg.role, price: leg.entryPrice * (1 + move), move };
+  });
+  // Moves are shares of each leg's own entry price, so they hold across contract multipliers.
+  const pair = (danger: CalculatorLeg, other: CalculatorLeg): ProtectionPair => {
+    const move = liquidationMove(danger.role) * stopShare;
+    const direction = Math.sign(move);
+    return {
+      stop: { exchange: danger.exchange, role: danger.role, price: danger.entryPrice * (1 + move) },
+      takeProfit: { exchange: other.exchange, role: other.role, price: other.entryPrice * (1 + move + direction * takeProfitGap) },
+      move,
+    };
+  };
+  const marginPerLegUsd = entry.legs.map((leg) => leg.notionalUsd / leverage);
+  return {
+    leverage,
+    marginPerLegUsd,
+    totalMarginUsd: marginPerLegUsd[0] + marginPerLegUsd[1],
+    liquidation,
+    up: pair(short, long),
+    down: pair(long, short),
+  };
+}
+
+/** Five significant digits, the way exchanges show small prices: 0,048553 · 47 863. */
+export function formatLevel(price: number): string {
+  return new Intl.NumberFormat("ru-RU", { maximumSignificantDigits: 5 }).format(price);
+}

@@ -6,10 +6,11 @@ export const STORAGE_KEYS = {
   /** Table scroll per tab, `<prefix>.funding` / `<prefix>.futures` (sessionStorage). */
   arbitrageScrollPrefix: "fundingMonitor.arbitrageScroll",
   arbitrageFilters: "fundingMonitor.arbitrageFilters",
-  /** Terminal on the pair page: open or collapsed, leg size, taker fees per exchange. */
+  /** Terminal on the pair page: open or collapsed, leg size, taker fees per exchange, leverage. */
   terminalOpen: "fundingMonitor.terminalOpen",
   terminalSize: "fundingMonitor.terminalSize",
   terminalFees: "fundingMonitor.terminalFees",
+  terminalLeverage: "fundingMonitor.terminalLeverage",
   historyViewMode: "fundingMonitor.historyViewMode",
   timeRange: "fundingMonitor.timeRange",
   arbitrageSort: "fundingMonitor.arbitrageSort",
