@@ -6,8 +6,8 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal sealed partial class BybitExchangeGateway
 {
-    /// <summary>The most Bybit gives for linear contracts in one request.</summary>
-    private const int OrderBookDepth = 500;
+    /// <summary>The most Bybit gives for linear contracts in one request; the cost does not depend on depth.</summary>
+    private const int OrderBookDepth = 1000;
 
     public override Task<Result<OrderBookSnapshot>> GetOrderBookAsync(
         Symbol symbol,

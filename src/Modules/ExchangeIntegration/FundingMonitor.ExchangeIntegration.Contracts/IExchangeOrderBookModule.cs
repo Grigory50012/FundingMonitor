@@ -3,7 +3,7 @@ using FundingMonitor.SharedKernel;
 namespace FundingMonitor.ExchangeIntegration.Contracts;
 
 /// <summary>
-/// Order book on request, as deep as the exchange gives in one cheap request (Binance 100, Bybit 500,
+/// Order book on request, as deep as the exchange gives in one cheap request (Binance 500, Bybit 1000,
 /// OKX 400 levels a side); nothing is polled in the background.
 /// </summary>
 public interface IExchangeOrderBookModule
