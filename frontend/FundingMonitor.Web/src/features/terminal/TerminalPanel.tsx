@@ -45,6 +45,23 @@ function Row({ label, title, children }: { label: string; title?: string; childr
   );
 }
 
+function schedule(hours: number | null) {
+  return hours == null ? "" : hours === 1 ? "каждый час" : `раз в ${formatNumber(hours)} ч`;
+}
+
+/** Next payment of one leg: when, how often and how much, at the current rate on the leg's own notional. */
+function PaymentLine({ leg, now }: { leg: CalculatorLeg; now: number }) {
+  const at = leg.nextFundingTime!;
+  const daily = leg.dailyUsd == null ? "" : `; ${formatNumber(24 / leg.intervalHours!)} выпл. в сутки — ${signedMoney(leg.dailyUsd)}`;
+  return (
+    <Row label={`Выплата ${leg.exchange}`}
+      title={`${leg.role}: по текущей ставке на ${money(leg.notionalUsd)}, через ${formatPayback(Math.max(0, (at - now) / 3_600_000))}${daily}`}>
+      <span className="text-[var(--tg-text-secondary)]">{time.format(at)}{leg.intervalHours != null && ` · ${schedule(leg.intervalHours)}`} </span>
+      <span style={{ color: tone(leg.nextPaymentUsd) }}>{signedMoney(leg.nextPaymentUsd)}</span>
+    </Row>
+  );
+}
+
 const percent = (share: number) => `${formatNumber(share * 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 
 function LegLine({ leg }: { leg: CalculatorLeg }) {
@@ -224,13 +241,12 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
           </section>
 
           <section className="border-t border-[var(--tg-border)] pt-2.5">
-            {result.nextPayment && (
-              <Row label={`Выплата в ${time.format(result.nextPayment.timeMs)}`}
-                title={`По текущим ставкам, через ${formatPayback(Math.max(0, (result.nextPayment.timeMs - now) / 3_600_000))}`}>
-                <span style={{ color: tone(result.nextPayment.usd) }}>{signedMoney(result.nextPayment.usd)}</span>
-              </Row>
-            )}
-            <Row label="Доход в сутки" title="Фандинг пары за сутки: по текущим ставкам и по фактическим выплатам за 3 дня">
+            {[...result.legs]
+              .filter((item) => item.nextFundingTime != null)
+              .sort((a, b) => a.nextFundingTime! - b.nextFundingTime!)
+              .map((item) => <PaymentLine key={item.exchange} leg={item} now={now} />)}
+            <Row label="Доход в сутки"
+              title="Фандинг пары за сутки: по текущим ставкам — сумма выплат обеих ног за сутки, каждая на свой объём; 3д — по фактическим выплатам за 3 дня на размер ноги">
               <span style={{ color: tone(result.payback.current.dailyUsd) }}>{signedMoney(result.payback.current.dailyUsd)}</span>
               {result.payback.days3 && (
                 <span className="text-[var(--tg-text-secondary)]"> · 3д {signedMoney(result.payback.days3.dailyUsd)}</span>

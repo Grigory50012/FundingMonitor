@@ -76,6 +76,10 @@ export type CalculatorLeg = {
   /** Funding of the next payment of this leg; plus — received. */
   nextPaymentUsd: number;
   nextFundingTime: number | null;
+  /** Current payment interval of the exchange; null when unknown. */
+  intervalHours: number | null;
+  /** Funding of this leg per day at the current rate and its own notional; null without an interval. */
+  dailyUsd: number | null;
   /** Entry from the book: the short sells into bids, the long buys from asks; null without a book. */
   entryFill: Fill | null;
   /** Exit from the same book now: the short buys back from asks, the long sells into bids. */
@@ -103,9 +107,10 @@ export type CalculatorResult = {
   bookShortfall: boolean;
   /** Fees and slippage in and out minus the entry spread; assumes the price spread closes by the exit. */
   costUsd: number;
-  /** Funding of the nearest payment time (both legs, if they pay together). */
-  nextPayment: { timeMs: number; usd: number } | null;
-  /** By current rates, and by the spread APR of past payments over 3 and 7 days. */
+  /**
+   * By current rates — the sum of both legs' payments per day, each on its own notional — and by the
+   * spread APR of past payments over 3 and 7 days on the leg size (the API gives only the spread).
+   */
   payback: { current: Payback; days3: Payback | null; days7: Payback | null };
 };
 
@@ -113,12 +118,11 @@ const DEFAULT_FEE_PERCENT = 0.05;
 
 function leg(row: CalculatorRow, side: "A" | "B") {
   return side === "A"
-    ? { exchange: row.exchangeA, symbol: row.symbolA, multiplier: row.multiplierA, bid: row.bidPriceA, ask: row.askPriceA, rate: row.fundingRateA, next: row.nextFundingTimeA }
-    : { exchange: row.exchangeB, symbol: row.symbolB, multiplier: row.multiplierB, bid: row.bidPriceB, ask: row.askPriceB, rate: row.fundingRateB, next: row.nextFundingTimeB };
+    ? { exchange: row.exchangeA, symbol: row.symbolA, multiplier: row.multiplierA, bid: row.bidPriceA, ask: row.askPriceA, rate: row.fundingRateA, next: row.nextFundingTimeA, interval: row.fundingIntervalHoursA }
+    : { exchange: row.exchangeB, symbol: row.symbolB, multiplier: row.multiplierB, bid: row.bidPriceB, ask: row.askPriceB, rate: row.fundingRateB, next: row.nextFundingTimeB, interval: row.fundingIntervalHoursB };
 }
 
-function payback(dailyPercent: number, sizeUsd: number, costUsd: number): Payback {
-  const dailyUsd = sizeUsd * dailyPercent / 100;
+function payback(dailyUsd: number, costUsd: number): Payback {
   if (costUsd <= 0) return { dailyUsd, hours: 0 };
   return { dailyUsd, hours: dailyUsd > 0 ? costUsd / dailyUsd * 24 : null };
 }
@@ -173,6 +177,9 @@ export function calculateEntry(row: CalculatorRow, input: CalculatorInput): Calc
     const feePercent = input.takerFeePercent[source.exchange] ?? DEFAULT_FEE_PERCENT;
     const next = Date.parse(source.next);
     const book = input.books?.[source.exchange];
+    // A positive rate is paid by longs to shorts.
+    const nextPaymentUsd = (role === "Short" ? 1 : -1) * source.rate * notionalUsd;
+    const intervalHours = source.interval != null && source.interval > 0 ? source.interval : null;
     return {
       role,
       exchange: source.exchange,
@@ -183,9 +190,10 @@ export function calculateEntry(row: CalculatorRow, input: CalculatorInput): Calc
       notionalUsd,
       feePercent,
       entryFeeUsd: notionalUsd * feePercent / 100,
-      // A positive rate is paid by longs to shorts.
-      nextPaymentUsd: (role === "Short" ? 1 : -1) * source.rate * notionalUsd,
+      nextPaymentUsd,
       nextFundingTime: Number.isFinite(next) ? next : null,
+      intervalHours,
+      dailyUsd: intervalHours == null ? null : nextPaymentUsd * 24 / intervalHours,
       entryFill: book ? fillPrice(role === "Short" ? book.bids : book.asks, quantity) : null,
       exitFill: book ? fillPrice(role === "Short" ? book.asks : book.bids, quantity) : null,
     };
@@ -202,17 +210,11 @@ export function calculateEntry(row: CalculatorRow, input: CalculatorInput): Calc
   };
   const costUsd = entryFeesUsd + exitFeesUsd - entrySpreadUsd + (slippageUsd ? slippageUsd.entry + slippageUsd.exit : 0);
 
-  const times = legs.map((item) => item.nextFundingTime).filter((time): time is number => time != null);
-  const nextTime = times.length > 0 ? Math.min(...times) : null;
-  const nextPayment = nextTime == null ? null : {
-    timeMs: nextTime,
-    // Payment times differ by milliseconds between exchanges: the same second is the same payment.
-    usd: legs
-      .filter((item) => item.nextFundingTime != null && Math.abs(item.nextFundingTime - nextTime) < 1000)
-      .reduce((sum, item) => sum + item.nextPaymentUsd, 0),
-  };
-
-  const history = (apr: number | null | undefined) => apr == null ? null : payback(apr / 365, input.sizeUsd, costUsd);
+  // The legs hold the same coins at different prices, so their notionals differ: each leg's
+  // payments use its own. Without an interval, fall back to the pair APR on the leg size.
+  const [shortDaily, longDaily] = [legs[0].dailyUsd, legs[1].dailyUsd];
+  const currentDaily = shortDaily != null && longDaily != null ? shortDaily + longDaily : input.sizeUsd * row.aprSpread / 365 / 100;
+  const history = (apr: number | null | undefined) => apr == null ? null : payback(input.sizeUsd * apr / 365 / 100, costUsd);
   return {
     coins,
     legs,
@@ -222,9 +224,8 @@ export function calculateEntry(row: CalculatorRow, input: CalculatorInput): Calc
     slippageUsd,
     bookShortfall: legs.some((item) => item.entryFill?.enough === false || item.exitFill?.enough === false),
     costUsd,
-    nextPayment,
     payback: {
-      current: payback(row.aprSpread / 365, input.sizeUsd, costUsd),
+      current: payback(currentDaily, costUsd),
       days3: history(row.spreadApr3d),
       days7: history(row.spreadApr7d),
     },
