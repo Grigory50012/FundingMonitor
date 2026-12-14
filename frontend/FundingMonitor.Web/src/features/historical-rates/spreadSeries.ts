@@ -7,7 +7,11 @@ export type LegValue = {
   rate: number;
   intervalHours: number | null;
   apr: number | null;
+  /** Set on the one-off payment between two schedules: Binance 8 h → 1 h paid once after 5 h. */
+  transition?: IntervalTransition | null;
 };
+
+export type IntervalTransition = { fromHours: number; toHours: number };
 
 export type SpreadPoint = { ts: number; spread: number; short: LegValue; long: LegValue };
 
@@ -38,6 +42,21 @@ export function paymentIntervals(points: readonly RatePoint[], fallbackHours?: n
 }
 
 /**
+ * For every payment, the schedule change it bridges, if any: its own gap differs both from the
+ * interval before it and from the one after it (the next payment's, or `nextHours` for the last),
+ * and those two differ. A missed payment between equal intervals is a hole, not a transition.
+ */
+export function intervalTransitions(intervals: readonly (number | null)[], nextHours?: number | null): (IntervalTransition | null)[] {
+  return intervals.map((own, index) => {
+    const before = index > 0 ? intervals[index - 1] : null;
+    const after = index + 1 < intervals.length ? intervals[index + 1] : nextHours ?? null;
+    return own != null && before != null && after != null && own !== before && own !== after && before !== after
+      ? { fromHours: before, toHours: after }
+      : null;
+  });
+}
+
+/**
  * APR spread Short − Long at every payment time of either leg, using the latest
  * payment of each leg at or before that time — the same values the tooltip of
  * the exchanges view shows. Starts once both legs have a payment.
@@ -49,7 +68,10 @@ export function buildSpreadSeries(
 ): SpreadPoint[] {
   const legValues = (points: readonly RatePoint[], fallbackHours?: number | null): LegValue[] => {
     const intervals = paymentIntervals(points, fallbackHours);
-    return points.map(({ ts, rate }, index) => ({ ts, rate, intervalHours: intervals[index], apr: annualize(rate, intervals[index]) }));
+    const transitions = intervalTransitions(intervals, fallbackHours);
+    return points.map(({ ts, rate }, index) => ({
+      ts, rate, intervalHours: intervals[index], apr: annualize(rate, intervals[index]), transition: transitions[index],
+    }));
   };
   const shortValues = legValues(short, fallback.short);
   const longValues = legValues(long, fallback.long);

@@ -2,7 +2,7 @@ import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
 import { toRateSeries, valueBounds } from "./historyChartModel";
 import { orderHistoryExchanges, type HistoryDirection } from "./historySeriesPresentation";
 import { niceTicks } from "./niceTicks";
-import { annualize, buildCumulativeSeries, buildSpreadSeries, paymentIntervals, type CumulativePoint, type RatePoint, type SpreadPoint } from "./spreadSeries";
+import { annualize, buildCumulativeSeries, buildSpreadSeries, intervalTransitions, paymentIntervals, type CumulativePoint, type RatePoint, type SpreadPoint } from "./spreadSeries";
 
 export type HistoryChartView = "spread" | "cumulative" | "exchanges";
 
@@ -53,10 +53,10 @@ export function buildHistoryChart(input: HistoryChartInput) {
   const fullSeries = exchanges.map((exchange) => toRateSeries(data, exchange, to));
   const firstInPeriod = fullSeries.map((points) => points.findIndex(({ ts }) => ts >= from));
   const series = fullSeries.map((points, index) => firstInPeriod[index] < 0 ? [] : points.slice(firstInPeriod[index]));
-  const intervals = fullSeries.map((points, index) => {
-    const all = paymentIntervals(points, intervalHoursByExchange?.[exchanges[index]]);
-    return firstInPeriod[index] < 0 ? [] : all.slice(firstInPeriod[index]);
-  });
+  const allIntervals = fullSeries.map((points, index) => paymentIntervals(points, intervalHoursByExchange?.[exchanges[index]]));
+  const inPeriod = <T,>(values: T[], index: number) => firstInPeriod[index] < 0 ? [] : values.slice(firstInPeriod[index]);
+  const intervals = allIntervals.map(inPeriod);
+  const transitions = allIntervals.map((all, index) => inPeriod(intervalTransitions(all, intervalHoursByExchange?.[exchanges[index]]), index));
   const currentStale = currentUpdatedAt == null || to - currentUpdatedAt > STALE_CURRENT_MS;
   const currents: (CurrentPoint | undefined)[] = exchanges.map((exchange) => {
     const live = input.currentRates?.find((item) => item.exchange === exchange);
@@ -107,7 +107,7 @@ export function buildHistoryChart(input: HistoryChartInput) {
   return {
     view, direction, intervalHoursByExchange, currentUpdatedAt, currentStale,
     from, to, domainEnd,
-    exchanges, series, intervals, currents, shortIndex, longIndex,
+    exchanges, series, intervals, transitions, currents, shortIndex, longIndex,
     spreadPoints, currentSpread, shortCurrent, longCurrent, shortCurrentApr, longCurrentApr, average,
     cumulativePoints,
     pointsInPeriod, valueDomain, valueTicks,
