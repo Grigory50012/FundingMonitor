@@ -1,4 +1,18 @@
 import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
+import type { TimeRangeType } from "../../types/history";
+import type { RatePoint } from "./spreadSeries";
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+/** X labels closer than this overlap. */
+const MIN_TICK_GAP_PX = 40;
+
+const TICK_STEP_HOURS: Record<TimeRangeType, number> = {
+  "1d": 4, "2d": 8, "3d": 8, "1w": 24, "2w": 48, "3w": 96, "1m": 96,
+};
+
+export type Timed = { ts: number };
 
 export function filterHistoryByExchange(
   data: HistoricalFundingRateDto[],
@@ -8,122 +22,133 @@ export function filterHistoryByExchange(
   return data.filter((item) => selectedExchanges.includes(item.exchange));
 }
 
-export type HistoryChartPoint = {
-  time: string;
-  xAxisLabel: string;
-  tooltipTime: string;
-  timestamp: number;
-  rawTime: Date;
-  [key: string]: number | string | Date;
-};
+/**
+ * Payments of one exchange up to `to`, oldest first: rate in percent, time rounded to the
+ * minute, so the legs of a pair line up despite millisecond jitter of the stamps.
+ */
+export function toRateSeries(data: readonly HistoricalFundingRateDto[], exchange: ExchangeType, to: number): RatePoint[] {
+  return data
+    .filter((item) => item.exchange === exchange)
+    .map((item) => ({ ts: Date.parse(item.fundingTime), rate: item.fundingRate * 100 }))
+    .filter(({ ts }) => Number.isFinite(ts) && ts <= to)
+    .map(({ ts, rate }) => ({ ts: Math.round(ts / MINUTE_MS) * MINUTE_MS, rate }))
+    .sort((a, b) => a.ts - b.ts);
+}
 
-export function buildHistoryChartData(
-  data: HistoricalFundingRateDto[],
-): HistoryChartPoint[] {
-  const timeMap = new Map<number, HistoryChartPoint>();
-  const intervalData = new Map<
-    number,
-    {
-      values: Map<string, { rate: number; time: Date }>;
-      firstTime: Date;
+/** Index of the last point at or before `ts` in points sorted by time; -1 when there is none. */
+export function findPayment(points: readonly Timed[], ts: number) {
+  let lo = 0;
+  let hi = points.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (points[mid].ts <= ts) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+
+/** Time of the point nearest to `ts` across all lists; on a tie the earlier one. */
+export function findNearestTime(lists: readonly (readonly Timed[])[], ts: number) {
+  let nearest: number | undefined;
+  let nearestDistance = Infinity;
+  for (const points of lists) {
+    const index = findPayment(points, ts);
+    for (const point of [points[index], points[index + 1]]) {
+      if (!point) continue;
+      const distance = Math.abs(point.ts - ts);
+      if (distance < nearestDistance || (distance === nearestDistance && nearest != null && point.ts < nearest)) {
+        nearest = point.ts;
+        nearestDistance = distance;
+      }
     }
-  >();
+  }
+  return nearest;
+}
 
-  data.forEach((item) => {
-    const date = new Date(item.fundingTime);
-    const intervalDate = new Date(
-      Date.UTC(
-        date.getUTCFullYear(),
-        date.getUTCMonth(),
-        date.getUTCDate(),
-        date.getUTCHours(),
-        0,
-        0,
-        0,
-      ),
-    );
-    const intervalTimestamp = intervalDate.getTime();
-
-    if (!intervalData.has(intervalTimestamp)) {
-      intervalData.set(intervalTimestamp, {
-        values: new Map(),
-        firstTime: date,
-      });
+/** Every `stepHours` from UTC midnight, skipping labels that would overlap. */
+export function getUtcTicks(from: number, to: number, stepHours: number, plotWidth: number) {
+  const step = stepHours * HOUR_MS;
+  const ticks: number[] = [];
+  for (let ts = Math.ceil(from / step) * step; ts <= to; ts += step) {
+    const previous = ticks.at(-1);
+    if (previous === undefined || (ts - previous) / (to - from) * plotWidth >= MIN_TICK_GAP_PX) {
+      ticks.push(ts);
     }
+  }
+  return ticks;
+}
 
-    const interval = intervalData.get(intervalTimestamp);
-    if (!interval) return;
+/**
+ * Local-time hours on every `stepHours / 24`-th day; an hour skipped by a daylight saving
+ * change is left out. Labels keep clear of the plot edges and of each other.
+ */
+export function getTimeTicks(from: number, to: number, stepHours: number, plotWidth: number) {
+  const start = new Date(from);
+  const end = new Date(to);
+  const firstDay = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate()) / DAY_MS;
+  const lastDay = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()) / DAY_MS;
+  const stepDays = Math.max(1, stepHours / 24);
+  const ticks: number[] = [];
+  let previousX = -Infinity;
 
-    const existing = interval.values.get(item.exchange);
-    if (!existing || date > existing.time) {
-      interval.values.set(item.exchange, {
-        rate: item.fundingRate * 100,
-        time: date,
-      });
+  for (let day = Math.ceil(firstDay / stepDays) * stepDays; day <= lastDay; day += stepDays) {
+    const calendarDay = new Date(day * DAY_MS);
+    for (let hour = 0; hour < 24; hour += stepHours) {
+      const localTime = new Date(calendarDay.getUTCFullYear(), calendarDay.getUTCMonth(), calendarDay.getUTCDate(), hour);
+      if (localTime.getHours() !== hour) continue;
+
+      const ts = localTime.getTime();
+      const x = (ts - from) / (to - from) * plotWidth;
+      if (x >= MIN_TICK_GAP_PX && plotWidth - x >= MIN_TICK_GAP_PX && x - previousX >= MIN_TICK_GAP_PX) {
+        ticks.push(ts);
+        previousX = x;
+      }
     }
+  }
+  return ticks;
+}
 
-    if (date < interval.firstTime) {
-      interval.firstTime = date;
-    }
-  });
+/** Periods up to 3 days are labelled by hours, longer ones by local days. */
+export function isShortPeriod(periodDays: number) {
+  return periodDays <= 3;
+}
 
-  const dayToFirstTimestamp = new Map<string, number>();
-  intervalData.forEach((_, timestamp) => {
-    const date = new Date(timestamp);
-    const dayKey = `${date.getUTCFullYear()}-${date.getUTCMonth()}-${date.getUTCDate()}`;
+export function getXTicks(timeRange: TimeRangeType, periodDays: number, from: number, to: number, plotWidth: number) {
+  const stepHours = timeRange === "3d" && plotWidth < 360 ? 12 : TICK_STEP_HOURS[timeRange];
+  return isShortPeriod(periodDays)
+    ? getUtcTicks(from, to, stepHours, plotWidth)
+    : getTimeTicks(from, to, stepHours, plotWidth);
+}
 
-    if (!dayToFirstTimestamp.has(dayKey)) {
-      dayToFirstTimestamp.set(dayKey, timestamp);
-      return;
-    }
+/** Range of the values with zero always inside, so the zero line is on the chart. */
+export function valueBounds(values: Iterable<number | null | undefined>) {
+  let min = 0;
+  let max = 0;
+  for (const value of values) {
+    if (value == null) continue;
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  return { min, max };
+}
 
-    dayToFirstTimestamp.set(
-      dayKey,
-      Math.min(dayToFirstTimestamp.get(dayKey) ?? timestamp, timestamp),
-    );
-  });
+/** Decimals the Y labels need to tell the ticks next to zero apart, at least `minDigits`. */
+export function valueTickDigits(ticks: readonly number[], minDigits: number) {
+  const zeroIndex = ticks.indexOf(0);
+  const step = ticks[zeroIndex + 1] ?? Math.abs(ticks[zeroIndex - 1]);
+  const [coefficient, exponent] = step.toExponential().split("e");
+  return Math.max(minDigits, (coefficient.split(".")[1]?.length ?? 0) - Number(exponent));
+}
 
-  intervalData.forEach((interval, timestamp) => {
-    const date = new Date(timestamp);
-    timeMap.set(timestamp, {
-      time: date.toLocaleString("ru-RU", {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-      }),
-      xAxisLabel: "",
-      tooltipTime: interval.firstTime.toLocaleString("ru-RU", {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      timestamp,
-      rawTime: interval.firstTime,
-    });
+/** Width of the Y axis for its longest label (APR spreads reach "−15 000%"). */
+export function valueAxisWidth(labels: readonly string[]) {
+  return Math.max(50, Math.ceil(Math.max(...labels.map((label) => label.length)) * 6.2) + 10);
+}
 
-    const dataPoint = timeMap.get(timestamp);
-    if (!dataPoint) return;
-
-    interval.values.forEach((intervalValue, exchange) => {
-      dataPoint[exchange] = intervalValue.rate;
-    });
-  });
-
-  const result = Array.from(timeMap.values()).sort(
-    (a, b) => a.timestamp - b.timestamp,
-  );
-
-  result.forEach((point) => {
-    const pointDate = new Date(point.timestamp);
-    const dayKey = `${pointDate.getUTCFullYear()}-${pointDate.getUTCMonth()}-${pointDate.getUTCDate()}`;
-    const firstTimestampOfDay = dayToFirstTimestamp.get(dayKey);
-    point.xAxisLabel =
-      point.timestamp === firstTimestampOfDay
-        ? pointDate.toLocaleString("ru-RU", {
-            month: "short",
-            day: "numeric",
-          })
-        : "";
-  });
-
-  return result;
+/** "45м", "2ч", "1ч 30м": time left to the next payment. */
+export function formatDuration(ms: number) {
+  const minutes = Math.max(0, Math.round(ms / MINUTE_MS));
+  if (minutes < 60) return `${minutes}м`;
+  const rest = minutes % 60;
+  return rest ? `${Math.floor(minutes / 60)}ч ${rest}м` : `${minutes / 60}ч`;
 }

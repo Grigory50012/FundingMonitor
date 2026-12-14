@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { parseUsdAmount } from "../../shared/lib/usdAmount";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { getArbitrageCoins } from "../../features/arbitrage/api/getArbitrageCoins";
-import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
+import type { NumericFilterSpec } from "../../features/filters/filtersModel";
+import { usePersistedFilters } from "../../features/filters/usePersistedFilters";
 import type { ExchangeType } from "../../types";
 import { startDashboardRefresh } from "./dashboardRefresh";
 
 const DEFAULT_COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE"];
-
 
 export const EMPTY_ARBITRAGE_FILTERS = {
   exchanges: [] as ExchangeType[],
@@ -19,44 +18,26 @@ export const EMPTY_ARBITRAGE_FILTERS = {
   sameFundingIntervalOnly: false,
 };
 
-export function parsePercent(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)) return undefined;
-  const parsed = Number(trimmed.replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
+type NumericKey = "minAprPercent" | "maxAdversePriceSpreadPercent" | "minVolume24hUsd";
+export const FUNDING_NUMERIC_FILTERS: NumericFilterSpec<NumericKey>[] = [
+  { key: "minAprPercent", id: "minAprPercent", unit: "%", label: "Минимальный APR пары, %", prefix: "APR от" },
+  { key: "maxAdversePriceSpreadPercent", id: "maxAdversePriceSpreadPercent", unit: "%",
+    label: "Максимальный неблагоприятный спред цены, %", prefix: "Потеря на цене до" },
+  { key: "minVolume24hUsd", id: "minVolume24hUsd", unit: "$",
+    label: "Минимальный объём торгов за 24 ч на каждой из двух бирж, $ (например 500K или 1M)", prefix: "Объём от" },
+];
 
 /** `arbitragePaused`: the user is reading the table, so its rows must not reshuffle. */
 export function useDashboardData(fundingActive = true, arbitragePaused = false) {
-  const [savedArbitrageFilters, setArbitrageFilters] = useLocalStorage(
-    STORAGE_KEYS.arbitrageFilters,
-    EMPTY_ARBITRAGE_FILTERS,
-    (value) => {
-      if (!value || typeof value !== "object") return false;
-      const filters = value as Record<string, unknown>;
-      return Array.isArray(filters.exchanges) &&
-        typeof filters.symbol === "string" &&
-        typeof filters.minAprPercent === "string" &&
-        typeof filters.maxAdversePriceSpreadPercent === "string" &&
-        typeof filters.sameFundingIntervalOnly === "boolean";
-    },
-  );
-  // Filters saved before a filter was added lack its key: it gets the default.
-  const arbitrageFilters = { ...EMPTY_ARBITRAGE_FILTERS, ...savedArbitrageFilters };
+  const fundingFilters = usePersistedFilters(STORAGE_KEYS.arbitrageFilters, EMPTY_ARBITRAGE_FILTERS, FUNDING_NUMERIC_FILTERS);
+  const { filters: arbitrageFilters, values, valid: arbitrageFiltersValid } = fundingFilters;
   const [arbitrageAutoRefresh, setArbitrageAutoRefresh] = useState(true);
-  const minAprPercent = parsePercent(arbitrageFilters.minAprPercent);
-  const maxAdversePriceSpreadPercent = parsePercent(arbitrageFilters.maxAdversePriceSpreadPercent);
-  const minVolume24hUsd = parseUsdAmount(arbitrageFilters.minVolume24hUsd);
-  const arbitrageFiltersValid =
-    (!arbitrageFilters.minAprPercent.trim() || minAprPercent !== undefined) &&
-    (!arbitrageFilters.maxAdversePriceSpreadPercent.trim() || maxAdversePriceSpreadPercent !== undefined) &&
-    (!arbitrageFilters.minVolume24hUsd.trim() || minVolume24hUsd !== undefined);
 
   const arbitrage = useArbitrageRates({
     symbol: arbitrageFilters.symbol || undefined,
-    minAprPercent,
-    maxAdversePriceSpreadPercent,
-    minVolume24hUsd,
+    minAprPercent: values.minAprPercent,
+    maxAdversePriceSpreadPercent: values.maxAdversePriceSpreadPercent,
+    minVolume24hUsd: values.minVolume24hUsd,
     sameFundingIntervalOnly: arbitrageFilters.sameFundingIntervalOnly,
     exchanges:
       arbitrageFilters.exchanges.length > 0
@@ -91,9 +72,7 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
   );
 
   return {
-    arbitrageFilters,
-    setArbitrageFilters,
-    arbitrageFiltersValid,
+    fundingFilters,
     arbitrageAutoRefresh,
     setArbitrageAutoRefresh,
     arbitrage,

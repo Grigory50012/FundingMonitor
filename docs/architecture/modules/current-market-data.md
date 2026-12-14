@@ -1,6 +1,6 @@
 # CurrentMarketData
 
-`CurrentMarketData` периодически собирает текущие рыночные данные пар: ставку финансирования, цены, объём и открытый интерес. Модуль хранит последнее состояние каждой пары в памяти, исключает устаревшие данные из выдачи и отдаёт их другим модулям через `ICurrentMarketDataModule`. Базы данных у модуля нет ([ADR 0015](../../adr/0015-current-market-data-in-memory.md)).
+`CurrentMarketData` периодически собирает текущие рыночные данные пар: ставку финансирования, цены, объём и открытый интерес. Модуль хранит последнее состояние каждой пары в памяти, исключает устаревшие данные из выдачи и отдаёт их другим модулям через `ICurrentMarketDataModule`. Кроме того, по запросу терминала читает с биржи стакан заявок пары. Базы данных у модуля нет ([ADR 0015](../../adr/0015-current-market-data-in-memory.md)).
 
 До 2026-12-07 модуль назывался `CurrentRates`. До 2026-12-09 он хранил котировки в schema `current_rates`; её удаляет `DatabaseMigrator`.
 
@@ -13,15 +13,18 @@ flowchart LR
     C[CollectCurrentMarketData] --> EI[ExchangeIntegration.Contracts]
     R --> S[(CurrentMarketDataStore<br/>в памяти)]
     C -->|снимок биржи| S
+    UI[Терминал на странице пары] -->|GET /api/v1/OrderBook| OB[GetOrderBook]
+    OB -->|IExchangeOrderBookModule| EI
 ```
 
 | Каталог или файл | Главное содержимое |
 | --- | --- |
 | `GetCurrentMarketData` | Контроллер, DTO и чтение ставок через `ICurrentMarketDataModule` |
 | `CollectCurrentMarketData` | Независимые циклы опроса, сборщик и настройки |
+| `GetOrderBook` | `GET /api/v1/OrderBook`, кэш стакана на секунду |
 | `CurrentMarketDataStore` | Хранилище последних котировок в памяти, общее для обоих срезов |
 
-Два среза находятся в одном проекте `FundingMonitor.CurrentMarketData`; его подключает только `ApiHost`. Отдельный `CurrentMarketData.Contracts` содержит интерфейс чтения для `Arbitrage` и `HistoricalRates`. Сборщик получает котировки через `ExchangeIntegration.Contracts`.
+Три среза находятся в одном проекте `FundingMonitor.CurrentMarketData`; его подключает только `ApiHost`. Отдельный `CurrentMarketData.Contracts` содержит интерфейс чтения для `Arbitrage` и `HistoricalRates`. Сборщик получает котировки, а `GetOrderBook` — стакан через `ExchangeIntegration.Contracts`.
 
 ## Периодический сбор CollectCurrentMarketData
 
@@ -55,7 +58,7 @@ sequenceDiagram
 
 ## Чтение текущих ставок
 
-В срезе `GetCurrentMarketData` `CurrentMarketDataReader` реализует `ICurrentMarketDataModule`: берёт свежие котировки из хранилища, сортирует их (по символу, затем по бирже) и превращает в `CurrentMarketDataView`. Им пользуются `Arbitrage` и `HistoricalRates`. HTTP-эндпоинта у модуля нет: `GET /api/v1/FundingRates` удалён 2026-12-09, потому что интерфейс его не вызывал; текущие данные пар видны в ответах `Arbitrage`.
+В срезе `GetCurrentMarketData` `CurrentMarketDataReader` реализует `ICurrentMarketDataModule`: берёт свежие котировки из хранилища, сортирует их (по символу, затем по бирже) и превращает в `CurrentMarketDataView`. Им пользуются `Arbitrage` и `HistoricalRates`. HTTP-эндпоинта текущих ставок нет: `GET /api/v1/FundingRates` удалён 2026-12-09, потому что интерфейс его не вызывал; текущие данные пар видны в ответах `Arbitrage`.
 
 ```mermaid
 sequenceDiagram
@@ -72,6 +75,12 @@ sequenceDiagram
 
 `Apr` вычисляет backend при чтении по формуле `FundingApr.Calculate` из `SharedKernel` (её же использует `Arbitrage` для исторических окон); без ставки или интервала `Apr` равен 0.
 
+## Стакан заявок
+
+`GET /api/v1/OrderBook?exchange=Bybit&symbol=FIGHT-USDT` отдаёт `OrderBookDto`: уровни bids (от лучшей цены вниз) и asks (от лучшей вверх) — у Binance 500 на сторону, у Bybit 1000, у OKX 400, количество в единицах символа биржи (у OKX уже переведено из контрактов в монеты), время чтения. Символ — биржевой в нормализованном виде (`1000PEPE-USDT` у Binance), как в строке арбитража. Неизвестная биржа или неверный символ — `400`, сбой биржи — `502` с кодом ошибки в `title`.
+
+Стакан не собирается в фоне и не хранится: его читают с биржи, только когда запрашивает страница пары (терминал развёрнут, вкладка видна, раз в 2 секунды). `OrderBookCache` держит ответ 1 секунду по паре (биржа, символ), и одновременные запросы ждут один запрос к бирже, поэтому несколько открытых вкладок не умножают нагрузку. Запрос к бирже не зависит от отмены одного клиента и ограничен 10 секундами.
+
 ## Основные файлы и проверки
 
 - [Циклы сбора](../../../src/Modules/CurrentMarketData/CollectCurrentMarketData/CurrentCollectionBackgroundService.cs) и [сборщик](../../../src/Modules/CurrentMarketData/CollectCurrentMarketData/CurrentFundingRateCollector.cs)
@@ -79,6 +88,7 @@ sequenceDiagram
 - [Проверка `/health` по котировкам](../../../src/Modules/CurrentMarketData/CheckHealth/CurrentQuotesHealthCheck.cs) (`current-quotes`): `Degraded`, пока нет первых котировок или у одной из бирж нет свежих; `Unhealthy`, когда свежих нет ни у одной
 - [Формула APR](../../../src/FundingMonitor.SharedKernel/FundingApr.cs)
 - [Реализация межмодульного контракта](../../../src/Modules/CurrentMarketData/GetCurrentMarketData/CurrentMarketDataReader.cs)
+- [Эндпоинт стакана](../../../src/Modules/CurrentMarketData/GetOrderBook/OrderBookController.cs) и [кэш на секунду](../../../src/Modules/CurrentMarketData/GetOrderBook/OrderBookCache.cs), [проверки кэша](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/OrderBookCacheTests.cs)
 - [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentFundingRateCollectorTests.cs) и [чтения из хранилища](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentMarketDataReaderTests.cs): сортировка, устаревание, пропавшие пары
 
 См. также [ADR 0015](../../adr/0015-current-market-data-in-memory.md) и [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).

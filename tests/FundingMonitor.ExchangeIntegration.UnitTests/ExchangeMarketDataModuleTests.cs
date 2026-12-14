@@ -93,6 +93,21 @@ public sealed class ExchangeMarketDataModuleTests
         Assert.Null(gateway.ReceivedHistoricalRequest);
     }
 
+    [Fact]
+    public async Task GetOrderBookAsync_ForwardsSymbolToSelectedGateway_AndRejectsMissingOne()
+    {
+        var bybit = new StubGateway([]) { Exchange = ExchangeId.Parse("Bybit") };
+        IExchangeOrderBookModule module = new ExchangeMarketDataModule([new StubGateway([]), bybit]);
+        var symbol = Symbol.Create("FIGHT-USDT");
+
+        var result = await module.GetOrderBookAsync(bybit.Exchange, symbol, TestContext.Current.CancellationToken);
+        var missing = await module.GetOrderBookAsync(ExchangeId.Parse("OKX"), symbol, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(symbol, bybit.ReceivedOrderBookSymbol);
+        Assert.Equal("Exchange.NotSupported", missing.Error!.Code);
+    }
+
     private sealed class StubGateway(IReadOnlyList<CurrentRateSnapshot> snapshots) : IExchangeGateway
     {
         public ExchangeId Exchange { get; init; } = ExchangeId.Parse("Binance");
@@ -111,6 +126,15 @@ public sealed class ExchangeMarketDataModuleTests
             ReceivedHistoricalRequest = request;
             ReceivedHistoricalToken = cancellationToken;
             return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success(HistoricalRates));
+        }
+
+        public Symbol? ReceivedOrderBookSymbol { get; private set; }
+
+        public Task<Result<OrderBookSnapshot>> GetOrderBookAsync(Symbol symbol, CancellationToken cancellationToken)
+        {
+            ReceivedOrderBookSymbol = symbol;
+            return Task.FromResult(Result<OrderBookSnapshot>.Success(
+                new OrderBookSnapshot(Exchange, symbol, [], [], DateTimeOffset.UnixEpoch)));
         }
 
     }

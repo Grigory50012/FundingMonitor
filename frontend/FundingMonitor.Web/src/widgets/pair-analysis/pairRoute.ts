@@ -1,3 +1,8 @@
+import type { ExchangeType } from "../../types";
+
+/** Exchanges a pair address may name. */
+export const PAIR_EXCHANGES: readonly string[] = ["Binance", "Bybit", "OKX"] satisfies ExchangeType[];
+
 /** A pair is a coin and two exchanges; Short/Long is live and comes from the row. */
 export type PairKey = { symbol: string; exchangeA: string; exchangeB: string };
 
@@ -30,6 +35,18 @@ export function normalizePairSymbol(symbol: string): string {
 }
 
 const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+
+/** The pair from the address; exchanges are matched case-insensitively against the known ones. */
+export function parsePairParams(params: { symbol?: string; exchangeA?: string; exchangeB?: string }) {
+  const known = (name: string | undefined) => PAIR_EXCHANGES.find((exchange) => name != null && same(name, exchange)) ?? "";
+  const pair: PairKey = {
+    symbol: normalizePairSymbol(params.symbol ?? ""),
+    exchangeA: known(params.exchangeA),
+    exchangeB: known(params.exchangeB),
+  };
+  const valid = Boolean(pair.symbol && pair.exchangeA && pair.exchangeB && pair.exchangeA !== pair.exchangeB);
+  return { pair, valid };
+}
 
 /** The row of the pair, whichever exchange the API lists first. */
 export function findPairRow<T extends PairKey>(rows: readonly T[], pair: PairKey): T | undefined {

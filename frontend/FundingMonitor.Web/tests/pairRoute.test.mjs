@@ -40,3 +40,11 @@ test("route state keeps only well-formed legs", () => {
     legs: [{ exchange: "Binance", symbol: "1000PEPE-USDT", url: undefined, intervalHours: 8 }],
   });
 });
+
+test("the pair from the address: coin normalized, exchanges matched case-insensitively", () => {
+  assert.deepEqual(route.parsePairParams({ symbol: "fight", exchangeA: "binance", exchangeB: " BYBIT " }),
+    { pair: { symbol: "FIGHT-USDT", exchangeA: "Binance", exchangeB: "Bybit" }, valid: true });
+  assert.equal(route.parsePairParams({ symbol: "FIGHT", exchangeA: "Binance", exchangeB: "binance" }).valid, false);
+  assert.equal(route.parsePairParams({ symbol: "FIGHT", exchangeA: "Binance", exchangeB: "Kraken" }).valid, false);
+  assert.equal(route.parsePairParams({ exchangeA: "Binance", exchangeB: "OKX" }).valid, false);
+});

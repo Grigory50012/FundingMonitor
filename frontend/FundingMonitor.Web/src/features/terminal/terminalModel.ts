@@ -1,0 +1,324 @@
+/**
+ * Entry calculator of the terminal: what a pair costs to enter and exit and how fast funding pays it back.
+ * Pure functions without runtime imports (tested with node --test).
+ */
+
+/** The fields of a funding arbitrage row the calculator needs. */
+export type CalculatorRow = {
+  exchangeA: string;
+  exchangeB: string;
+  symbolA: string;
+  symbolB: string;
+  multiplierA: number;
+  multiplierB: number;
+  bidPriceA: number;
+  askPriceA: number;
+  bidPriceB: number;
+  askPriceB: number;
+  /** Fraction per payment (0.0001 = 0.01%). */
+  fundingRateA: number;
+  fundingRateB: number;
+  fundingIntervalHoursA: number | null;
+  fundingIntervalHoursB: number | null;
+  nextFundingTimeA: string;
+  nextFundingTimeB: string;
+  shortExchange: string;
+  /** Percent per year. */
+  aprSpread: number;
+  spreadApr3d?: number | null;
+  spreadApr7d?: number | null;
+};
+
+export type CalculatorInput = {
+  /** Position size of each leg, USDT. */
+  sizeUsd: number;
+  /** Taker fee per exchange, percent (0.05 = 0.05%). */
+  takerFeePercent: Partial<Record<string, number>>;
+  /** Order books by exchange; without one the leg is priced at the best bid/ask. */
+  books?: Partial<Record<string, OrderBook>>;
+};
+
+/** One level: price and quantity per contract unit of the exchange symbol (1000PEPE). */
+export type BookLevel = { price: number; quantity: number };
+/** Bids from the best price down, asks from the best price up. */
+export type OrderBook = { bids: BookLevel[]; asks: BookLevel[] };
+
+/** Filling a quantity from one side of a book. */
+export type Fill = {
+  /** Average fill price per contract unit. */
+  averagePrice: number;
+  bestPrice: number;
+  /** Price worse than the best one, share of it (0.001 = 0.1%); never negative. */
+  slippage: number;
+  slippageUsd: number;
+  /** False when the levels read do not cover the quantity; the rest is priced at nothing. */
+  enough: boolean;
+  /** Value of all the levels read, USDT. */
+  availableUsd: number;
+  /** Levels the quantity reaches into. */
+  levelsUsed: number;
+};
+
+export type CalculatorLeg = {
+  role: "Short" | "Long";
+  exchange: string;
+  /** The exchange's own symbol (1000PEPE-USDT). */
+  symbol: string;
+  /** Coins per contract unit: 1000 for 1000PEPE. */
+  multiplier: number;
+  /** Entry price: bid for the short (sell), ask for the long (buy); per contract unit. */
+  entryPrice: number;
+  /** Quantity in contract units, as entered on the exchange. */
+  quantity: number;
+  notionalUsd: number;
+  feePercent: number;
+  entryFeeUsd: number;
+  /** Funding of the next payment of this leg; plus — received. */
+  nextPaymentUsd: number;
+  nextFundingTime: number | null;
+  /** Entry from the book: the short sells into bids, the long buys from asks; null without a book. */
+  entryFill: Fill | null;
+  /** Exit from the same book now: the short buys back from asks, the long sells into bids. */
+  exitFill: Fill | null;
+};
+
+export type Payback = {
+  /** Funding per day, USDT. */
+  dailyUsd: number;
+  /** Hours until funding covers the costs; null when it never does. */
+  hours: number | null;
+};
+
+export type CalculatorResult = {
+  coins: number;
+  legs: [CalculatorLeg, CalculatorLeg];
+  /** Gain from the price spread at entry: short bid above long ask is a gain. */
+  entrySpreadUsd: number;
+  entryFeesUsd: number;
+  /** Exit at the same prices and fees. */
+  exitFeesUsd: number;
+  /** Slippage beyond the best prices for the size, by the current books; null without books. */
+  slippageUsd: { entry: number; exit: number } | null;
+  /** A book does not cover a leg on entry or exit: slippage and costs are at least the values shown. */
+  bookShortfall: boolean;
+  /** Fees and slippage in and out minus the entry spread; assumes the price spread closes by the exit. */
+  costUsd: number;
+  /** Funding of the nearest payment time (both legs, if they pay together). */
+  nextPayment: { timeMs: number; usd: number } | null;
+  /** By current rates, and by the spread APR of past payments over 3 and 7 days. */
+  payback: { current: Payback; days3: Payback | null; days7: Payback | null };
+};
+
+const DEFAULT_FEE_PERCENT = 0.05;
+
+function leg(row: CalculatorRow, side: "A" | "B") {
+  return side === "A"
+    ? { exchange: row.exchangeA, symbol: row.symbolA, multiplier: row.multiplierA, bid: row.bidPriceA, ask: row.askPriceA, rate: row.fundingRateA, next: row.nextFundingTimeA }
+    : { exchange: row.exchangeB, symbol: row.symbolB, multiplier: row.multiplierB, bid: row.bidPriceB, ask: row.askPriceB, rate: row.fundingRateB, next: row.nextFundingTimeB };
+}
+
+function payback(dailyPercent: number, sizeUsd: number, costUsd: number): Payback {
+  const dailyUsd = sizeUsd * dailyPercent / 100;
+  if (costUsd <= 0) return { dailyUsd, hours: 0 };
+  return { dailyUsd, hours: dailyUsd > 0 ? costUsd / dailyUsd * 24 : null };
+}
+
+/** Walks one side of a book until the quantity is filled; null for an empty side or quantity. */
+export function fillPrice(levels: BookLevel[], quantity: number): Fill | null {
+  if (!(quantity > 0) || levels.length === 0) return null;
+  const bestPrice = levels[0].price;
+  let left = quantity;
+  let filled = 0;
+  let value = 0;
+  let levelsUsed = 0;
+  for (const level of levels) {
+    if (left <= 0) break;
+    const take = Math.min(left, level.quantity);
+    filled += take;
+    value += take * level.price;
+    left -= take;
+    levelsUsed += 1;
+  }
+  const averagePrice = value / filled;
+  const slippage = Math.abs(averagePrice - bestPrice) / bestPrice;
+  return {
+    averagePrice,
+    bestPrice,
+    slippage,
+    slippageUsd: Math.abs(averagePrice - bestPrice) * filled,
+    // Rounding of the quantities must not report a covered size as a shortfall.
+    enough: left <= quantity * 1e-9,
+    availableUsd: levels.reduce((sum, level) => sum + level.price * level.quantity, 0),
+    levelsUsed,
+  };
+}
+
+/**
+ * Both legs hold the same number of coins, so the hedge is exact; the size sets the coins at the
+ * average entry price per coin. Null when the size or the prices are not usable.
+ */
+export function calculateEntry(row: CalculatorRow, input: CalculatorInput): CalculatorResult | null {
+  const shortSide = row.shortExchange === row.exchangeB ? "B" : "A";
+  const short = leg(row, shortSide);
+  const long = leg(row, shortSide === "A" ? "B" : "A");
+  const shortCoinPrice = short.bid / short.multiplier;
+  const longCoinPrice = long.ask / long.multiplier;
+  if (!(input.sizeUsd > 0) || !(shortCoinPrice > 0) || !(longCoinPrice > 0)) return null;
+
+  const coins = input.sizeUsd / ((shortCoinPrice + longCoinPrice) / 2);
+  const build = (role: "Short" | "Long", source: ReturnType<typeof leg>): CalculatorLeg => {
+    const entryPrice = role === "Short" ? source.bid : source.ask;
+    const quantity = coins / source.multiplier;
+    const notionalUsd = quantity * entryPrice;
+    const feePercent = input.takerFeePercent[source.exchange] ?? DEFAULT_FEE_PERCENT;
+    const next = Date.parse(source.next);
+    const book = input.books?.[source.exchange];
+    return {
+      role,
+      exchange: source.exchange,
+      symbol: source.symbol,
+      multiplier: source.multiplier,
+      entryPrice,
+      quantity,
+      notionalUsd,
+      feePercent,
+      entryFeeUsd: notionalUsd * feePercent / 100,
+      // A positive rate is paid by longs to shorts.
+      nextPaymentUsd: (role === "Short" ? 1 : -1) * source.rate * notionalUsd,
+      nextFundingTime: Number.isFinite(next) ? next : null,
+      entryFill: book ? fillPrice(role === "Short" ? book.bids : book.asks, quantity) : null,
+      exitFill: book ? fillPrice(role === "Short" ? book.asks : book.bids, quantity) : null,
+    };
+  };
+  const legs: [CalculatorLeg, CalculatorLeg] = [build("Short", short), build("Long", long)];
+
+  const entrySpreadUsd = coins * (shortCoinPrice - longCoinPrice);
+  const entryFeesUsd = legs[0].entryFeeUsd + legs[1].entryFeeUsd;
+  const exitFeesUsd = entryFeesUsd;
+  const withBook = legs.filter((item) => item.entryFill || item.exitFill);
+  const slippageUsd = withBook.length === 0 ? null : {
+    entry: withBook.reduce((sum, item) => sum + (item.entryFill?.slippageUsd ?? 0), 0),
+    exit: withBook.reduce((sum, item) => sum + (item.exitFill?.slippageUsd ?? 0), 0),
+  };
+  const costUsd = entryFeesUsd + exitFeesUsd - entrySpreadUsd + (slippageUsd ? slippageUsd.entry + slippageUsd.exit : 0);
+
+  const times = legs.map((item) => item.nextFundingTime).filter((time): time is number => time != null);
+  const nextTime = times.length > 0 ? Math.min(...times) : null;
+  const nextPayment = nextTime == null ? null : {
+    timeMs: nextTime,
+    // Payment times differ by milliseconds between exchanges: the same second is the same payment.
+    usd: legs
+      .filter((item) => item.nextFundingTime != null && Math.abs(item.nextFundingTime - nextTime) < 1000)
+      .reduce((sum, item) => sum + item.nextPaymentUsd, 0),
+  };
+
+  const history = (apr: number | null | undefined) => apr == null ? null : payback(apr / 365, input.sizeUsd, costUsd);
+  return {
+    coins,
+    legs,
+    entrySpreadUsd,
+    entryFeesUsd,
+    exitFeesUsd,
+    slippageUsd,
+    bookShortfall: legs.some((item) => item.entryFill?.enough === false || item.exitFill?.enough === false),
+    costUsd,
+    nextPayment,
+    payback: {
+      current: payback(row.aprSpread / 365, input.sizeUsd, costUsd),
+      days3: history(row.spreadApr3d),
+      days7: history(row.spreadApr7d),
+    },
+  };
+}
+
+/** Parses a user-typed amount: "1000", "1 000", "1000,5"; undefined when it is not a positive number. */
+export function parseAmount(value: string): number | undefined {
+  const normalized = value.replace(/\s/g, "").replace(",", ".");
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(normalized)) return undefined;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+/** «11 ч», «2,5 д»; null — «не окупается». */
+export function formatPayback(hours: number | null): string {
+  if (hours == null) return "не окупается";
+  if (hours < 1) return "< 1 ч";
+  if (hours < 48) return `${Math.round(hours)} ч`;
+  const days = hours / 24;
+  return `${days < 10 ? days.toFixed(1).replace(".", ",") : Math.round(days)} д`;
+}
+
+export type ProtectionOptions = {
+  leverage: number;
+  /** Maintenance margin rate; 1% is above the first tier of most coins, so the estimate errs towards safety. */
+  maintenanceRate?: number;
+  /** Share of the way from entry to liquidation where the stop loss sits. */
+  stopShare?: number;
+  /** How much farther than the stop the other leg's take profit sits, share of price. */
+  takeProfitGap?: number;
+};
+
+/** Paired orders for one direction of the price: the leg in danger stops first, the other takes profit just after. */
+export type ProtectionPair = {
+  /** Stop loss of the leg moving towards liquidation, per its contract unit. */
+  stop: { exchange: string; role: "Short" | "Long"; price: number };
+  /** Take profit of the other leg, a bit farther, so the leg in danger closes first. */
+  takeProfit: { exchange: string; role: "Short" | "Long"; price: number };
+  /** Price move to the stop, share of entry: positive — up. */
+  move: number;
+};
+
+export type ProtectionResult = {
+  leverage: number;
+  /** Margin of each leg, USDT. */
+  marginPerLegUsd: number[];
+  totalMarginUsd: number;
+  /** Isolated-margin liquidation price per leg (per contract unit) and the move to it, share of entry. */
+  liquidation: { exchange: string; role: "Short" | "Long"; price: number; move: number }[];
+  /** Price up: the short is in danger. Price down: the long. */
+  up: ProtectionPair;
+  down: ProtectionPair;
+};
+
+/**
+ * Approximate isolated-margin liquidation and paired TP/SL for the legs of an entry:
+ * a short is liquidated at entry × (1 + 1/L − mmr), a long at entry × (1 − 1/L + mmr).
+ * Cross margin moves liquidation farther with the account balance, so this is the cautious case.
+ */
+export function calculateProtection(entry: CalculatorResult, options: ProtectionOptions): ProtectionResult | null {
+  const { leverage, maintenanceRate = 0.01, stopShare = 0.8, takeProfitGap = 0.01 } = options;
+  if (!(leverage >= 1) || leverage > 125) return null;
+  const [short, long] = entry.legs;
+  const liquidationMove = (role: "Short" | "Long") => {
+    const move = Math.max(1 / leverage - maintenanceRate, 0);
+    return role === "Short" ? move : -move;
+  };
+  const liquidation = entry.legs.map((leg) => {
+    const move = liquidationMove(leg.role);
+    return { exchange: leg.exchange, role: leg.role, price: leg.entryPrice * (1 + move), move };
+  });
+  // Moves are shares of each leg's own entry price, so they hold across contract multipliers.
+  const pair = (danger: CalculatorLeg, other: CalculatorLeg): ProtectionPair => {
+    const move = liquidationMove(danger.role) * stopShare;
+    const direction = Math.sign(move);
+    return {
+      stop: { exchange: danger.exchange, role: danger.role, price: danger.entryPrice * (1 + move) },
+      takeProfit: { exchange: other.exchange, role: other.role, price: other.entryPrice * (1 + move + direction * takeProfitGap) },
+      move,
+    };
+  };
+  const marginPerLegUsd = entry.legs.map((leg) => leg.notionalUsd / leverage);
+  return {
+    leverage,
+    marginPerLegUsd,
+    totalMarginUsd: marginPerLegUsd[0] + marginPerLegUsd[1],
+    liquidation,
+    up: pair(short, long),
+    down: pair(long, short),
+  };
+}
+
+/** Five significant digits, the way exchanges show small prices: 0,048553 · 47 863. */
+export function formatLevel(price: number): string {
+  return new Intl.NumberFormat("ru-RU", { maximumSignificantDigits: 5 }).format(price);
+}

@@ -95,6 +95,22 @@ public sealed class OkxExchangeGatewayTests
         Assert.Equal(1000m, rate.OpenInterestUsd);
         Assert.Single(logger.Levels, level => level == LogLevel.Warning);
     }
+    [Fact]
+    public async Task GetOrderBookAsync_QuantityInContracts_IsConvertedToCoins()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        server.Respond("/api/v5/market/books", """
+            {"code":"0","msg":"","data":[{"asks":[["100.1","300","0","2"]],"bids":[["99.9","150","0","1"]],"ts":"1788782400000"}]}
+            """);
+
+        var result = await CreateGateway(server).GetOrderBookAsync(Symbol.Create("BTC-USDT"), TestContext.Current.CancellationToken);
+
+        // ctVal of BTC-USDT-SWAP is 0.01 BTC.
+        Assert.Equal(new OrderBookLevel(99.9m, 1.5m), Assert.Single(result.Value!.Bids));
+        Assert.Equal(new OrderBookLevel(100.1m, 3m), Assert.Single(result.Value!.Asks));
+    }
+
     private static StubHttpServer CreateServer()
     {
         var server = new StubHttpServer();

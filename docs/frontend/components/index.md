@@ -12,54 +12,67 @@
 | Widgets | `src/widgets/dashboard` | Dashboard page и orchestration hook |
 | Features | `src/features/historical-rates` | History API, график и таблица APR |
 | Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для фильтра (`getArbitrageCoins`) |
-| Features | `src/features/filters` | Фильтр монеты и бирж для арбитража |
-| Entities | `src/entities/exchange` | Exchange constants, `ExchangeBadge` и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
-| Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue`, `Spinner`, `EmptyState`, `SortIcon` |
+| Features | `src/features/filters` | Фильтры вкладок арбитража: `CompactFilter` (монета и биржи), `FilterBar`, `usePersistedFilters`, `NumericFilter`, `ResetButton` |
+| Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
+| Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue` (полная запись числа в подсказке), `CopyText` (копирование по клику), `AnchoredTooltip` с хуком `useAnchoredTooltip`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
 | Shared API | `src/shared/api` | Axios client и API error helper |
-| Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Formatting, sorting, symbols и local storage |
+| Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Форматирование, разбор ввода (`parsePercent`, `parseUsdAmount`), `sessionStore` (sessionStorage без ошибок при отключённом хранилище), `useLocalStorage`, `useNow` (текущее время с заданным шагом для отсчётов) |
 
 ## Активные UI части
 
 Две страницы на React Router ([ADR 0017](../../adr/0017-frontend-pages-and-routing.md)), маршруты в `src/App.tsx`:
 
 - **Главная** `/` (`src/widgets/dashboard/DashboardPage.tsx`) — панель «Арбитраж» на всю высоту экрана с вкладками «Фандинг» ([ArbitrageTable](ArbitrageTable.md)) и «Фьючерсы» ([FuturesPanel](FuturesPanel.md)), у каждой своя строка фильтров. Вкладка — в адресе (`/?tab=futures`), поэтому «назад» возвращает на неё. Клик по строке открывает анализ пары.
-- **Анализ пары** `/pair/:symbol/:exchangeA/:exchangeB` (`src/widgets/pair-analysis/PairPage.tsx`), например `/pair/FIGHT-USDT/Binance/Bybit`, с `?tab=futures` — если пару открыли из фьючерсов. Две панели на высоту экрана, плотно, как в терминалах бирж: отступ страницы и промежуток между панелями 6 px (`p-1.5`, `mt-1.5`), внутри панелей 8–12 px, скругление `rounded-lg` (общее для `Panel`). Так же плотно устроена главная: `p-1.5`, панель арбитража `p-3`. Верхняя — живая ситуация, низкая панель (`px-3 py-2`): та же строка пары, что в таблице (`ArbitrageTable` с `standalone`, без колонки «APR 3д»); кнопка «← Арбитраж» стоит в заголовке колонки «Символ» (`symbolHeader`), а если строки нет — над сообщением. Нижняя — история пары: над графиком переключатели вида и периода, график ([HistoryPanel](HistoryPanel.md)) и таблица APR ([HistoryTable](HistoryTable.md)); переключатели отделены от строки пары, потому что её не меняют. Монета, ноги и интервалы видны в строке, поэтому отдельного заголовка истории нет.
+- **Анализ пары** `/pair/:symbol/:exchangeA/:exchangeB` (`src/widgets/pair-analysis/PairPage.tsx`), например `/pair/FIGHT-USDT/Binance/Bybit`, с `?tab=futures` — если пару открыли из фьючерсов. Две панели на высоту экрана, плотно, как в терминалах бирж: отступ страницы и промежуток между панелями 6 px (`p-1.5`, `mt-1.5`), внутри панелей 8–12 px, скругление `rounded-lg` (общее для `Panel`). Так же плотно устроена главная: `p-1.5`, панель арбитража `p-3`. Верхняя — живая ситуация, низкая панель (`px-3 py-2`): та же строка пары, что в таблице (`ArbitrageTable` с `standalone`, без колонки «APR 3д»); кнопка «← Арбитраж» стоит в заголовке колонки «Символ» (`symbolHeader`), а если строки нет — над сообщением. Нижняя — история пары: над графиком переключатели вида и периода, график ([HistoryPanel](HistoryPanel.md)) и таблица APR ([HistoryTable](HistoryTable.md)); переключатели отделены от строки пары, потому что её не меняют. Монета, ноги и интервалы видны в строке, поэтому отдельного заголовка истории нет. Справа от панели истории — сворачиваемый терминал ([TerminalPanel](TerminalPanel.md)) на вкладке «Фандинг».
 
-Адрес задаёт монету и две биржи; направление Short/Long не входит в адрес, его берёт живая строка. Разбор и сборка адреса — `pairRoute.ts` (без runtime-импортов, тест `tests/pairRoute.test.mjs`).
+Адрес задаёт монету и две биржи; направление Short/Long не входит в адрес, его берёт живая строка. Разбор и сборка адреса — `pairRoute.ts` (`parsePairParams`, `pairPath`; без runtime-импортов, тест `tests/pairRoute.test.mjs`).
+
+Файлы страницы пары в `src/widgets/pair-analysis`:
+
+| Файл | Что делает |
+| --- | --- |
+| `PairPage.tsx` | Раскладка: панель пары, панель истории, терминал |
+| `usePairAnalysis.ts` | Данные страницы: пара из адреса, живая строка (обновление каждые 5 секунд), история, APR по периодам, сохранённые вид и период графика, «назад» |
+| `pairAnalysisModel.ts` | Расчёты без runtime-импортов (тест `tests/pairAnalysisModel.test.mjs`): направление и символы бирж из живой строки или из состояния перехода, ноги истории со ссылками, текущим интервалом и его сменами (смена засчитывается, когда её подтверждают два интервала подряд; смена, о которой биржа сообщила заранее, — `announced`), живые ставки для графика, средний спред и итог за период |
+| `HistoryToolbar.tsx` | Переключатели над графиком: вид, «ср. за …» / «итого за …», период |
+| `HistoryLegs.tsx` | `HistoryLegs` — ноги со ссылками и интервалами, когда живой строки нет; `IntervalNotes` — строка о смене интервала, когда живая строка есть |
+| `pairAnalysisFormat.ts` | Текст смен интервала: «5 дек 08:00: 8ч → 4ч» |
 
 | Документ | Реальная реализация | Назначение |
 | --- | --- | --- |
 | [HistoryTable](HistoryTable.md) | `src/features/historical-rates/HistoryAprSummary.tsx` | APR по периодам (считается на frontend) |
-| [HistoryPanel](HistoryPanel.md) | `src/features/historical-rates/HistoryChartPanel.tsx` | График исторических rates |
-| [ArbitrageTable](ArbitrageTable.md) | `src/features/arbitrage/ArbitrageTable.tsx` | Таблица арбитража (фандинг и фьючерсы) |
-| [FuturesPanel](FuturesPanel.md) | `src/features/arbitrage/FuturesPanel.tsx`, `ArbitrageControls.tsx` | Вкладка «Фьючерсы»; `PercentFilter`, `RefreshControl`, `ResetButton` |
+| [HistoryPanel](HistoryPanel.md) | `src/features/historical-rates/HistoryChartPanel.tsx` и модули графика (`historyChartData.ts`, `historyChartModel.ts`, `historyChartHover.tsx`) | График исторических rates |
+| [ArbitrageTable](ArbitrageTable.md) | `src/features/arbitrage/ArbitrageTable.tsx`, части — в `src/features/arbitrage/table` | Таблица арбитража (фандинг и фьючерсы) |
+| [FuturesPanel](FuturesPanel.md) | `src/features/arbitrage/FuturesPanel.tsx`, `RefreshControl.tsx`, `src/features/filters` | Вкладка «Фьючерсы»; общие для обеих вкладок `FilterBar`, `usePersistedFilters`, `NumericFilter`, `ResetButton`, `RefreshControl` |
+| [TerminalPanel](TerminalPanel.md) | `src/features/terminal/TerminalPanel.tsx`, `terminalModel.ts` | Терминал на странице пары: калькулятор входа |
 | [CompactFilter](CompactFilter.md) | `src/features/filters/CompactFilter.tsx` | Поиск монеты и мультивыбор бирж в фильтрах арбитража |
 
 ## Удалённые legacy-компоненты
 
-`CoinSelector` и `ExchangeSelector` удалены; их функции объединены в `CompactFilter`. Таблица текущих ставок `CurrentRatesTable` удалена (коммит `d6e81cd`). Legacy `src/components`, `src/containers`, root `src/api` и feature-agnostic data hooks также удалены: widgets импортируют feature owners напрямую.
+`CoinSelector` и `ExchangeSelector` удалены; их функции объединены в `CompactFilter`. Неиспользуемые `ExchangeBadge`, `EmptyState`, общий `SortIcon`, `shared/lib/sort.ts` и `shared/lib/symbols.ts` удалены. Таблица текущих ставок `CurrentRatesTable` удалена (коммит `d6e81cd`). Legacy `src/components`, `src/containers`, root `src/api` и feature-agnostic data hooks также удалены: widgets импортируют feature owners напрямую.
 
 ## Data Flow
 
 ```text
 DashboardPage -> useDashboardData -> useArbitrageRates / getArbitrageCoins (список монет)
               -> FuturesPanel -> useFuturesArbitrage
-PairPage      -> useArbitrageRates (все пары монеты) / useFuturesArbitrage (вкладка «Фьючерсы») / useHistoryRates
+PairPage      -> usePairAnalysis -> useArbitrageRates (все пары монеты) / useFuturesArbitrage (вкладка «Фьючерсы») / useHistoryRates
 -> feature-owned endpoint functions
 -> /api/v1/*
 ```
 
-`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. На главной таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) каждые 5 секунд обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключения в `features/arbitrage`: `FuturesPanel.tsx` импортирует `CompactFilter` из `features/filters`, а `FuturesPanel.tsx` и `ArbitrageControls.tsx` — `parsePercent` из `widgets/dashboard/useDashboardData`.
+`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. На главной таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) каждые 5 секунд обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключение в `features/arbitrage`: `FuturesPanel.tsx` импортирует фильтры (`FilterBar`, `usePersistedFilters`) из `features/filters`.
 
 Backend состоит из модулей `CurrentMarketData`, `HistoricalRates`, `Arbitrage` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
 
 ## State
 
+- Все ключи `localStorage` и `sessionStorage` объявлены в `src/config/storageKeys.ts` (`STORAGE_KEYS`). Значения ключей — то, что уже сохранено у пользователей: переименование сбрасывает настройку.
 - Фильтры сохраняются через `useLocalStorage` и восстанавливаются после перезагрузки страницы.
-- Фильтры фандинга и фильтры фьючерсов (`arbitrage.futures.filters`) хранятся отдельно. Выбранная пара хранится в адресе; прежний ключ `fundingMonitor.mainFilters` удаляется при запуске.
+- Фильтры фандинга и фильтры фьючерсов (`arbitrage.futures.filters`) хранятся отдельно. Выбранная пара хранится в адресе; прежний ключ `fundingMonitor.mainFilters` (`STORAGE_KEYS.legacyMainFilters`) удаляется при запуске.
 - В `sessionStorage` (до закрытия вкладки браузера): прокрутка таблицы каждой вкладки (`fundingMonitor.arbitrageScroll.funding` / `.futures`) и последняя открытая пара (`STORAGE_KEYS.lastPair`), которая подсвечена в таблице при возврате.
 - Вид графика истории (`historyViewMode`: `spread` | `cumulative` | `exchanges`) и период графика сохраняются в `localStorage`.
-- Сортировка, размер и номер страницы арбитража сохраняются после перезагрузки, отдельно для фандинга и фьючерсов. Ключ `STORAGE_KEYS.exchangeSort` объявлен, но не используется. При изменении фильтров, сортировки или размера страницы арбитраж возвращается на первую страницу; при уменьшении результатов выбирается последняя доступная страница после загрузки данных.
+- Сортировка, размер и номер страницы арбитража сохраняются после перезагрузки, отдельно для фандинга и фьючерсов. При изменении фильтров, сортировки или размера страницы арбитраж возвращается на первую страницу; при уменьшении результатов выбирается последняя доступная страница после загрузки данных.
 - TanStack Query управляет серверными данными; Redux и Zustand сейчас не используются.
 
 ## Связанные заметки

@@ -1,20 +1,23 @@
-import { PercentFilter, RefreshControl, ResetButton } from "../../features/arbitrage/ArbitrageControls";
+import { RefreshControl } from "../../features/arbitrage/RefreshControl";
 import { SegmentedControl } from "../../shared/ui/SegmentedControl";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
-import { ArbitrageTable, type ArbitrageRow } from "../../features/arbitrage/ArbitrageTable";
-import { CompactFilter } from "../../features/filters/CompactFilter";
+import { ArbitrageTable } from "../../features/arbitrage/ArbitrageTable";
+import type { ArbitrageRow } from "../../features/arbitrage/arbitrageRowModel";
+import { FilterBar } from "../../features/filters/FilterBar";
 import { Panel } from "../../shared/ui/Panel";
+import { ErrorBanner } from "../../shared/ui/ErrorBanner";
+import { readSession, writeSession } from "../../shared/lib/sessionStore";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { pairPath, parseTab, type PairRouteState, type PairTab } from "../pair-analysis/pairRoute";
-import { EMPTY_ARBITRAGE_FILTERS, useDashboardData } from "./useDashboardData";
+import { EMPTY_ARBITRAGE_FILTERS, FUNDING_NUMERIC_FILTERS, useDashboardData } from "./useDashboardData";
 
 type LastPair = { symbol: string; short: string; long: string };
 
 function readLastPair(): LastPair | null {
   try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(STORAGE_KEYS.lastPair) ?? "null");
+    const value: unknown = JSON.parse(readSession(STORAGE_KEYS.lastPair) ?? "null");
     if (!value || typeof value !== "object") return null;
     const pair = value as Record<string, unknown>;
     return typeof pair.symbol === "string" && typeof pair.short === "string" && typeof pair.long === "string"
@@ -33,9 +36,7 @@ export function DashboardPage() {
   const [tableHovered, setTableHovered] = useState(false);
   const [futuresUpdatedAt, setFuturesUpdatedAt] = useState(0);
   const {
-    arbitrageFilters,
-    setArbitrageFilters,
-    arbitrageFiltersValid,
+    fundingFilters,
     arbitrageAutoRefresh,
     setArbitrageAutoRefresh,
     arbitrage,
@@ -53,11 +54,7 @@ export function DashboardPage() {
         { exchange: row.exchangeB, symbol: row.symbolB, url: row.exchangeBUrl, intervalHours: "fundingIntervalHoursB" in row ? row.fundingIntervalHoursB : null },
       ],
     };
-    try {
-      sessionStorage.setItem(STORAGE_KEYS.lastPair, JSON.stringify({ symbol: row.symbol, short: row.shortExchange, long: row.longExchange }));
-    } catch {
-      // Storage disabled: the row is just not highlighted on return.
-    }
+    writeSession(STORAGE_KEYS.lastPair, JSON.stringify({ symbol: row.symbol, short: row.shortExchange, long: row.longExchange }));
     navigate(pairPath(row, mode), { state });
   }
 
@@ -67,18 +64,7 @@ export function DashboardPage() {
       style={{ backgroundColor: "var(--tg-bg)" }}
     >
       <main className="max-w-[1920px] mx-auto p-1.5">
-        {errorMessage && (
-          <div
-            className="mb-1.5 p-3 rounded-lg"
-            style={{
-              backgroundColor: "rgba(229, 57, 53, 0.15)",
-              border: "1px solid rgba(229, 57, 53, 0.3)",
-              color: "var(--tg-negative)",
-            }}
-          >
-            {errorMessage}
-          </div>
-        )}
+        {errorMessage && <ErrorBanner message={errorMessage} />}
 
         {/* Fits the screen, so the table scrolls inside a fully visible panel instead of competing with the page scroll. */}
         <Panel className="relative p-3 flex flex-col h-[clamp(480px,calc(100dvh-0.75rem),1400px)]">
@@ -154,47 +140,19 @@ export function DashboardPage() {
           <div role="tabpanel" id="arbitrage-results" aria-labelledby={"tab-" + mode} className="flex min-h-0 flex-1 flex-col">
           {mode === "futures" ? <FuturesPanel availableSymbols={availableCoins} autoRefresh={arbitrageAutoRefresh && !tableHovered}
             onSelect={openPair} selected={lastPair} onUpdatedAt={setFuturesUpdatedAt} onHoverChange={setTableHovered} /> : <>
-          <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
-            <CompactFilter
-              selectedExchanges={arbitrageFilters.exchanges}
-              onExchangesChange={(exchanges) =>
-                setArbitrageFilters({ ...arbitrageFilters, exchanges })
-              }
-              selectedSymbol={arbitrageFilters.symbol}
-              onSymbolChange={(symbol) =>
-                setArbitrageFilters({ ...arbitrageFilters, symbol })
-              }
-              availableSymbols={availableCoins}
-            />
-            {([
-              ["minAprPercent", "Минимальный APR пары, %", "APR от"],
-              ["maxAdversePriceSpreadPercent", "Максимальный неблагоприятный спред цены, %", "Потеря на цене до"],
-            ] as const).map(([field, label, prefix]) => (
-              <PercentFilter key={field} field={field} label={label} prefix={prefix} value={arbitrageFilters[field]}
-                onChange={value => setArbitrageFilters({ ...arbitrageFilters, [field]: value })} />
-            ))}
-            <PercentFilter field="minVolume24hUsd" label="Минимальный объём торгов за 24 ч на каждой из двух бирж, $ (например 500K или 1M)"
-              prefix="Объём от" unit="$" value={arbitrageFilters.minVolume24hUsd}
-              onChange={value => setArbitrageFilters({ ...arbitrageFilters, minVolume24hUsd: value })} />
+          <FilterBar filters={fundingFilters.filters} defaults={EMPTY_ARBITRAGE_FILTERS} numeric={FUNDING_NUMERIC_FILTERS}
+            update={fundingFilters.update} reset={fundingFilters.reset} availableSymbols={availableCoins}>
             <button
               type="button"
               className="dashboard-control"
-              aria-pressed={arbitrageFilters.sameFundingIntervalOnly}
+              aria-pressed={fundingFilters.filters.sameFundingIntervalOnly}
               title="Только пары с одинаковыми интервалами выплат"
-              onClick={() => setArbitrageFilters({
-                ...arbitrageFilters,
-                sameFundingIntervalOnly: !arbitrageFilters.sameFundingIntervalOnly,
-              })}
+              onClick={() => fundingFilters.update("sameFundingIntervalOnly", !fundingFilters.filters.sameFundingIntervalOnly)}
             >
               = Равные интервалы
             </button>
-            <ResetButton
-              filters={arbitrageFilters}
-              defaults={EMPTY_ARBITRAGE_FILTERS}
-              onReset={() => setArbitrageFilters(EMPTY_ARBITRAGE_FILTERS)}
-            />
-          </div>
-          <div className="flex-1 min-h-0" hidden={!arbitrageFiltersValid}
+          </FilterBar>
+          <div className="flex-1 min-h-0" hidden={!fundingFilters.valid}
             onMouseEnter={() => setTableHovered(true)} onMouseLeave={() => setTableHovered(false)}>
               <ArbitrageTable
                 data={arbitrage.data}

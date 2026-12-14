@@ -1,11 +1,25 @@
+// Every browser storage key of the app. The values are what users already have saved:
+// renaming one resets that setting for everyone.
 export const STORAGE_KEYS = {
   /** Pair last opened from the table, highlighted on return (sessionStorage). */
   lastPair: "fundingMonitor.lastPair",
+  /** Table scroll per tab, `<prefix>.funding` / `<prefix>.futures` (sessionStorage). */
+  arbitrageScrollPrefix: "fundingMonitor.arbitrageScroll",
   arbitrageFilters: "fundingMonitor.arbitrageFilters",
+  /** Terminal on the pair page: open or collapsed, leg size, taker fees per exchange, leverage. */
+  terminalOpen: "fundingMonitor.terminalOpen",
+  terminalSize: "fundingMonitor.terminalSize",
+  terminalFees: "fundingMonitor.terminalFees",
+  terminalLeverage: "fundingMonitor.terminalLeverage",
   historyViewMode: "fundingMonitor.historyViewMode",
   timeRange: "fundingMonitor.timeRange",
-  exchangeSort: "fundingMonitor.exchangeSort",
   arbitrageSort: "fundingMonitor.arbitrageSort",
   arbitragePage: "fundingMonitor.arbitragePage",
   arbitragePageSize: "fundingMonitor.arbitragePageSize",
+  futuresFilters: "arbitrage.futures.filters",
+  futuresSort: "arbitrage.futures.tableSort",
+  futuresPage: "arbitrage.futures.page",
+  futuresPageSize: "arbitrage.futures.pageSize",
+  /** Removed at startup: the pair moved to the address (ADR 0017). */
+  legacyMainFilters: "fundingMonitor.mainFilters",
 } as const;
