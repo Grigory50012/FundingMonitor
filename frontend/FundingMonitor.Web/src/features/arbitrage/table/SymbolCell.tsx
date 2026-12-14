@@ -32,3 +32,15 @@ export function SymbolCell({ symbol, otherPairs, expanded, onToggle }: {
     </div>
   );
 }
+
+/** Coin of another pair in an expanded group: quiet, so the first pair still leads. */
+export function GroupMemberSymbol({ symbol }: { symbol: string }) {
+  const coin = symbol.replace("-USDT", "");
+  return (
+    <div className="flex flex-col items-center justify-center">
+      <CopyText text={coin} className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
+        {coin}
+      </CopyText>
+    </div>
+  );
+}

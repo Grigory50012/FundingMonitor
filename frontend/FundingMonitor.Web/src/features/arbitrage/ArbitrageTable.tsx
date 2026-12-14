@@ -6,7 +6,7 @@ import type { ArbitrageRow } from "./arbitrageRowModel";
 import { bestMetric, groupBySymbol } from "./arbitrageSortModel";
 import { isSelectedPair, priceSamples } from "./arbitrageTableModel";
 import { PairRows } from "./table/PairRows";
-import { SymbolCell } from "./table/SymbolCell";
+import { GroupMemberSymbol, SymbolCell } from "./table/SymbolCell";
 import { TableColumns, TableHeader } from "./table/TableHeader";
 import { TablePager } from "./table/TablePager";
 import { PAGE_SIZES, usePageSettings, usePagination, useSavedScroll, useTableSort } from "./table/useTableState";
@@ -98,12 +98,13 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   selected={isSelectedPair(group.best, selected)}
                   onClick={onArbitrageClick}
                   showHistoryApr={!standalone}
+                  group={isExpanded && group.others.length > 0 ? "first" : undefined}
                   symbolCell={
                     <SymbolCell symbol={group.best.symbol} otherPairs={group.others.length} expanded={isExpanded}
                       onToggle={() => toggleExpand(group.symbol)} />
                   }
                 />
-                {isExpanded && group.others.map((item) => (
+                {isExpanded && group.others.map((item, index) => (
                   <PairRows
                     key={`${item.symbol}-${item.exchangeA}-${item.exchangeB}`}
                     row={item}
@@ -111,7 +112,8 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                     now={now}
                     selected={isSelectedPair(item, selected)}
                     onClick={onArbitrageClick}
-                    symbolCell={null}
+                    group={index === group.others.length - 1 ? "last" : "middle"}
+                    symbolCell={<GroupMemberSymbol symbol={item.symbol} />}
                   />
                 ))}
               </React.Fragment>

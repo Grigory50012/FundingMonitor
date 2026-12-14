@@ -7,7 +7,7 @@ import { aprBreakdown, calcFundingRate, orientShortFirst } from "../arbitrageTab
 import { ExchangeCell, FundingCells, PriceCell } from "./LegCells";
 import { AprValue, DailyIncome, HistoryApr, PriceSpread } from "./PairCells";
 import { PairSignals } from "./PairSignals";
-import { cellBorder, formatFundingRate, innerBorder, signedPercent } from "./tableStyles";
+import { cellBorder, formatFundingRate, groupBorder, symbolBar, innerBorder, signedPercent } from "./tableStyles";
 
 const DEFAULT_PRICE_FORMAT: PriceFormat = { fractionDigits: 2, compact: false };
 
@@ -33,8 +33,10 @@ function aprTitle(row: FundingArbitrageDto) {
  * The two table rows of one pair: Short first, then Long. Pair-wide cells (symbol, spread, APR)
  * span both rows. One tbody per pair, so hover and selection colour both of its rows.
  */
-export function PairRows({ row, symbolCell, priceFormats, now, selected, onClick, showHistoryApr = true }: {
+export function PairRows({ row, symbolCell, priceFormats, now, selected, onClick, showHistoryApr = true, group }: {
   row: ArbitrageRow;
+  /** Place in an expanded coin: a bar joins its pairs and lines inside it are softer. */
+  group?: "first" | "middle" | "last";
   /** The pair page shows history APR in its own table under the chart. */
   showHistoryApr?: boolean;
   symbolCell: React.ReactNode;
@@ -51,41 +53,47 @@ export function PairRows({ row, symbolCell, priceFormats, now, selected, onClick
   const second = getLeg(view, "B");
   const format = (symbol: string) => priceFormats.get(symbol) ?? DEFAULT_PRICE_FORMAT;
   const handleClick = () => onClick?.(row);
+  // Bottom line of the pair: soft inside an expanded coin, full after it.
+  const end = group === "first" || group === "middle" ? groupBorder : cellBorder;
+  // An expanded coin reads as one symbol cell: a joined quiet bar and no lines between its pairs.
+  const joined = group === "first" || group === "middle";
+  const symbolEnd = joined ? { borderColor: "transparent" } : cellBorder;
+  const bar = selected ? symbolBar("var(--accent)", 3, joined)
+    : group ? symbolBar("var(--tg-text-tertiary)", 2, joined) : undefined;
   return (
     <tbody
       className={`transition-colors ${selected ? "bg-[var(--tg-bg-tertiary)]" : "hover:bg-[color-mix(in_srgb,var(--tg-bg-tertiary)_50%,transparent)]"}`}
       aria-selected={selected || undefined}
     >
       <tr className="border-t cursor-pointer" onClick={handleClick} style={cellBorder}>
-        <td className="px-4 py-3 text-center align-middle" rowSpan={2}
-          style={selected ? { ...cellBorder, boxShadow: "inset 3px 0 0 var(--accent)" } : cellBorder}>
+        <td className="px-4 py-3 text-center align-middle" rowSpan={2} style={{ ...symbolEnd, ...bar }}>
           {symbolCell}
           <PairSignals row={view} />
         </td>
         <ExchangeCell leg={first} coin={view.symbol} now={now} border={innerBorder} />
         <PriceCell leg={first} format={format(first.symbol)} border={innerBorder} />
-        <td className="px-4 py-3 text-center align-middle" rowSpan={2} style={cellBorder}>
+        <td className="px-4 py-3 text-center align-middle" rowSpan={2} style={end}>
           <PriceSpread item={view} format={format(view.symbol)} />
         </td>
         <FundingCells leg={first} now={now} border={innerBorder} />
         {funding && (
-          <td className="px-4 py-3 text-center align-middle" rowSpan={2} style={cellBorder} title={title}>
+          <td className="px-4 py-3 text-center align-middle" rowSpan={2} style={end} title={title}>
             <DailyIncome row={funding} />
           </td>
         )}
-        <td className="px-4 py-3 text-center panel-value align-middle" rowSpan={2} style={cellBorder} title={title}>
+        <td className="px-4 py-3 text-center panel-value align-middle" rowSpan={2} style={end} title={title}>
           <AprValue row={view} />
         </td>
         {funding && showHistoryApr && (
-          <td className="px-2 py-3 text-center align-middle" rowSpan={2} style={cellBorder}>
+          <td className="px-2 py-3 text-center align-middle" rowSpan={2} style={end}>
             <HistoryApr row={funding} />
           </td>
         )}
       </tr>
       <tr className="border-t cursor-pointer" onClick={handleClick} style={cellBorder}>
-        <ExchangeCell leg={second} coin={view.symbol} now={now} />
-        <PriceCell leg={second} format={format(second.symbol)} />
-        <FundingCells leg={second} now={now} />
+        <ExchangeCell leg={second} coin={view.symbol} now={now} border={end} />
+        <PriceCell leg={second} format={format(second.symbol)} border={end} />
+        <FundingCells leg={second} now={now} border={end} />
       </tr>
     </tbody>
   );
