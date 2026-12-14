@@ -2,6 +2,7 @@ using FundingMonitor.CurrentMarketData.CheckHealth;
 using FundingMonitor.CurrentMarketData.CollectCurrentMarketData;
 using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.CurrentMarketData.GetCurrentMarketData;
+using FundingMonitor.CurrentMarketData.GetOrderBook;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -18,6 +19,8 @@ public static class CurrentMarketDataModule
             services.AddSingleton<CurrentMarketDataStore>();
 
             services.AddScoped<ICurrentMarketDataModule, CurrentMarketDataReader>();
+            services.AddSingleton<OrderBookCache>();
+            services.AddControllers().AddApplicationPart(typeof(OrderBookController).Assembly);
             services.AddHealthChecks().AddCheck<CurrentQuotesHealthCheck>(CurrentQuotesHealthCheck.Name);
 
             services.AddOptions<CurrentDataCollectionOptions>()

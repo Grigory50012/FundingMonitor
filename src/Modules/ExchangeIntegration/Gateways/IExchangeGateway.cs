@@ -13,4 +13,8 @@ public interface IExchangeGateway
     Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
         HistoricalRatesRequest request,
         CancellationToken cancellationToken);
+
+    Task<Result<OrderBookSnapshot>> GetOrderBookAsync(
+        Symbol symbol,
+        CancellationToken cancellationToken);
 }

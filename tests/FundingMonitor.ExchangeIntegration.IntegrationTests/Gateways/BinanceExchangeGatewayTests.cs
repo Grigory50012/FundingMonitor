@@ -186,6 +186,22 @@ public sealed class BinanceExchangeGatewayTests
         await CreateGateway(server, logger).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
         Assert.Single(logger.Levels, level => level == LogLevel.Warning);
     }
+    [Fact]
+    public async Task GetOrderBookAsync_ValidPayload_SortsFromBestPriceAndDropsEmptyLevels()
+    {
+        await using var server = CreateServer();
+        server.Respond("/fapi/v1/depth", """
+            {"lastUpdateId":1,"E":1788782400000,"T":1788782400000,"bids":[["99.5","2"],["99.9","1"]],"asks":[["100.2","3"],["100","0"],["100.1","4"]]}
+            """);
+
+        var result = await CreateGateway(server).GetOrderBookAsync(Symbol.Create("BTC-USDT"), TestContext.Current.CancellationToken);
+
+        var book = result.Value!;
+        Assert.Equal([new OrderBookLevel(99.9m, 1m), new OrderBookLevel(99.5m, 2m)], book.Bids);
+        Assert.Equal([new OrderBookLevel(100.1m, 4m), new OrderBookLevel(100.2m, 3m)], book.Asks);
+        Assert.Equal("BTC-USDT", book.Symbol.Value);
+    }
+
     private static StubHttpServer CreateServer()
     {
         var server = new StubHttpServer();

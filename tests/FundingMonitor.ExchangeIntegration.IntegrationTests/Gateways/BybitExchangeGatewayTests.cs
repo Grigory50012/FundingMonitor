@@ -143,6 +143,20 @@ public sealed class BybitExchangeGatewayTests
             Assert.Equal("Access blocked for the request's country or region", entry["Reason"]);
     }
 
+    [Fact]
+    public async Task GetOrderBookAsync_ValidPayload_MapsLinearBook()
+    {
+        await using var server = CreateServer();
+        server.Respond("/v5/market/orderbook", """
+            {"retCode":0,"retMsg":"OK","result":{"s":"BTCUSDT","b":[["99.9","1.5"]],"a":[["100.1","3"]],"ts":1788782400000,"u":1,"seq":1,"cts":1788782400000},"retExtInfo":{},"time":1788782400000}
+            """);
+
+        var result = await CreateGateway(server).GetOrderBookAsync(Symbol.Create("BTC-USDT"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new OrderBookLevel(99.9m, 1.5m), Assert.Single(result.Value!.Bids));
+        Assert.Equal(new OrderBookLevel(100.1m, 3m), Assert.Single(result.Value!.Asks));
+    }
+
     private static StubHttpServer CreateServer()
     {
         var server = new StubHttpServer();

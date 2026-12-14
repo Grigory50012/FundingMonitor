@@ -4,7 +4,13 @@ import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { formatNumber } from "../../shared/lib/format";
 import { Panel } from "../../shared/ui/Panel";
 import type { FundingArbitrageDto } from "../../types";
-import { calculateEntry, calculateProtection, formatLevel, formatPayback, parseAmount, type CalculatorLeg, type Payback, type ProtectionPair } from "./terminalModel";
+import { calculateEntry, calculateProtection, formatLevel, formatPayback, parseAmount, type BookLevel, type CalculatorLeg, type OrderBook, type Payback, type ProtectionPair } from "./terminalModel";
+import { useOrderBooks } from "./useOrderBooks";
+
+/** Slippage above this share is shown as a warning. */
+const SLIPPAGE_WARNING = 0.001;
+const BOOK_ROWS = 5;
+const compact = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
 
 const DEFAULT_FEES: Record<string, string> = { Binance: "0,05", Bybit: "0,055", OKX: "0,05" };
 
@@ -32,22 +38,67 @@ function Field({ label, title, value, onChange, unit, width }: {
 
 function Row({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-0.5" title={title}>
+    <div className="flex items-baseline justify-between gap-3 py-px" title={title}>
       <span className="text-[var(--tg-text-secondary)]">{label}</span>
       <span className="text-right tabular-nums">{children}</span>
     </div>
   );
 }
 
+const percent = (share: number) => `${formatNumber(share * 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+
 function LegLine({ leg }: { leg: CalculatorLeg }) {
   const unit = leg.symbol.replace(/-USDT$/, "");
+  const fill = leg.entryFill;
   return (
-    <Row label={`${leg.role} ${leg.exchange}`}
-      title={`Количество в единицах контракта биржи${leg.multiplier !== 1 ? ` (${unit} — пачка по ${formatNumber(leg.multiplier)} монет)` : ""}, вход по ${leg.role === "Short" ? "bid" : "ask"}`}>
-      <span style={{ color: leg.role === "Short" ? "var(--tg-negative)" : "var(--tg-positive)" }}>
-        {formatNumber(leg.quantity, { maximumFractionDigits: leg.quantity < 10 ? 4 : 0 })} {unit}
-      </span>
-    </Row>
+    <div>
+      <Row label={`${leg.role} ${leg.exchange}`}
+        title={`Количество в единицах контракта биржи${leg.multiplier !== 1 ? ` (${unit} — пачка по ${formatNumber(leg.multiplier)} монет)` : ""}, вход по ${leg.role === "Short" ? "bid" : "ask"}`}>
+        <span style={{ color: leg.role === "Short" ? "var(--tg-negative)" : "var(--tg-positive)" }}>
+          {formatNumber(leg.quantity, { maximumFractionDigits: leg.quantity < 10 ? 4 : 0 })} {unit}
+        </span>
+      </Row>
+      {fill && (fill.enough && leg.exitFill?.enough !== false ? (
+        <div className="flex justify-between gap-3 pb-0.5 text-[11px] tabular-nums text-[var(--tg-text-tertiary)]"
+          title={`Средняя цена исполнения на этот размер по стакану ${leg.exchange} (${fill.levelsUsed} ур.) и насколько она хуже лучшей ${leg.role === "Short" ? "bid" : "ask"} ${formatLevel(fill.bestPrice)}`}>
+          <span>исполнение по {formatLevel(fill.averagePrice)}</span>
+          <span style={{ color: fill.slippage > SLIPPAGE_WARNING ? "var(--tg-warning)" : undefined }}>
+            {fill.slippage > 0 ? `−${percent(fill.slippage)}` : "без проскальзывания"}
+          </span>
+        </div>
+      ) : (
+        <div className="truncate pb-0.5 text-[11px] tabular-nums" style={{ color: "var(--tg-warning)" }}
+          title={`Стакан ${leg.exchange} не покрывает размер ноги: проскальзывание посчитано только по той части, что в нём есть, поэтому затраты больше показанных. На входе ${leg.role === "Short" ? "шорт продаёт в bid" : "лонг покупает из ask"}, на выходе — обратная сторона`}>
+          стакана хватает на {fill.enough ? "вход, выход — " : ""}{money(fill.enough ? leg.exitFill!.availableUsd : fill.availableUsd)}
+          {!fill.enough && leg.exitFill && !leg.exitFill.enough && ` · выход ${money(leg.exitFill.availableUsd)}`}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BookSide({ levels, used, color }: { levels: BookLevel[]; used: number; color: string }) {
+  return levels.map((level, index) => (
+    <div key={`${level.price}`} className="flex justify-between gap-2 rounded px-1"
+      style={{ background: index < used ? "var(--tg-bg-tertiary)" : undefined }}>
+      <span style={{ color }}>{formatLevel(level.price)}</span>
+      <span className="text-[var(--tg-text-secondary)]">{compact.format(level.quantity)}</span>
+    </div>
+  ));
+}
+
+/** Five levels of the side the leg enters into: bids for the short, asks for the long; the levels the size reaches into are highlighted. */
+function BookView({ leg, book }: { leg: CalculatorLeg; book: OrderBook }) {
+  const short = leg.role === "Short";
+  return (
+    <div className="min-w-0 flex-1 text-[11px] tabular-nums">
+      <div className="mb-0.5 px-1 text-[var(--tg-text-secondary)]"
+        title={short ? "Шорт продаёт в bids — лучшие цены сверху" : "Лонг покупает из asks — лучшие цены сверху"}>
+        {leg.exchange} · {short ? "bid" : "ask"}
+      </div>
+      <BookSide levels={(short ? book.bids : book.asks).slice(0, BOOK_ROWS)} used={leg.entryFill?.levelsUsed ?? 0}
+        color={short ? "var(--tg-positive)" : "var(--tg-negative)"} />
+    </div>
   );
 }
 
@@ -56,7 +107,7 @@ const roleColor = (role: "Short" | "Long") => role === "Short" ? "var(--tg-negat
 
 function PairLine({ label, pair }: { label: string; pair: ProtectionPair }) {
   return (
-    <div className="py-0.5">
+    <div className="py-px">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-[var(--tg-text-secondary)]">{label}</span>
         <span className="tabular-nums text-[var(--tg-text-secondary)]">{signedShare(pair.move)}</span>
@@ -85,6 +136,9 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
     (value) => !!value && typeof value === "object" && Object.values(value).every((item) => typeof item === "string"));
   const [leverage, setLeverage] = useLocalStorage(STORAGE_KEYS.terminalLeverage, "3", (value) => typeof value === "string");
   const [now] = useState(() => Date.now());
+  const [booksOpen, setBooksOpen] = useState(false);
+  const orderBooks = useOrderBooks(
+    [{ exchange: row.exchangeA, symbol: row.symbolA }, { exchange: row.exchangeB, symbol: row.symbolB }], open);
 
   if (!open) {
     return (
@@ -104,17 +158,18 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
       const fee = parseFee(feeFor(exchange));
       return fee === undefined ? [] : [[exchange, fee]];
     })),
+    books: orderBooks.books,
   });
   const protection = result ? calculateProtection(result, { leverage: parseAmount(leverage) ?? 0 }) : null;
 
   return (
     <Panel className="flex w-[320px] shrink-0 flex-col overflow-y-auto! p-3 panel-text">
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-1.5 flex items-center justify-between">
         <h2 className="panel-title">Терминал</h2>
         <button type="button" className="icon-button" onClick={() => setOpen(false)} title="Свернуть терминал" aria-label="Свернуть терминал">›</button>
       </div>
 
-      <div className="grid gap-1.5">
+      <div className="grid gap-1">
         <Field label="Размер ноги" title="Размер каждой ноги в USDT; на обеих биржах — одинаковое число монет" value={size} onChange={setSize} unit="$" width="7ch" />
         {exchanges.map((exchange) => (
           <Field key={exchange} label={`Комиссия ${exchange}`} title={`Ваша комиссия taker на ${exchange}, %. Сохраняется в браузере`}
@@ -126,25 +181,49 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
       {!result ? (
         <p className="mt-3 text-[var(--tg-text-secondary)]">Введите размер ноги в USDT.</p>
       ) : (
-        <div className="mt-3 grid gap-3">
+        <div className="mt-2.5 grid gap-2.5">
           <section>
             <LegLine leg={result.legs[0]} />
             <LegLine leg={result.legs[1]} />
+            {orderBooks.failed.length > 0 && (
+              <p className="text-[11px] text-[var(--tg-text-tertiary)]">
+                Стакан {orderBooks.failed.join(" и ")} недоступен — расчёт по лучшей цене
+              </p>
+            )}
+            {result.legs.every((item) => orderBooks.books[item.exchange]) && (
+              <>
+                <button type="button" className="mt-1 text-[11px] text-[var(--tg-text-secondary)] hover:text-[var(--tg-text)]"
+                  aria-expanded={booksOpen} onClick={() => setBooksOpen(!booksOpen)}>
+                  Стаканы {booksOpen ? "▴" : "▾"}
+                </button>
+                {booksOpen && (
+                  <div className="mt-1 flex gap-2">
+                    {result.legs.map((item) => <BookView key={item.exchange} leg={item} book={orderBooks.books[item.exchange]!} />)}
+                  </div>
+                )}
+              </>
+            )}
           </section>
 
-          <section className="border-t border-[var(--tg-border)] pt-2">
+          <section className="border-t border-[var(--tg-border)] pt-2.5">
             <Row label="Спред цены на входе" title="Bid шорта − ask лонга на одинаковое число монет. Плюс — вход по выгодной цене">
               <span style={{ color: tone(result.entrySpreadUsd) }}>{signedMoney(result.entrySpreadUsd)}</span>
             </Row>
             <Row label="Комиссии вход + выход" title={`Вход ${money(result.entryFeesUsd)} и выход ${money(result.exitFeesUsd)} по вашим ставкам taker`}>
               {signedMoney(-(result.entryFeesUsd + result.exitFeesUsd))}
             </Row>
-            <Row label="Затраты" title="Комиссии входа и выхода минус спред цены на входе. Считается, что к выходу спред цены закроется">
-              <span className="font-semibold">{result.costUsd > 0 ? money(result.costUsd) : `${signedMoney(-result.costUsd)} в плюс`}</span>
+            {result.slippageUsd && (
+              <Row label="Проскальзывание вход + выход"
+                title={`Насколько цены исполнения на этот размер хуже лучших по текущим стаканам: вход ${money(result.slippageUsd.entry)}, выход ${money(result.slippageUsd.exit)} (шорт откупает из ask, лонг продаёт в bid)`}>
+                <span style={{ color: result.bookShortfall ? "var(--tg-warning)" : undefined }}>{signedMoney(-(result.slippageUsd.entry + result.slippageUsd.exit))}</span>
+              </Row>
+            )}
+            <Row label="Затраты" title="Комиссии и проскальзывание входа и выхода минус спред цены на входе. Считается, что к выходу спред цены закроется">
+              <span className="font-semibold">{result.bookShortfall && "≥ "}{result.costUsd > 0 ? money(result.costUsd) : `${signedMoney(-result.costUsd)} в плюс`}</span>
             </Row>
           </section>
 
-          <section className="border-t border-[var(--tg-border)] pt-2">
+          <section className="border-t border-[var(--tg-border)] pt-2.5">
             {result.nextPayment && (
               <Row label={`Выплата в ${time.format(result.nextPayment.timeMs)}`}
                 title={`По текущим ставкам, через ${formatPayback(Math.max(0, (result.nextPayment.timeMs - now) / 3_600_000))}`}>
@@ -167,7 +246,7 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
           </section>
 
           {protection && (
-            <section className="border-t border-[var(--tg-border)] pt-2">
+            <section className="border-t border-[var(--tg-border)] pt-2.5">
               <Row label="Маржа" title={`На каждую ногу — размер ноги / плечо; всего ${money(protection.totalMarginUsd)} на двух биржах`}>
                 {money(protection.marginPerLegUsd[0])} + {money(protection.marginPerLegUsd[1])}
               </Row>
@@ -178,7 +257,7 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
                   <span className="text-[var(--tg-text-secondary)]"> {signedShare(item.move)}</span>
                 </Row>
               ))}
-              <div className="mt-1">
+              <div className="mt-0.5">
                 <PairLine label="Если цена растёт" pair={protection.up} />
                 <PairLine label="Если цена падает" pair={protection.down} />
               </div>

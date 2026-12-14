@@ -38,7 +38,9 @@ public static class ExchangeIntegrationModule
         services.AddScoped<IExchangeGateway, BinanceExchangeGateway>();
         services.AddScoped<IExchangeGateway, BybitExchangeGateway>();
         services.AddScoped<IExchangeGateway, OkxExchangeGateway>();
-        services.AddScoped<IExchangeMarketDataModule, ExchangeMarketDataModule>();
+        services.AddScoped<ExchangeMarketDataModule>();
+        services.AddScoped<IExchangeMarketDataModule>(provider => provider.GetRequiredService<ExchangeMarketDataModule>());
+        services.AddScoped<IExchangeOrderBookModule>(provider => provider.GetRequiredService<ExchangeMarketDataModule>());
     }
 
     private static IOptions<TOptions> CreateRestOptions<TOptions>(TOptions options)

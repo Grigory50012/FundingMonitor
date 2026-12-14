@@ -130,3 +130,58 @@ test("leverage outside 1–125 gives no protection; at 1x a short is liquidated 
   close(one.liquidation[1].move, -0.99);
   assert.equal(model.formatLevel(0.0485534), "0,048553");
 });
+
+const levels = (...pairs) => pairs.map(([price, quantity]) => ({ price, quantity }));
+
+test("a size inside the first level fills at the best price without slippage", () => {
+  const fill = model.fillPrice(levels([0.035, 50_000], [0.0349, 10_000]), 40_000);
+  close(fill.averagePrice, 0.035); close(fill.slippage, 0); close(fill.slippageUsd, 0);
+  assert.equal(fill.enough, true); assert.equal(fill.levelsUsed, 1);
+});
+
+test("a size across levels fills at the weighted average and reports the slippage", () => {
+  // 20 000 at 0.035 and 20 000 at 0.0349 → 0.03495, 0.143% below the best bid
+  const fill = model.fillPrice(levels([0.035, 20_000], [0.0349, 30_000]), 40_000);
+  close(fill.averagePrice, 0.03495, 9); close(fill.slippage, 0.00005 / 0.035, 9); close(fill.slippageUsd, 2, 9);
+  assert.equal(fill.levelsUsed, 2); assert.equal(fill.enough, true);
+});
+
+test("a size larger than the book is flagged with the value the book holds", () => {
+  const fill = model.fillPrice(levels([0.035, 10_000], [0.0349, 10_000]), 40_000);
+  assert.equal(fill.enough, false); close(fill.availableUsd, 699, 6); assert.equal(fill.levelsUsed, 2);
+  assert.equal(model.fillPrice([], 10), null);
+  assert.equal(model.fillPrice(levels([1, 1]), 0), null);
+});
+
+test("books add entry and exit slippage to the costs; the exit takes the other side", () => {
+  const books = {
+    Binance: { bids: levels([0.035, 20_000], [0.0349, 30_000]), asks: levels([0.03501, 100_000]) },
+    Bybit: { bids: levels([0.03499, 100_000]), asks: levels([0.035, 30_000], [0.0351, 30_000]) },
+  };
+  const input = { sizeUsd: 1400, takerFeePercent: { Binance: 0.05, Bybit: 0.11 } };
+  const plain = model.calculateEntry(fight, input);
+  const result = model.calculateEntry(fight, { ...input, books });
+  const [short, long] = result.legs;
+  close(short.entryFill.averagePrice, 0.03495, 9); close(short.exitFill.slippage, 0);
+  close(long.entryFill.averagePrice, (30_000 * 0.035 + 10_000 * 0.0351) / 40_000, 9);
+  close(result.slippageUsd.entry, 2 + 1, 9); close(result.slippageUsd.exit, 0, 9);
+  close(result.costUsd, plain.costUsd + 3, 9);
+  assert.equal(plain.slippageUsd, null); assert.equal(plain.legs[0].entryFill, null);
+});
+
+test("book levels are per contract unit, like the leg quantity of 1000PEPE", () => {
+  const pepe = { ...fight, symbolA: "1000PEPE-USDT", multiplierA: 1000, bidPriceA: 10, askPriceA: 10.01, bidPriceB: 0.00999, askPriceB: 0.01 };
+  const result = model.calculateEntry(pepe, { sizeUsd: 1000, takerFeePercent: {}, books: { Binance: { bids: levels([10, 50], [9.9, 100]), asks: levels([10.01, 500]) } } });
+  // 100 000 coins = 100 units of 1000PEPE: 50 at 10 and 50 at 9.9
+  close(result.legs[0].quantity, 100, 9);
+  close(result.legs[0].entryFill.averagePrice, 9.95, 9);
+  close(result.slippageUsd.entry, 5, 9);
+  assert.equal(result.legs[1].entryFill, null);
+});
+
+test("a book that does not cover a leg marks the costs as a lower bound", () => {
+  const thin = { Binance: { bids: levels([0.035, 10_000]), asks: levels([0.03501, 100_000]) } };
+  const input = { sizeUsd: 1400, takerFeePercent: {} };
+  assert.equal(model.calculateEntry(fight, { ...input, books: thin }).bookShortfall, true);
+  assert.equal(model.calculateEntry(fight, input).bookShortfall, false);
+});

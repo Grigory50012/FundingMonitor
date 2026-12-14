@@ -48,6 +48,7 @@ flowchart LR
 | Метод | Маршрут | Модуль |
 | --- | --- | --- |
 | GET | `/api/v1/History` | HistoricalRates |
+| GET | `/api/v1/OrderBook` | CurrentMarketData |
 | GET | `/api/v1/Arbitrage/funding` | Arbitrage |
 | GET | `/api/v1/Arbitrage/futures` | Arbitrage |
 | GET | `/api/v1/Arbitrage/coins` | Arbitrage |
