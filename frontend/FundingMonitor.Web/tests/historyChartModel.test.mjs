@@ -118,3 +118,14 @@ test("interval marks: same minute together, before the period dropped, past the 
   assert.equal(model.intervalMarkColor(groups[0], colorOf), model.INTERVAL_MARK_NEUTRAL);
   assert.equal(model.intervalMarkColor(groups[1], colorOf), "color-Binance");
 });
+
+test("interval labels: neighbours move down a row, distant ones stay on top, near the right edge flip", () => {
+  const H = 3_600_000;
+  const group = (ts, exchange) => ({ ts, atEdge: false, marks: [{ exchange, ts, fromHours: 4, toHours: 1 }] });
+  // BARD: Bybit and OKX switched 4ч → 1ч a few hours apart; a later change is far away.
+  const groups = [group(10 * H, "Bybit"), group(11 * H, "OKX"), group(80 * H, "OKX"), group(99 * H, "Bybit")];
+  const placements = model.layoutIntervalLabels(groups, {
+    xOf: (ts) => ts / H * 10, plotRight: 1000, textWidth: model.intervalLabelWidth,
+  });
+  assert.deepEqual(placements, [{ flip: false, row: 0 }, { flip: false, row: 1 }, { flip: false, row: 0 }, { flip: true, row: 0 }]);
+});

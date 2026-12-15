@@ -195,3 +195,41 @@ export function intervalMarkColor(group: IntervalMarkGroup, colorOf: (exchange: 
   const exchanges = new Set(group.marks.map(({ exchange }) => exchange));
   return exchanges.size === 1 ? colorOf(group.marks[0].exchange) : INTERVAL_MARK_NEUTRAL;
 }
+
+export const INTERVAL_LABEL_LINE_HEIGHT = 13;
+/** Rough width of a label line at 11 px: enough to keep neighbours apart. */
+export const intervalLabelWidth = (text: string) => text.length * 6.4;
+
+export type IntervalLabelPlacement = {
+  /** Draw the label left of its line: near the right edge, or for a change past the plot. */
+  flip: boolean;
+  /** Line of text the label starts on, from the top; labels that would overlap move down. */
+  row: number;
+};
+
+/**
+ * Places the labels of interval marks so none overlaps another: left of their line near the right
+ * edge, and moved down a row while they would cover a label already placed. Groups oldest first.
+ */
+export function layoutIntervalLabels(groups: readonly IntervalMarkGroup[], { xOf, plotRight, textWidth, gap = 4, flipWidth = 72 }: {
+  xOf: (ts: number) => number;
+  plotRight: number;
+  /** Width of a label line in pixels. */
+  textWidth: (text: string) => number;
+  gap?: number;
+  flipWidth?: number;
+}): IntervalLabelPlacement[] {
+  const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+  return groups.map((group) => {
+    const x = xOf(group.ts);
+    const flip = group.atEdge || x > plotRight - flipWidth;
+    const lines = intervalMarkLines(group);
+    const width = Math.max(...lines.map(({ text }, index) => textWidth(index === 0 && group.atEdge ? `с 00:00 ${text}` : text)));
+    const left = flip ? x - gap - width : x + gap;
+    const right = left + width;
+    let row = 0;
+    while (placed.some((box) => box.left < right + gap && left < box.right + gap && box.top < row + lines.length && row < box.bottom)) row++;
+    placed.push({ left, right, top: row, bottom: row + lines.length });
+    return { flip, row };
+  });
+}

@@ -16,7 +16,7 @@ import { ChartHover } from "./ChartHover";
 import { buildHistoryChart, type AverageSpread, type CurrentFundingRate, type HistoryChartView } from "./historyChartData";
 import { formatDay, formatHour, signColor } from "./historyChartFormat";
 import { renderHover, snapHover } from "./historyChartHover";
-import { getXTicks, groupIntervalMarks, intervalMarkColor, isShortPeriod, valueAxisWidth, valueTickDigits, type IntervalMark } from "./historyChartModel";
+import { getXTicks, groupIntervalMarks, intervalMarkColor, isShortPeriod, intervalLabelWidth, layoutIntervalLabels, valueAxisWidth, valueTickDigits, type IntervalMark } from "./historyChartModel";
 import { IntervalMarkLabel } from "./IntervalMarkLabel";
 import { getHistorySeriesPresentation, type HistoryDirection } from "./historySeriesPresentation";
 import { ZeroSplitGradients } from "./ZeroSplitGradients";
@@ -138,6 +138,11 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   const lastSpread = chart.spreadPoints.at(-1);
   const colorOf = (exchange: string) => getHistorySeriesPresentation(exchange as ExchangeType, direction).color;
   const markGroups = groupIntervalMarks(intervalMarks, from, domainEnd);
+  const markPlacements = layoutIntervalLabels(markGroups, {
+    xOf: (ts) => yAxisWidth + (ts - from) / (domainEnd - from) * plotWidth,
+    plotRight: yAxisWidth + plotWidth,
+    textWidth: intervalLabelWidth,
+  });
 
   return (
     <div className="h-full flex flex-col">
@@ -196,10 +201,10 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
             />
             <ReferenceLine y={0} stroke="rgba(255, 255, 255, 0.25)" strokeDasharray="4 4" />
             <ReferenceLine x={to} stroke="rgba(255, 255, 255, 0.15)" />
-            {markGroups.map((group) => (
+            {markGroups.map((group, index) => (
               <ReferenceLine key={`interval-${group.ts}`} x={group.ts} stroke={intervalMarkColor(group, colorOf)}
                 strokeDasharray="3 3" strokeOpacity={0.6}
-                label={<IntervalMarkLabel group={group} colorOf={colorOf} plotRight={yAxisWidth + plotWidth} />} />
+                label={<IntervalMarkLabel group={group} colorOf={colorOf} placement={markPlacements[index]} />} />
             ))}
             {chart.view === "cumulative" ? [
               <ZeroSplitGradients key="gradients" id={gradientId} domain={valueDomain} />,
