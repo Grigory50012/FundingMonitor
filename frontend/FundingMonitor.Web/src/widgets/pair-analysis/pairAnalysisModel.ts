@@ -200,3 +200,22 @@ export function periodAverage(stats: readonly HistoryAprStat[], periodLabel: str
     partial: short.partial || long.partial,
   };
 }
+
+/**
+ * Interval changes as chart marks, in hours: those of the Short and Long legs, or, for a pair with
+ * no direction now (no legs), those each exchange's own payments show.
+ */
+export function intervalMarks({ legs, history, exchanges, periodStart, now }: {
+  legs: readonly HistoryLeg[];
+  history: readonly Pick<HistoricalFundingRateDto, "exchange" | "fundingTime">[];
+  exchanges: readonly string[];
+  periodStart: number;
+  now: number;
+}) {
+  const changes = legs.length > 0
+    ? legs.map(({ exchange, intervalChanges }) => ({ exchange, intervalChanges }))
+    : exchanges.map((exchange) => ({ exchange, intervalChanges: intervalChanges(paymentMinutes(history, exchange, now), periodStart) }));
+  return changes.flatMap(({ exchange, intervalChanges: list }) => list.map(({ ts, fromMinutes, toMinutes }) => ({
+    exchange, ts, fromHours: fromMinutes / 60, toHours: toMinutes / 60,
+  })));
+}

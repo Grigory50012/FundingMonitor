@@ -6,7 +6,7 @@ import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
 import { TerminalPanel } from "../../features/terminal/TerminalPanel";
 import type { FundingArbitrageDto } from "../../types";
-import { HistoryLegs, IntervalNotes } from "./HistoryLegs";
+import { HistoryLegs } from "./HistoryLegs";
 import { HistoryToolbar } from "./HistoryToolbar";
 import { usePairAnalysis } from "./usePairAnalysis";
 
@@ -15,7 +15,7 @@ export function PairPage() {
   const {
     tab, validPair, coin, exchanges,
     panelRow, panelLoading, direction, goBack,
-    history, chartHistory, aprStats, historyLegs, intervalHoursByExchange, currentRates, currentUpdatedAt, average,
+    history, chartHistory, aprStats, historyLegs, intervalMarks, intervalHoursByExchange, currentRates, currentUpdatedAt, average,
     timeRange, setTimeRange, chartView, setChartView,
     errorMessage,
   } = usePairAnalysis();
@@ -72,8 +72,7 @@ export function PairPage() {
                 timeRange={timeRange}
                 onTimeRangeChange={setTimeRange}
               />
-              {panelRow ? <IntervalNotes legs={historyLegs} />
-                : historyLegs.length > 0 && <HistoryLegs legs={historyLegs} />}
+              {!panelRow && historyLegs.length > 0 && <HistoryLegs legs={historyLegs} />}
               <div className="mt-px h-[360px] shrink-0 overflow-hidden lg:h-auto lg:min-h-[360px] lg:flex-1">
                 {history.isLoading ? (
                   <div className="flex items-center justify-center h-full">
@@ -93,6 +92,7 @@ export function PairPage() {
                     currentUpdatedAt={currentUpdatedAt}
                     view={chartView}
                     averageSpread={average}
+                    intervalMarks={intervalMarks}
                   />
                 )}
               </div>

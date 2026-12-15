@@ -161,3 +161,12 @@ test("fallback trade links", () => {
   assert.equal(model.fallbackTradeUrl("Binance", "weird"), undefined);
   assert.equal(model.fallbackTradeUrl("Kraken", "FIGHT-USDT"), undefined);
 });
+
+test("interval marks come from the legs, or from each exchange's payments without a direction", () => {
+  const history = [...payments("Binance", 0, 8, 16, 24, 25, 26), ...payments("Bybit", 0, 8, 16, 24)];
+  const legs = [{ role: "Short", exchange: "Binance", intervalChanges: [{ ts: T0, fromMinutes: 480, toMinutes: 240, announced: true }] }];
+  assert.deepEqual(model.intervalMarks({ legs, history, exchanges: ["Binance", "Bybit"], periodStart: T0, now: T0 + 27 * HOUR }),
+    [{ exchange: "Binance", ts: T0, fromHours: 8, toHours: 4 }]);
+  assert.deepEqual(model.intervalMarks({ legs: [], history, exchanges: ["Binance", "Bybit"], periodStart: T0, now: T0 + 27 * HOUR }),
+    [{ exchange: "Binance", ts: T0 + 24 * HOUR, fromHours: 8, toHours: 1 }]);
+});

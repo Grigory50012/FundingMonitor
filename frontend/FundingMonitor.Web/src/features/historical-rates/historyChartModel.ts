@@ -152,3 +152,46 @@ export function formatDuration(ms: number) {
   const rest = minutes % 60;
   return rest ? `${Math.floor(minutes / 60)}ч ${rest}м` : `${minutes / 60}ч`;
 }
+
+/** A change of an exchange's payment interval, marked on the chart. */
+export type IntervalMark = { exchange: string; ts: number; fromHours: number; toHours: number };
+
+/** Marks at one moment; `atEdge` — announced for after the plot, drawn at its right edge. */
+export type IntervalMarkGroup = { ts: number; atEdge: boolean; marks: IntervalMark[] };
+
+/**
+ * Marks inside the plot, those at the same minute together (Binance and Bybit often switch at
+ * once). A change announced for after the plot end is kept at the edge, so it is not lost.
+ */
+export function groupIntervalMarks(marks: readonly IntervalMark[], from: number, end: number): IntervalMarkGroup[] {
+  const groups = new Map<number, IntervalMarkGroup>();
+  for (const mark of marks) {
+    if (mark.ts < from) continue;
+    const atEdge = mark.ts > end;
+    const ts = atEdge ? end : Math.round(mark.ts / 60_000) * 60_000;
+    const group = groups.get(ts) ?? { ts, atEdge, marks: [] };
+    group.marks.push(mark);
+    groups.set(ts, group);
+  }
+  return [...groups.values()].sort((a, b) => a.ts - b.ts);
+}
+
+/** One label line per distinct change; equal changes of several exchanges share a line. */
+export function intervalMarkLines(group: IntervalMarkGroup) {
+  const lines: { text: string; exchanges: string[] }[] = [];
+  for (const { exchange, fromHours, toHours } of group.marks) {
+    const text = `${fromHours}ч → ${toHours}ч`;
+    const line = lines.find((item) => item.text === text);
+    if (line) line.exchanges.push(exchange);
+    else lines.push({ text, exchanges: [exchange] });
+  }
+  return lines;
+}
+
+export const INTERVAL_MARK_NEUTRAL = "var(--tg-text-secondary)";
+
+/** Colour of a mark line: the exchange's, or neutral when several exchanges changed at that moment. */
+export function intervalMarkColor(group: IntervalMarkGroup, colorOf: (exchange: string) => string) {
+  const exchanges = new Set(group.marks.map(({ exchange }) => exchange));
+  return exchanges.size === 1 ? colorOf(group.marks[0].exchange) : INTERVAL_MARK_NEUTRAL;
+}

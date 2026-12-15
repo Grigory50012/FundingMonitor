@@ -16,7 +16,8 @@ import { ChartHover } from "./ChartHover";
 import { buildHistoryChart, type AverageSpread, type CurrentFundingRate, type HistoryChartView } from "./historyChartData";
 import { formatDay, formatHour, signColor } from "./historyChartFormat";
 import { renderHover, snapHover } from "./historyChartHover";
-import { getXTicks, isShortPeriod, valueAxisWidth, valueTickDigits } from "./historyChartModel";
+import { getXTicks, groupIntervalMarks, intervalMarkColor, isShortPeriod, valueAxisWidth, valueTickDigits, type IntervalMark } from "./historyChartModel";
+import { IntervalMarkLabel } from "./IntervalMarkLabel";
 import { getHistorySeriesPresentation, type HistoryDirection } from "./historySeriesPresentation";
 import { ZeroSplitGradients } from "./ZeroSplitGradients";
 
@@ -35,6 +36,8 @@ interface HistoryPanelProps {
   view?: HistoryChartView;
   /** APR spread over the selected period, as in the APR table; drawn as a dashed line. */
   averageSpread?: AverageSpread | null;
+  /** Interval changes of the pair's exchanges: thin dashed lines with "4ч → 1ч". */
+  intervalMarks?: readonly IntervalMark[];
 }
 
 /** Right margin of the chart; the plot is the chart width minus the Y axis and this margin. */
@@ -59,6 +62,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   currentUpdatedAt,
   view = "exchanges",
   averageSpread,
+  intervalMarks = [],
 }) => {
   const gradientId = React.useId().replace(/:/g, "");
   const [chartWidth, setChartWidth] = React.useState(0);
@@ -132,6 +136,8 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   } as const;
 
   const lastSpread = chart.spreadPoints.at(-1);
+  const colorOf = (exchange: string) => getHistorySeriesPresentation(exchange as ExchangeType, direction).color;
+  const markGroups = groupIntervalMarks(intervalMarks, from, domainEnd);
 
   return (
     <div className="h-full flex flex-col">
@@ -190,6 +196,11 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
             />
             <ReferenceLine y={0} stroke="rgba(255, 255, 255, 0.25)" strokeDasharray="4 4" />
             <ReferenceLine x={to} stroke="rgba(255, 255, 255, 0.15)" />
+            {markGroups.map((group) => (
+              <ReferenceLine key={`interval-${group.ts}`} x={group.ts} stroke={intervalMarkColor(group, colorOf)}
+                strokeDasharray="3 3" strokeOpacity={0.6}
+                label={<IntervalMarkLabel group={group} colorOf={colorOf} plotRight={yAxisWidth + plotWidth} />} />
+            ))}
             {chart.view === "cumulative" ? [
               <ZeroSplitGradients key="gradients" id={gradientId} domain={valueDomain} />,
               <Area key="cumulative" dataKey="total" data={chart.cumulativePoints} {...zeroSplitArea} />,

@@ -10,10 +10,11 @@ const source = await readFile(new URL("../src/features/historical-rates/historyC
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
+const model = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const {
   toRateSeries, findPayment, findNearestTime, getUtcTicks, getTimeTicks, getXTicks,
   valueBounds, valueTickDigits, valueAxisWidth, formatDuration,
-} = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+} = model;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -100,4 +101,20 @@ test("durations to the next payment", () => {
   assert.equal(formatDuration(45 * 60_000), "45м");
   assert.equal(formatDuration(2 * HOUR), "2ч");
   assert.equal(formatDuration(90 * 60_000), "1ч 30м");
+});
+
+test("interval marks: same minute together, before the period dropped, past the plot at its edge", () => {
+  const H = 3_600_000;
+  const from = Date.UTC(2026, 11, 12), end = from + 72 * H;
+  const groups = model.groupIntervalMarks([
+    { exchange: "Bybit", ts: from + 3 * H, fromHours: 1, toHours: 4 },
+    { exchange: "Binance", ts: from + 3 * H + 5, fromHours: 1, toHours: 4 },
+    { exchange: "OKX", ts: from - H, fromHours: 8, toHours: 4 },
+    { exchange: "Binance", ts: end + 2 * H, fromHours: 4, toHours: 1 },
+  ], from, end);
+  assert.deepEqual(groups.map(({ ts, atEdge, marks }) => [ts, atEdge, marks.length]), [[from + 3 * H, false, 2], [end, true, 1]]);
+  assert.deepEqual(model.intervalMarkLines(groups[0]), [{ text: "1ч → 4ч", exchanges: ["Bybit", "Binance"] }]);
+  const colorOf = (exchange) => `color-${exchange}`;
+  assert.equal(model.intervalMarkColor(groups[0], colorOf), model.INTERVAL_MARK_NEUTRAL);
+  assert.equal(model.intervalMarkColor(groups[1], colorOf), "color-Binance");
 });

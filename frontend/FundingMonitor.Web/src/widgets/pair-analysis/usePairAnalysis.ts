@@ -13,7 +13,7 @@ import { PERIODS, type ExchangeType } from "../../types";
 import { TIME_RANGES, type TimeRangeType } from "../../types/history";
 import { startDashboardRefresh } from "../dashboard/dashboardRefresh";
 import {
-  buildHistoryLegs, currentRates, intervalHoursByExchange, liveLegs, periodAverage, resolveDirection, symbolsByExchange,
+  buildHistoryLegs, currentRates, intervalHoursByExchange, intervalMarks, liveLegs, periodAverage, resolveDirection, symbolsByExchange,
 } from "./pairAnalysisModel";
 import { arbitragePath, findPairRow, parsePairParams, parseTab, readPairRouteState } from "./pairRoute";
 
@@ -82,13 +82,14 @@ export function usePairAnalysis() {
 
   const periodDays = TIME_RANGES.find((range) => range.value === timeRange)?.days ?? 1;
   const now = Date.now();
+  const periodStart = now - periodDays * DAY_MS;
   const historyLegs = buildHistoryLegs({
     direction,
     live: liveLegs(fundingRow),
     saved: routeState.legs,
     history: history.data,
     symbol: pair.symbol,
-    periodStart: now - periodDays * DAY_MS,
+    periodStart,
     now,
   });
   const periodLabel = PERIODS.find((period) => period.days === periodDays)?.label;
@@ -97,6 +98,7 @@ export function usePairAnalysis() {
     tab, validPair, coin, exchanges,
     panelRow, panelLoading, direction, goBack,
     history, chartHistory, aprStats, historyLegs,
+    intervalMarks: intervalMarks({ legs: historyLegs, history: history.data, exchanges, periodStart, now }),
     intervalHoursByExchange: intervalHoursByExchange(historyLegs),
     currentRates: currentRates(fundingRows.data, pair.symbol, exchanges),
     currentUpdatedAt: fundingRows.updatedAt || undefined,

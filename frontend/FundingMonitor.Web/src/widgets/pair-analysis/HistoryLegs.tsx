@@ -33,14 +33,3 @@ export function HistoryLegs({ legs }: { legs: readonly HistoryLeg[] }) {
     </p>
   );
 }
-
-/** Quiet line over the chart when a leg's interval changed in the period; the live row shows the rest. */
-export function IntervalNotes({ legs }: { legs: readonly HistoryLeg[] }) {
-  const changed = legs.filter(({ intervalChanges }) => intervalChanges.length > 0);
-  if (changed.length === 0) return null;
-  return (
-    <p className="mb-1 panel-caption text-[var(--tg-text-tertiary)]">
-      {changed.map(({ exchange, intervalChanges }) => `Интервал ${exchange} менялся: ${formatIntervalChanges(intervalChanges)}`).join(" · ")}
-    </p>
-  );
-}
