@@ -124,7 +124,7 @@ export function DashboardPage() {
                     <p><span className="text-[var(--tg-positive)]">MAX</span> / <span className="text-[var(--tg-negative)]">MAX</span> — ставка у лимита биржи: получающая / платящая нога; <span className="text-[var(--tg-warning)]">MAX</span> — обе ставки у лимитов, спред зажат. Лимит виден в подсказке ставки</p>
                     <p><span className="text-[var(--tg-positive)]">⇄</span> — обе ноги получают фандинг</p>
                     <p><span className="text-[var(--tg-negative)]">NEW</span> — истории меньше 3 дней</p>
-                    <p><strong>+2 пары</strong> — у монеты есть другие связки бирж, нажмите, чтобы раскрыть.</p>
+                    <p><strong>+2 пары</strong> — у монеты есть другие связки бирж, нажмите, чтобы раскрыть. Пары одной монеты объединяет серая полоса слева.</p>
                     <p className="pt-1 font-semibold">Прочее</p>
                     <p><span className="text-[var(--tg-warning)]">⚠ 1 мин</span> у биржи — её данные давно не обновлялись, цене и спреду нельзя доверять.</p>
                     <p>Клик по строке открывает анализ пары: графики и историю выплат. Синяя полоса слева — последняя открытая пара.</p>

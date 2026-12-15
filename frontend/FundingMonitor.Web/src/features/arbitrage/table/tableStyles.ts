@@ -4,6 +4,21 @@ import { formatPercent } from "../../../shared/lib/format";
 export const cellBorder = { borderColor: "var(--tg-border)" };
 /** Between the short and long rows of one pair: barely visible, so pairs read as units. */
 export const innerBorder = { borderColor: "color-mix(in srgb, var(--tg-border) 35%, transparent)" };
+/** Between pairs of one expanded coin: softer than between coins, so the group reads as one block. */
+export const groupBorder = { borderColor: "color-mix(in srgb, var(--tg-border) 60%, transparent)" };
+/**
+ * Bar down the left of the symbol cell. With `joined` the background, unlike an inset shadow,
+ * also covers the bottom border, so the bars of an expanded coin's pairs join into one line;
+ * the last pair stops above its line and leaves a gap before the next coin.
+ */
+export function symbolBar(color: string, width: number, joined = false) {
+  return {
+    backgroundImage: `linear-gradient(${color}, ${color})`,
+    backgroundSize: `${width}px 100%`,
+    backgroundRepeat: "no-repeat",
+    backgroundOrigin: joined ? "border-box" : "padding-box",
+  };
+}
 export type CellBorder = typeof cellBorder;
 
 export const QUIET_TEXT = { color: "var(--tg-text-tertiary)" };

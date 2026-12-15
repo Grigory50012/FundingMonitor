@@ -105,6 +105,19 @@ export function intervalChanges(payments: readonly number[], periodStart: number
   return changes;
 }
 
+/**
+ * The last interval two gaps in a row agree on: the leg's real schedule. A one-off gap, such as a
+ * missed payment or the short transitional payment when an exchange switches interval, is not one.
+ */
+export function confirmedInterval(payments: readonly number[]): number | undefined {
+  let confirmed: number | undefined;
+  for (let index = 2; index < payments.length; index++) {
+    const gap = payments[index] - payments[index - 1];
+    if (gap === payments[index - 1] - payments[index - 2]) confirmed = gap;
+  }
+  return confirmed;
+}
+
 /** Short and Long legs for the history: link, current interval and its changes over the period. */
 export function buildHistoryLegs({ direction, live, saved, history, symbol, periodStart, now }: {
   direction: Direction | null;
@@ -132,7 +145,11 @@ export function buildHistoryLegs({ direction, live, saved, history, symbol, peri
     const nextFundingTime = liveLeg?.nextFundingTime ? Date.parse(liveLeg.nextFundingTime) : NaN;
     if (liveLeg?.intervalHours != null && lastMinutes != null && lastMinutes !== liveLeg.intervalHours * 60 &&
       Number.isFinite(nextFundingTime) && nextFundingTime > (payments.at(-1) ?? 0) * MINUTE_MS) {
-      changes.push({ ts: nextFundingTime, fromMinutes: lastMinutes, toMinutes: liveLeg.intervalHours * 60, announced: true });
+      // "From" is the schedule, not the last gap: Binance paid 19:00 → 00:00 (5 h) when moving from 8 h to 1 h.
+      const fromMinutes = confirmedInterval(payments) ?? lastMinutes;
+      if (fromMinutes !== liveLeg.intervalHours * 60) {
+        changes.push({ ts: nextFundingTime, fromMinutes, toMinutes: liveLeg.intervalHours * 60, announced: true });
+      }
     }
     return {
       ...leg,

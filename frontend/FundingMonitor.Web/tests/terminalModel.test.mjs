@@ -36,23 +36,42 @@ test("costs are fees in and out minus the entry spread", () => {
   close(result.costUsd, result.entryFeesUsd * 2 - result.entrySpreadUsd);
 });
 
-test("the next payment adds both legs paying in the same second", () => {
-  const result = model.calculateEntry(fight, { sizeUsd: 1400, takerFeePercent: {} });
-  assert.equal(result.nextPayment.timeMs, Date.parse("2026-12-11T16:00:00Z"));
-  // short receives 0.0264% of 1400, long pays 0.005% of 1400
-  close(result.nextPayment.usd, 1400 * (0.000264 - 0.00005));
+test("each leg pays on its own notional and schedule", () => {
+  // EWY on 2026-12-15: Binance moved to hourly payments, Bybit pays every 8 h.
+  const ewy = {
+    ...fight, symbolA: "EWY-USDT", symbolB: "EWY-USDT",
+    bidPriceA: 140.6, askPriceA: 140.61, bidPriceB: 131.59, askPriceB: 131.6,
+    fundingRateA: -0.000228, fundingRateB: -0.025, fundingIntervalHoursA: 1, fundingIntervalHoursB: 8,
+    nextFundingTimeA: "2026-12-14T23:00:00Z", nextFundingTimeB: "2026-12-15T00:00:00Z", aprSpread: 2537.8,
+  };
+  const result = model.calculateEntry(ewy, { sizeUsd: 4100, takerFeePercent: {} });
+  const [short, long] = result.legs;
+  close(short.notionalUsd, result.coins * 140.6); close(long.notionalUsd, result.coins * 131.6);
+  close(short.nextPaymentUsd, -0.000228 * short.notionalUsd);
+  close(long.nextPaymentUsd, 0.025 * long.notionalUsd);
+  close(short.dailyUsd, short.nextPaymentUsd * 24); close(long.dailyUsd, long.nextPaymentUsd * 3);
+  // The payments add up to the day; the pair APR on 4100 $ would overstate it, as the long is smaller.
+  close(result.payback.current.dailyUsd, short.dailyUsd + long.dailyUsd);
+  assert.ok(result.payback.current.dailyUsd < 4100 * 2537.8 / 365 / 100);
+});
+
+test("without an interval the day falls back to the pair APR on the leg size", () => {
+  const result = model.calculateEntry({ ...fight, fundingIntervalHoursB: null }, { sizeUsd: 1400, takerFeePercent: {} });
+  assert.equal(result.legs[1].dailyUsd, null);
+  close(result.payback.current.dailyUsd, 1400 * 46.9 / 365 / 100);
 });
 
 test("payback by current rates and by the 3-day spread; missing history gives null", () => {
   const result = model.calculateEntry(fight, { sizeUsd: 1400, takerFeePercent: { Binance: 0.05, Bybit: 0.11 } });
-  close(result.payback.current.dailyUsd, 1400 * 46.9 / 365 / 100);
+  close(result.payback.current.dailyUsd, 1400 * (0.000264 - 0.00005) * 6);
+  close(result.payback.days3.dailyUsd, 1400 * 106.6 / 365 / 100);
   close(result.payback.current.hours, result.costUsd / result.payback.current.dailyUsd * 24);
   assert.ok(result.payback.days3.hours < result.payback.current.hours);
   assert.equal(result.payback.days7, null);
 });
 
 test("a negative spread APR never pays back; a free entry pays back at once", () => {
-  const losing = model.calculateEntry({ ...fight, aprSpread: -10 }, { sizeUsd: 1400, takerFeePercent: {} });
+  const losing = model.calculateEntry({ ...fight, fundingRateA: 0.00001, fundingRateB: 0.0002, aprSpread: -10 }, { sizeUsd: 1400, takerFeePercent: {} });
   assert.equal(losing.payback.current.hours, null);
   const free = model.calculateEntry({ ...fight, bidPriceA: 0.04 }, { sizeUsd: 1400, takerFeePercent: { Binance: 0, Bybit: 0 } });
   assert.equal(free.payback.current.hours, 0);

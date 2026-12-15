@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/historical-rates/spreadSe
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { buildSpreadSeries, buildCumulativeSeries, paymentIntervals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { buildSpreadSeries, buildCumulativeSeries, intervalTransitions, paymentIntervals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 const HOUR = 3_600_000;
 const T0 = Date.parse("2026-12-01T00:00:00Z");
@@ -85,4 +85,24 @@ test("cumulative total equals the APR table's Σshort − Σlong", () => {
   const points = buildCumulativeSeries(short, long, T0 - HOUR);
 
   close(points.at(-1).total, (0.02 - 0.01 + 0.03 + 0.01) - (0.005 + 0.005 - 0.002 + 0.001));
+});
+
+test("interval transitions: the one-off payment between two schedules", () => {
+  // Binance EWY: 8 h payments, one after 5 h, then hourly (the live interval for the last one).
+  assert.deepEqual(intervalTransitions([8, 8, 5], 1), [null, null, { fromHours: 8, toHours: 1 }]);
+  assert.deepEqual(intervalTransitions([8, 8, 5, 1, 1]), [null, null, { fromHours: 8, toHours: 1 }, null, null]);
+  // A plain switch has no bridging payment, and a hole between equal intervals is no transition.
+  assert.deepEqual(intervalTransitions([8, 8, 4, 4]), [null, null, null, null]);
+  assert.deepEqual(intervalTransitions([4, 4, 6, 4], 4), [null, null, null, null]);
+  assert.deepEqual(intervalTransitions([8, 5], null), [null, null]);
+});
+
+test("spread legs carry the transition of their payment", () => {
+  const short = [0, 8, 16, 21].map((hour) => ({ ts: hour * HOUR, rate: -0.0173 }));
+  const long = [0, 8, 16].map((hour) => ({ ts: hour * HOUR, rate: -2.5 }));
+  const points = buildSpreadSeries(short, long, { short: 1, long: 8 });
+  const last = points.at(-1);
+  assert.equal(last.short.intervalHours, 5);
+  assert.deepEqual(last.short.transition, { fromHours: 8, toHours: 1 });
+  assert.equal(last.long.transition, null);
 });

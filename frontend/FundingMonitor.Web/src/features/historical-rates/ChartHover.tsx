@@ -12,6 +12,8 @@ export type TooltipRow = {
   rate?: number;
   apr?: number | null;
   interval?: number | null;
+  /** The payment bridged two schedules; `interval` is how long it accrued. */
+  transition?: { fromHours: number; toHours: number } | null;
   note?: string | false | null;
   /** Replaces the rate / APR / note cells. */
   cells?: [React.ReactNode, React.ReactNode, React.ReactNode];
@@ -92,7 +94,7 @@ function HoverTooltip({ view, tooltipRef }: { view: HoverView; tooltipRef: React
         {view.subtitle && <span className="ml-2 text-[11px] text-[var(--tg-text-secondary)]">{view.subtitle}</span>}
       </div>
       <div className="grid grid-cols-[auto_auto_auto_auto] items-baseline gap-x-2 gap-y-1">
-        {view.rows.map(({ key, label, color, rate, apr, interval, note, cells }) => (
+        {view.rows.map(({ key, label, color, rate, apr, interval, transition, note, cells }) => (
           <React.Fragment key={key}>
             <span className="whitespace-nowrap" style={{ color }}>{label}</span>
             {cells ? (
@@ -107,7 +109,9 @@ function HoverTooltip({ view, tooltipRef }: { view: HoverView; tooltipRef: React
                 <span className="whitespace-nowrap text-right">{apr == null ? "—" : formatApr(apr)}</span>
                 <span className="whitespace-nowrap text-right text-[11px] text-[var(--tg-text-secondary)]">
                   {note}
-                  {interval != null && interval > 0 && ` · ${formatNumber(interval)}ч`}
+                  {interval != null && interval > 0 && (transition
+                    ? ` · за ${formatNumber(interval)}ч · переход ${formatNumber(transition.fromHours)}ч → ${formatNumber(transition.toHours)}ч`
+                    : ` · ${formatNumber(interval)}ч`)}
                 </span>
               </>
             ) : <span className="col-span-3 text-right text-[var(--tg-text-secondary)]">нет данных</span>}

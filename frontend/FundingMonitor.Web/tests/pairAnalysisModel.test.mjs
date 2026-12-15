@@ -59,6 +59,39 @@ test("history legs: Short then Long, interval from the live row, link fallbacks"
   assert.deepEqual(legs[1].intervalChanges, []);
 });
 
+test("confirmed interval: the last gap two gaps in a row agree on", () => {
+  assert.equal(model.confirmedInterval(minutes(0, 8, 16, 24, 29)), 480);
+  assert.equal(model.confirmedInterval(minutes(0, 8, 16, 17, 18)), 60);
+  assert.equal(model.confirmedInterval(minutes(0, 8)), undefined);
+});
+
+test("an announced change starts from the schedule, not a transitional gap", () => {
+  // Binance EWY: 8 h payments, then 00:00 five hours after 19:00, then hourly from 01:00.
+  const [leg] = model.buildHistoryLegs({
+    direction: { short: "Binance", long: "Bybit" },
+    live: [{ exchange: "Binance", symbol: "X-USDT", url: "u", intervalHours: 1, nextFundingTime: new Date(T0 + 30 * HOUR).toISOString() }],
+    saved: undefined,
+    history: payments("Binance", 0, 8, 16, 24, 29),
+    symbol: "X-USDT",
+    periodStart: T0,
+    now: T0 + 29.5 * HOUR,
+  });
+  assert.deepEqual(leg.intervalChanges, [{ ts: T0 + 30 * HOUR, fromMinutes: 480, toMinutes: 60, announced: true }]);
+});
+
+test("a missed payment is not announced as a change when the schedule stays", () => {
+  const [leg] = model.buildHistoryLegs({
+    direction: { short: "Binance", long: "Bybit" },
+    live: [{ exchange: "Binance", symbol: "X-USDT", url: "u", intervalHours: 8, nextFundingTime: new Date(T0 + 40 * HOUR).toISOString() }],
+    saved: undefined,
+    history: payments("Binance", 0, 8, 16, 32),
+    symbol: "X-USDT",
+    periodStart: T0,
+    now: T0 + 33 * HOUR,
+  });
+  assert.deepEqual(leg.intervalChanges, []);
+});
+
 test("an interval the exchange reports before any payment is an announced change", () => {
   const [leg] = model.buildHistoryLegs({
     direction: { short: "Binance", long: "OKX" },
