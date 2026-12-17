@@ -140,15 +140,22 @@ export function buildHistoryLegs({ direction, live, saved, history, symbol, peri
     const lastMinutes = payments.length > 1 ? payments[payments.length - 1] - payments[payments.length - 2] : undefined;
     const tableHours = liveLeg?.intervalHours ?? savedLeg?.intervalHours;
     const currentMinutes = tableHours != null ? tableHours * 60 : lastMinutes;
-    const changes = intervalChanges(payments, periodStart);
+    const liveMinutes = liveLeg?.intervalHours != null ? liveLeg.intervalHours * 60 : undefined;
+    const nextMinute = liveLeg?.nextFundingTime ? Math.round(Date.parse(liveLeg.nextFundingTime) / MINUTE_MS) : NaN;
+    const lastPayment = payments.at(-1);
+    // The next payment the exchange reports is one more gap: OKX NES paid hourly until 19:00, then 23:00
+    // with 03:00 next, so the 4 h interval is confirmed at 23:00 rather than at 03:00.
+    const nextOnSchedule = liveMinutes != null && lastPayment != null && nextMinute - lastPayment === liveMinutes;
+    const changes = intervalChanges(nextOnSchedule ? [...payments, nextMinute] : payments, periodStart);
     // The exchange already reports a new interval that no payment has shown yet.
-    const nextFundingTime = liveLeg?.nextFundingTime ? Date.parse(liveLeg.nextFundingTime) : NaN;
-    if (liveLeg?.intervalHours != null && lastMinutes != null && lastMinutes !== liveLeg.intervalHours * 60 &&
-      Number.isFinite(nextFundingTime) && nextFundingTime > (payments.at(-1) ?? 0) * MINUTE_MS) {
+    if (liveMinutes != null && lastMinutes != null && lastMinutes !== liveMinutes &&
+      Number.isFinite(nextMinute) && nextMinute > (lastPayment ?? 0)) {
       // "From" is the schedule, not the last gap: Binance paid 19:00 → 00:00 (5 h) when moving from 8 h to 1 h.
       const fromMinutes = confirmedInterval(payments) ?? lastMinutes;
-      if (fromMinutes !== liveLeg.intervalHours * 60) {
-        changes.push({ ts: nextFundingTime, fromMinutes, toMinutes: liveLeg.intervalHours * 60, announced: true });
+      // The mark sits where the new schedule starts, as a confirmed change does: at the last payment when the
+      // next one is already on the new interval, else at the next (transitional) payment.
+      if (fromMinutes !== liveMinutes) {
+        changes.push({ ts: (nextOnSchedule ? lastPayment : nextMinute) * MINUTE_MS, fromMinutes, toMinutes: liveMinutes, announced: true });
       }
     }
     return {

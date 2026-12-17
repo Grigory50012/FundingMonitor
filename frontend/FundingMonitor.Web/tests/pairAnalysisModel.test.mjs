@@ -76,7 +76,25 @@ test("an announced change starts from the schedule, not a transitional gap", () 
     periodStart: T0,
     now: T0 + 29.5 * HOUR,
   });
-  assert.deepEqual(leg.intervalChanges, [{ ts: T0 + 30 * HOUR, fromMinutes: 480, toMinutes: 60, announced: true }]);
+  // 01:00 is already on the hourly schedule, so it starts after 00:00, where history would confirm it.
+  assert.deepEqual(leg.intervalChanges, [{ ts: T0 + 29 * HOUR, fromMinutes: 480, toMinutes: 60, announced: true }]);
+});
+
+test("the first payment on a longer interval and the reported next one confirm the change", () => {
+  // OKX NES: hourly until 19:00, then 23:00, and the exchange reports 4 h with 03:00 next.
+  const leg = (paid, next) => model.buildHistoryLegs({
+    direction: { short: "OKX", long: "Bybit" },
+    live: [{ exchange: "OKX", symbol: "NES-USDT", url: "u", intervalHours: 4, nextFundingTime: new Date(T0 + next * HOUR).toISOString() }],
+    saved: undefined,
+    history: payments("OKX", ...paid),
+    symbol: "NES-USDT",
+    periodStart: T0,
+    now: T0 + paid.at(-1) * HOUR + 30 * MINUTE,
+  })[0];
+  const change = { ts: T0 + 19 * HOUR, fromMinutes: 60, toMinutes: 240 };
+  assert.deepEqual(leg([16, 17, 18, 19], 23).intervalChanges, [{ ...change, announced: true }]);
+  assert.deepEqual(leg([16, 17, 18, 19, 23], 27).intervalChanges, [{ ...change, announced: false }]);
+  assert.deepEqual(leg([16, 17, 18, 19, 23, 27], 31).intervalChanges, [{ ...change, announced: false }]);
 });
 
 test("a missed payment is not announced as a change when the schedule stays", () => {
