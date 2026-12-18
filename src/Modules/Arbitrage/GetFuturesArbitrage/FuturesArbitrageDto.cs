@@ -25,4 +25,6 @@ public sealed record FuturesArbitrageDto(
     decimal? Volume24hUsdA = null,
     decimal? Volume24hUsdB = null,
     decimal? OpenInterestUsdA = null,
-    decimal? OpenInterestUsdB = null);
+    decimal? OpenInterestUsdB = null,
+    DateTimeOffset? DelistingOnUtcA = null,
+    DateTimeOffset? DelistingOnUtcB = null);

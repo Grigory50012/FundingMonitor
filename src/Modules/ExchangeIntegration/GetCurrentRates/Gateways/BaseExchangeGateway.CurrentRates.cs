@@ -16,7 +16,8 @@ internal abstract partial class BaseExchangeGateway
         decimal? volume24hUsd = null,
         decimal? openInterestUsd = null,
         decimal? fundingRateCap = null,
-        decimal? fundingRateFloor = null)
+        decimal? fundingRateFloor = null,
+        InstrumentStatus? instrument = null)
     {
         var validQuote = bidPrice is > 0m && askPrice is > 0m && bidPrice <= askPrice;
         return new(
@@ -33,7 +34,18 @@ internal abstract partial class BaseExchangeGateway
             openInterestUsd is >= 0m ? openInterestUsd : null,
             // Limits of the funding rate per payment: a positive cap and a negative floor.
             fundingRateCap is > 0m ? fundingRateCap : null,
-            fundingRateFloor is < 0m ? fundingRateFloor : null);
+            fundingRateFloor is < 0m ? fundingRateFloor : null,
+            instrument?.DelistingOnUtc);
+    }
+
+    /// <summary>
+    /// Whether the symbol is listed as trading. An unknown catalog or a symbol missing from it (listed
+    /// after the last read) counts as trading, so a failed instrument request hides nothing.
+    /// </summary>
+    protected static bool IsTrading(IReadOnlyDictionary<string, InstrumentStatus>? catalog, string symbol, out InstrumentStatus? state)
+    {
+        state = catalog is not null && catalog.TryGetValue(symbol, out var known) ? known : null;
+        return state?.Trading ?? true;
     }
 
     /// <summary>Converts an amount in coins to USD at the given price; null when either is unknown.</summary>

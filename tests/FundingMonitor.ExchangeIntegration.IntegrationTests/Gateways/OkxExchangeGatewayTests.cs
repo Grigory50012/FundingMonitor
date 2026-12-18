@@ -28,6 +28,33 @@ public sealed class OkxExchangeGatewayTests
         Assert.Equal(0.01m, rate.FundingRateCap);
         Assert.Equal(-0.01m, rate.FundingRateFloor);
         Assert.Contains("/api/v5/public/funding-rate?instId=ANY", server.Requests);
+        Assert.Null(rate.DelistingOnUtc);
+    }
+
+    [Fact]
+    public async Task GetCurrentRatesAsync_Instruments_DropsNotLiveSwapsAndReadsExpiry()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        var delisting = new DateTimeOffset(2026, 9, 9, 9, 0, 0, TimeSpan.Zero);
+        var next = GatewayAssertions.NextFundingTime;
+        server.Respond("/api/v5/public/instruments", $$"""
+            {"code":"0","msg":"","data":[
+              {"instType":"SWAP","instId":"BTC-USDT-SWAP","ctType":"linear","settleCcy":"USDT","expTime":"{{delisting.ToUnixTimeMilliseconds()}}","state":"live"},
+              {"instType":"SWAP","instId":"EWY-USDT-SWAP","ctType":"linear","settleCcy":"USDT","expTime":"","state":"rebase"}]}
+            """);
+        server.Respond("/api/v5/public/funding-rate", $$"""
+            {"code":"0","msg":"","data":[
+              {"instType":"SWAP","instId":"BTC-USDT-SWAP","fundingRate":"0.001","fundingTime":"{{next.ToUnixTimeMilliseconds()}}","nextFundingTime":"{{next.AddHours(8).ToUnixTimeMilliseconds()}}","ts":"0"},
+              {"instType":"SWAP","instId":"EWY-USDT-SWAP","fundingRate":"0.001","fundingTime":"{{next.ToUnixTimeMilliseconds()}}","nextFundingTime":"{{next.AddHours(8).ToUnixTimeMilliseconds()}}","ts":"0"}]}
+            """);
+
+        var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        var rate = Assert.Single(result.Value!);
+        Assert.Equal(Symbol.Create("BTC-USDT"), rate.Symbol);
+        Assert.Equal(delisting, rate.DelistingOnUtc);
     }
 
     [Fact]

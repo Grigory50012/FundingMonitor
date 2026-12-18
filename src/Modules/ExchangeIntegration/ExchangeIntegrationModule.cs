@@ -35,6 +35,7 @@ public static class ExchangeIntegrationModule
             CreateRestOptions(new OKXRestOptions { Environment = OKXEnvironment.Live })));
 
         services.AddSingleton<BinanceMarketDataCache>();
+        services.AddSingleton<InstrumentCatalogCache>();
         services.AddScoped<IExchangeGateway, BinanceExchangeGateway>();
         services.AddScoped<IExchangeGateway, BybitExchangeGateway>();
         services.AddScoped<IExchangeGateway, OkxExchangeGateway>();

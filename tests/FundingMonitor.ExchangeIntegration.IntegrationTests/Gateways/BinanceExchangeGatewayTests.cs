@@ -22,12 +22,13 @@ public sealed class BinanceExchangeGatewayTests
 
         var rate = await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/fapi/v1/premiumIndex");
         // Open interest is read in the background, one symbol per request.
-        Assert.Equal(4, server.Requests.Count(path => !path.StartsWith("/fapi/v1/openInterest", StringComparison.Ordinal)));
+        Assert.Equal(5, server.Requests.Count(path => !path.StartsWith("/fapi/v1/openInterest", StringComparison.Ordinal)));
         Assert.Contains("/fapi/v1/ticker/bookTicker", server.Requests);
         Assert.Contains("/fapi/v1/ticker/24hr", server.Requests);
         Assert.Equal(5000m, rate.Volume24hUsd);
         Assert.Equal(0.01m, rate.FundingRateCap);
         Assert.Equal(-0.01m, rate.FundingRateFloor);
+        Assert.Null(rate.DelistingOnUtc);
     }
 
     [Fact]
@@ -157,6 +158,66 @@ public sealed class BinanceExchangeGatewayTests
     }
 
     [Fact]
+    public async Task GetCurrentRatesAsync_Instruments_DropsStoppedSymbolsAndReadsDelisting()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        var delisting = new DateTimeOffset(2026, 9, 9, 9, 0, 0, TimeSpan.Zero);
+        var next = GatewayAssertions.NextFundingTime.ToUnixTimeMilliseconds();
+        var time = GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds();
+        server.Respond("/fapi/v1/premiumIndex", $$"""
+            [{"symbol":"BTCUSDT","markPrice":"100","lastFundingRate":"0.001","nextFundingTime":{{next}},"time":{{time}}},
+             {"symbol":"ETHUSDT","markPrice":"10","lastFundingRate":"0.001","nextFundingTime":{{next}},"time":{{time}}},
+             {"symbol":"SOLUSDT","markPrice":"5","lastFundingRate":"0.001","nextFundingTime":{{next}},"time":{{time}}}]
+            """);
+        server.Respond("/fapi/v1/fundingInfo", """
+            [{"symbol":"BTCUSDT","fundingIntervalHours":8},{"symbol":"ETHUSDT","fundingIntervalHours":8},{"symbol":"SOLUSDT","fundingIntervalHours":8}]
+            """);
+        server.Respond("/fapi/v1/exchangeInfo", ExchangeInfo(
+            ("BTCUSDT", "TRADING", delisting.ToUnixTimeMilliseconds()),
+            ("ETHUSDT", "SETTLING", 1735635600000),
+            ("SOLUSDT", "PENDING_TRADING", 4133404800000)));
+
+        var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        var rate = Assert.Single(result.Value!);
+        Assert.Equal(Symbol.Create("BTC-USDT"), rate.Symbol);
+        Assert.Equal(delisting, rate.DelistingOnUtc);
+    }
+
+    [Fact]
+    public async Task GetCurrentRatesAsync_InstrumentsFail_KeepsEverySymbol()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        server.Respond("/fapi/v1/exchangeInfo", "{}", HttpStatusCode.ServiceUnavailable);
+
+        var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        Assert.Null(Assert.Single(result.Value!).DelistingOnUtc);
+    }
+
+    [Fact]
+    public async Task GetCurrentRatesAsync_Instruments_ReadOncePerRefreshInterval()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        var time = new MutableTimeProvider(GatewayAssertions.ObservedOnUtc);
+        var instruments = new InstrumentCatalogCache(time, NullLogger<InstrumentCatalogCache>.Instance);
+        var token = TestContext.Current.CancellationToken;
+
+        await CreateGateway(server, instruments: instruments).GetCurrentRatesAsync(token);
+        await CreateGateway(server, instruments: instruments).GetCurrentRatesAsync(token);
+        Assert.Equal(1, server.CountRequests("/fapi/v1/exchangeInfo"));
+
+        time.Now += InstrumentCatalogCache.RefreshInterval;
+        await CreateGateway(server, instruments: instruments).GetCurrentRatesAsync(token);
+        Assert.Equal(2, server.CountRequests("/fapi/v1/exchangeInfo"));
+    }
+
+    [Fact]
     public async Task GetCurrentRatesAsync_CancelledByCaller_ThrowsWithoutWarning()
     {
         await using var server = CreateServer();
@@ -226,10 +287,18 @@ public sealed class BinanceExchangeGatewayTests
         server.Respond("/fapi/v1/fundingInfo", """
             [{"symbol":"BTCUSDT","adjustedFundingRateCap":"0.01","adjustedFundingRateFloor":"-0.01","fundingIntervalHours":8,"disclaimer":false}]
             """);
+        server.Respond("/fapi/v1/exchangeInfo", ExchangeInfo(("BTCUSDT", "TRADING", 4133404800000)));
     }
 
+    /// <summary>exchangeInfo with the given symbols: name, status and delivery date in Unix milliseconds.</summary>
+    private static string ExchangeInfo(params (string Symbol, string Status, long DeliveryDate)[] symbols) =>
+        "{\"timezone\":\"UTC\",\"serverTime\":1788782400000,\"rateLimits\":[],\"exchangeFilters\":[],\"assets\":[],\"symbols\":[" +
+        string.Join(",", symbols.Select(item =>
+            $"{{\"symbol\":\"{item.Symbol}\",\"pair\":\"{item.Symbol}\",\"contractType\":\"PERPETUAL\",\"deliveryDate\":{item.DeliveryDate},\"onboardDate\":1569398400000,\"status\":\"{item.Status}\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"marginAsset\":\"USDT\",\"filters\":[],\"orderTypes\":[],\"timeInForce\":[]}}")) +
+        "]}";
+
     private static BinanceExchangeGateway CreateGateway(StubHttpServer server, ILogger<BinanceExchangeGateway>? logger = null,
-        BinanceMarketDataCache? cache = null)
+        BinanceMarketDataCache? cache = null, InstrumentCatalogCache? instruments = null)
     {
         var address = server.BaseAddress.ToString().TrimEnd('/');
         var environment = BinanceEnvironment.CreateCustom(
@@ -247,6 +316,7 @@ public sealed class BinanceExchangeGatewayTests
         return new BinanceExchangeGateway(
             client,
             cache ?? new BinanceMarketDataCache(TimeProvider.System, NullLogger<BinanceMarketDataCache>.Instance),
+            instruments ?? new InstrumentCatalogCache(TimeProvider.System, NullLogger<InstrumentCatalogCache>.Instance),
             new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? NullLogger<BinanceExchangeGateway>.Instance);
     }

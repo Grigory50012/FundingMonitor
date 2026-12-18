@@ -8,14 +8,17 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 internal sealed partial class BybitExchangeGateway : BaseExchangeGateway
 {
     private readonly BybitRestClient _client;
+    private readonly InstrumentCatalogCache _instruments;
 
     public BybitExchangeGateway(
         BybitRestClient client,
+        InstrumentCatalogCache instruments,
         TimeProvider timeProvider,
         ILogger<BybitExchangeGateway> logger)
         : base(timeProvider, logger)
     {
         _client = client;
+        _instruments = instruments;
     }
 
     public override ExchangeId Exchange { get; } = ExchangeId.Parse("Bybit");

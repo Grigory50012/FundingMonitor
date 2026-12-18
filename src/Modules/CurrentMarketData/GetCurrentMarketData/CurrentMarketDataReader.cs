@@ -34,5 +34,6 @@ internal sealed class CurrentMarketDataReader(CurrentMarketDataStore store) : IC
         quote.Volume24hUsd,
         quote.OpenInterestUsd,
         quote.FundingRateCap,
-        quote.FundingRateFloor);
+        quote.FundingRateFloor,
+        quote.DelistingOnUtc);
 }

@@ -12,16 +12,23 @@ internal sealed partial class BybitExchangeGateway
             "GetCurrentRates",
             async token =>
             {
+                var instrumentsTask = GetInstrumentsAsync(token);
                 var result = await _client.V5Api.ExchangeData.GetLinearInverseTickersAsync(
                     Category.Linear,
                     ct: token);
                 EnsureSuccess(result);
+                var instruments = await instrumentsTask;
 
                 var data = result.Data
                            ?? throw new InvalidOperationException("Bybit returned no ticker data.");
-                return data.List
-                    .Where(item => ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
-                    .Select(item => CreateCurrentRate(
+                var rates = new List<CurrentRateSnapshot>(data.List.Length);
+                foreach (var item in data.List)
+                {
+                    if (!ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
+                        continue;
+                    if (!IsTrading(instruments, item.Symbol, out var instrument))
+                        continue;
+                    rates.Add(CreateCurrentRate(
                         item.Symbol,
                         item.MarkPrice,
                         item.FundingRate,
@@ -35,8 +42,42 @@ internal sealed partial class BybitExchangeGateway
                         item.SingleOpenInterestValue ?? item.OpenInterestValue / 2m,
                         // Bybit gives one cap for both directions.
                         item.FundingCap,
-                        -item.FundingCap))
-                    .ToArray();
+                        -item.FundingCap,
+                        instrument));
+                }
+
+                return rates;
             },
             cancellationToken);
+
+    /// <summary>Bybit statuses of a contract that is not traded: not opened yet, settling or closed.</summary>
+    private static readonly HashSet<SymbolStatus> StoppedStatuses =
+        [SymbolStatus.PendingOpen, SymbolStatus.Settling, SymbolStatus.Delivering, SymbolStatus.Closed];
+
+    /// <summary>
+    /// Status and delivery time of every linear symbol, read every few minutes, up to 1000 per page.
+    /// A perpetual has delivery time 0 until a delisting is announced.
+    /// </summary>
+    private Task<IReadOnlyDictionary<string, InstrumentStatus>?> GetInstrumentsAsync(CancellationToken cancellationToken) =>
+        _instruments.GetAsync(Exchange, () => GetOptionalAsync("GetInstruments", async () =>
+        {
+            var states = new Dictionary<string, InstrumentStatus>(StringComparer.OrdinalIgnoreCase);
+            string? cursor = null;
+            for (var page = 1; page <= 10; page++)
+            {
+                var response = await _client.V5Api.ExchangeData.GetLinearInverseSymbolsAsync(
+                    Category.Linear, limit: 1000, cursor: cursor, ct: cancellationToken);
+                EnsureSuccess(response);
+                var data = response.Data ?? throw new InvalidOperationException("Bybit returned no instruments.");
+                foreach (var item in data.List)
+                    states[item.Name] = new InstrumentStatus(
+                        !StoppedStatuses.Contains(item.Status),
+                        InstrumentCatalogCache.AsDelisting(item.DeliveryTime is { } time ? AsUtc(time) : null));
+                cursor = data.NextPageCursor;
+                if (string.IsNullOrEmpty(cursor))
+                    break;
+            }
+
+            return states;
+        }, cancellationToken), cancellationToken);
 }

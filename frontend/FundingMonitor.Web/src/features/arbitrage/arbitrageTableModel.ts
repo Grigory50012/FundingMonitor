@@ -1,7 +1,7 @@
 const SWAPPED_FIELDS = [
   "exchange", "exchangeUrl", "symbol", "multiplier", "bidPrice", "askPrice", "fundingRate", "apr",
   "fundingIntervalHours", "payments", "nextFundingTime", "lastSeenOnUtc",
-  "volume24hUsd", "openInterestUsd", "fundingRateCap", "fundingRateFloor",
+  "volume24hUsd", "openInterestUsd", "fundingRateCap", "fundingRateFloor", "delistingOnUtc",
 ] as const;
 
 function legKey(field: (typeof SWAPPED_FIELDS)[number], leg: "A" | "B") {
@@ -173,7 +173,39 @@ type SignalRow = {
   fundingRateFloorA?: number | null;
   fundingRateCapB?: number | null;
   fundingRateFloorB?: number | null;
+} & DelistingRow;
+
+/** Legs of a funding or futures row with the settlement time of an announced delisting, if any. */
+type DelistingRow = {
+  exchangeA: string;
+  exchangeB: string;
+  shortExchange: string;
+  delistingOnUtcA?: string | null;
+  delistingOnUtcB?: string | null;
 };
+
+/** "19.12, 12:00" in the given time zone (the browser's by default). */
+function formatDateTime(iso: string, timeZone?: string) {
+  return new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone })
+    .format(new Date(iso));
+}
+
+/**
+ * "DEL" when an exchange announced the delisting of a leg's contract. Such a pair often looks like
+ * the best one (holders close, the price and the rate drift away from other exchanges), but a new
+ * position can no longer be opened there. Works for funding and futures rows.
+ */
+export function delistingSignal(row: DelistingRow, timeZone?: string): PairSignal | null {
+  const legs = [
+    { exchange: row.exchangeA, time: row.delistingOnUtcA },
+    { exchange: row.exchangeB, time: row.delistingOnUtcB },
+  ].filter((leg): leg is { exchange: string; time: string } => !!leg.time);
+  if (!legs.length) return null;
+  const lines = legs.map((leg) =>
+    `${leg.exchange === row.shortExchange ? "Short" : "Long"} ${leg.exchange}: делистинг контракта, расчёт ${formatDateTime(leg.time, timeZone)}`);
+  return { key: "delist", text: "DEL", tone: "bad", title: [...lines,
+    "До расчёта биржа обычно принимает только ордера на закрытие: новую позицию не открыть, а цена и ставка уходят от других бирж"].join("\n") };
+}
 
 /** A rate this close to the exchange's limit (share of the limit) counts as at the limit. */
 export const AT_LIMIT_SHARE = 0.95;
@@ -217,7 +249,7 @@ function rateLimitSignal(row: SignalRow): PairSignal | null {
 }
 
 /** Every sign has a fixed place, so signs do not jump between rows. */
-export const SIGNAL_ORDER = ["intervals", "price", "streak", "payback", "spike", "limit", "both", "new"] as const;
+export const SIGNAL_ORDER = ["intervals", "price", "streak", "delist", "payback", "spike", "limit", "both", "new"] as const;
 /** Signs most pairs have: they get fixed slots on the first line, kept empty when absent. */
 export const PRIMARY_SIGNALS: readonly string[] = ["intervals", "price", "streak"];
 const pct = (value: number, digits = 2) => `${value > 0 ? "+" : ""}${value.toFixed(digits).replace(".", ",")}%`;
@@ -283,6 +315,9 @@ export function pairSignals(row: SignalRow): PairSignal[] {
   if (row.fundingRateA > 0 && row.fundingRateB < 0) {
     signals.push({ key: "both", text: "⇄", tone: "good", title: "Обе ноги получают фандинг: Short при положительной ставке, Long при отрицательной" });
   }
+
+  const delisting = delistingSignal(row);
+  if (delisting) signals.push(delisting);
 
   if (row.historyDays != null && row.historyDays < 3) {
     signals.push({ key: "new", text: "NEW", tone: "bad",

@@ -1,5 +1,5 @@
 import { isFundingRow, type ArbitrageRow } from "../arbitrageRowModel";
-import { pairSignals, PRIMARY_SIGNALS, type PairSignal, type SignalTone } from "../arbitrageTableModel";
+import { delistingSignal, pairSignals, PRIMARY_SIGNALS, type PairSignal, type SignalTone } from "../arbitrageTableModel";
 
 const SIGNAL_COLORS: Record<SignalTone, string> = {
   good: "var(--tg-positive)",
@@ -22,10 +22,16 @@ function SignalMark({ signal }: { signal: PairSignal }) {
 /**
  * Road-sign hints under the symbol: red ones make the pair harder to trade, green ones easier.
  * Interval, price and streak signs sit in fixed slots on the first line (an empty slot keeps its
- * place), the rarer ones follow on the second line in a fixed order. Funding rows only.
+ * place), the rarer ones follow on the second line in a fixed order. Futures rows have only the
+ * delisting sign.
  */
 export function PairSignals({ row }: { row: ArbitrageRow }) {
-  if (!isFundingRow(row)) return null;
+  if (!isFundingRow(row)) {
+    const delisting = delistingSignal(row);
+    return delisting && (
+      <p className="mt-1 panel-caption font-semibold leading-tight"><SignalMark signal={delisting} /></p>
+    );
+  }
   const signals = pairSignals(row);
   if (signals.length === 0) return null;
   const byKey = new Map(signals.map((signal) => [signal.key, signal]));

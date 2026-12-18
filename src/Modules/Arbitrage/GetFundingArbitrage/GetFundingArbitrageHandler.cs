@@ -119,7 +119,9 @@ public sealed class GetFundingArbitrageHandler
             a.FundingRateCap,
             b.FundingRateCap,
             a.FundingRateFloor,
-            b.FundingRateFloor);
+            b.FundingRateFloor,
+            a.DelistingOnUtc,
+            b.DelistingOnUtc);
     }
 
     private static decimal? Round(decimal? value) => value is { } number ? Math.Round(number, 4) : null;

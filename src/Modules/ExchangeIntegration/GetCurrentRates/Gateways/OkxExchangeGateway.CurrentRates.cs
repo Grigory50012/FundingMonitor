@@ -32,7 +32,8 @@ internal sealed partial class OkxExchangeGateway
 
                 foreach (var rate in fundingRates)
                 {
-                    if (!swapSymbols.Contains(rate.Symbol))
+                    // Only listed swaps: the funding rates request covers every instrument type.
+                    if (!swapSymbols.TryGetValue(rate.Symbol, out var instrument) || !instrument.Trading)
                         continue;
                     var ticker = tickers.GetValueOrDefault(rate.Symbol);
                     var markPrice = markPrices.GetValueOrDefault(rate.Symbol);
@@ -48,7 +49,8 @@ internal sealed partial class OkxExchangeGateway
                         ToUsd(ticker?.QuoteVolume, ticker?.LastPrice ?? markPrice),
                         openInterest.TryGetValue(rate.Symbol, out var usd) ? usd : null,
                         rate.MaxFundingRate,
-                        rate.MinFundingRate));
+                        rate.MinFundingRate,
+                        instrument));
                 }
 
                 return rates;
@@ -77,7 +79,11 @@ internal sealed partial class OkxExchangeGateway
                 .ToDictionary(item => item.Symbol, item => item.OpenInterestUsd!.Value, StringComparer.OrdinalIgnoreCase);
         }, cancellationToken);
 
-    private async Task<HashSet<string>> GetSwapSymbolsAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Swap instruments with their state, read every cycle. Anything but live (rebase for a corporate
+    /// event of the underlying, suspend, preopen) is not traded and keeps a frozen price.
+    /// </summary>
+    private async Task<Dictionary<string, InstrumentStatus>> GetSwapSymbolsAsync(CancellationToken cancellationToken)
     {
         var result = await _client.UnifiedApi.ExchangeData.GetSymbolsAsync(
             InstrumentType.Swap,
@@ -87,8 +93,13 @@ internal sealed partial class OkxExchangeGateway
                    ?? throw new InvalidOperationException("OKX returned no instruments.");
         return data
             .Where(item => ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
-            .Select(item => item.Symbol)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .GroupBy(item => item.Symbol, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => new InstrumentStatus(
+                    group.First().State == InstrumentState.Live,
+                    InstrumentCatalogCache.AsDelisting(group.First().ExpiryTime is { } time ? AsUtc(time) : null)),
+                StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task<Dictionary<string, decimal>> GetMarkPricesMapAsync(

@@ -53,7 +53,8 @@ public sealed class GetFuturesArbitrageHandler
                 spread, spreadPercent, aprSpread, shortRate.Exchange.Value, longRate.Exchange.Value,
                 ExchangeCatalog.GetTradeUrl(a.Exchange, a.Symbol),
                 ExchangeCatalog.GetTradeUrl(b.Exchange, b.Symbol),
-                a.Volume24hUsd, b.Volume24hUsd, a.OpenInterestUsd, b.OpenInterestUsd)));
+                a.Volume24hUsd, b.Volume24hUsd, a.OpenInterestUsd, b.OpenInterestUsd,
+                a.DelistingOnUtc, b.DelistingOnUtc)));
         }
 
         return entries.OrderByDescending(entry => entry.Dto.PriceSpreadPercent).ToArray();

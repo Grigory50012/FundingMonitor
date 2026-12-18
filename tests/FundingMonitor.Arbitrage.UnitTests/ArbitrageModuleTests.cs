@@ -216,6 +216,28 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
+    public async Task HandleAsync_ReturnsAnnouncedDelistingOfEachLegOnBothTabs()
+    {
+        var delisting = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+        var current = new StubCurrentMarketDataModule(
+        [
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m) with { DelistingOnUtc = delisting },
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m)
+        ]);
+        var token = TestContext.Current.CancellationToken;
+
+        var funding = Assert.Single(await CreateHandler(current, new FundingArbitrageOptions())
+            .HandleAsync(new GetFundingArbitrageQuery(null, null), token));
+        var futures = Assert.Single(await new GetFuturesArbitrageHandler(Quotes(current))
+            .HandleAsync(new GetFuturesArbitrageQuery(null, null, null, null), token));
+
+        Assert.Equal(delisting, funding.DelistingOnUtcA);
+        Assert.Null(funding.DelistingOnUtcB);
+        Assert.Equal(delisting, futures.DelistingOnUtcA);
+        Assert.Null(futures.DelistingOnUtcB);
+    }
+
+    [Fact]
     public async Task HandleAsync_MinVolume_KeepsPairsWhereBothLegsTradeEnough()
     {
         var current = new StubCurrentMarketDataModule(

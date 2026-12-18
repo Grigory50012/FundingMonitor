@@ -16,4 +16,5 @@ public sealed record CurrentMarketDataView(
     decimal? Volume24hUsd = null,
     decimal? OpenInterestUsd = null,
     decimal? FundingRateCap = null,
-    decimal? FundingRateFloor = null);
+    decimal? FundingRateFloor = null,
+    DateTimeOffset? DelistingOnUtc = null);

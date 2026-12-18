@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/arbitrage/arbitrageTableM
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals, formatUsdCompact, liquidityCaption, formatRateLimit, atRateLimit, legMark, priceSamples } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { orientShortFirst, dailyFundingPercent, fundingEffect, formatTimeUntil, aprBreakdown, staleAge, formatAge, morePairsLabel, zoneLabel, isSelectedPair, pairSignals, formatUsdCompact, liquidityCaption, formatRateLimit, atRateLimit, legMark, priceSamples, delistingSignal } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 // 1000XEC from the API: Binance is A (long), Bybit is B (short).
 const row = {
@@ -133,6 +133,23 @@ const signalRow = {
   fundingIntervalHoursA: 8, fundingIntervalHoursB: 8, spreadApr3d: 150, positiveStreakDays: 7, historyDays: 7,
 };
 const keys = (row) => pairSignals(row).map(({ text, tone }) => `${text}:${tone}`);
+
+test("delisting of a leg: red DEL after the fixed signs, with the exchange, role and settlement time", () => {
+  const delisted = { ...signalRow, exchangeA: "Bybit", exchangeB: "Binance", shortExchange: "Bybit",
+    delistingOnUtcB: "2026-12-17T09:00:00Z", historyDays: 1.5 };
+  assert.deepEqual(keys(delisted), ["=:good", "▲:good", "7д+:good", "DEL:bad", "⇄:good", "NEW:bad"]);
+  const sign = delistingSignal(delisted, "UTC");
+  assert.match(sign.title, /^Long Binance: делистинг контракта, расчёт 17\.12, 09:00\n/);
+  assert.equal(delistingSignal({ ...delisted, delistingOnUtcB: null }), null);
+});
+
+test("delisting sign works on futures rows and follows the leg when the row is oriented short first", () => {
+  const futures = { exchangeA: "Binance", exchangeB: "Bybit", shortExchange: "Bybit",
+    delistingOnUtcA: null, delistingOnUtcB: "2026-12-19T09:00:00Z" };
+  const oriented = orientShortFirst(futures);
+  assert.equal(oriented.delistingOnUtcA, "2026-12-19T09:00:00Z");
+  assert.match(delistingSignal(oriented, "UTC").title, /^Short Bybit: делистинг контракта, расчёт 19\.12, 09:00/);
+});
 
 test("a calm pair shows only green signs", () => {
   assert.deepEqual(keys(signalRow), ["=:good", "▲:good", "7д+:good", "⇄:good"]);

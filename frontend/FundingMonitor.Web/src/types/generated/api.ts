@@ -122,58 +122,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/History": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    symbol?: string;
-                    exchanges?: string;
-                    from?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["HistoricalFundingRateDto"][];
-                        "application/json": components["schemas"]["HistoricalFundingRateDto"][];
-                        "text/json": components["schemas"]["HistoricalFundingRateDto"][];
-                    };
-                };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/OrderBook": {
         parameters: {
             query?: never;
@@ -218,6 +166,58 @@ export interface paths {
                     };
                     content: {
                         "application/json": unknown;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/History": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    symbol?: string;
+                    exchanges?: string;
+                    from?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["HistoricalFundingRateDto"][];
+                        "application/json": components["schemas"]["HistoricalFundingRateDto"][];
+                        "text/json": components["schemas"]["HistoricalFundingRateDto"][];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
                     };
                 };
             };
@@ -314,6 +314,10 @@ export interface components {
             fundingRateFloorA?: null | number;
             /** Format: double */
             fundingRateFloorB?: null | number;
+            /** Format: date-time */
+            delistingOnUtcA?: null | string;
+            /** Format: date-time */
+            delistingOnUtcB?: null | string;
         };
         FuturesArbitrageDto: {
             symbol: string;
@@ -351,6 +355,10 @@ export interface components {
             openInterestUsdA?: null | number;
             /** Format: double */
             openInterestUsdB?: null | number;
+            /** Format: date-time */
+            delistingOnUtcA?: null | string;
+            /** Format: date-time */
+            delistingOnUtcB?: null | string;
         };
         HistoricalFundingRateDto: {
             exchange: string;

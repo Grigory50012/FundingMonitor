@@ -22,11 +22,39 @@ public sealed class BybitExchangeGatewayTests
             """);
 
         var rate = await GatewayAssertions.CurrentMapsAsync(CreateGateway(server), server, "/v5/market/tickers");
-        Assert.Single(server.Requests);
+        Assert.Equal(1, server.CountRequests("/v5/market/tickers"));
         Assert.Equal(1000m, rate.Volume24hUsd);
         Assert.Equal(100m, rate.OpenInterestUsd);
         Assert.Equal(0.02m, rate.FundingRateCap);
         Assert.Equal(-0.02m, rate.FundingRateFloor);
+        Assert.Null(rate.DelistingOnUtc);
+    }
+
+    [Fact]
+    public async Task GetCurrentRatesAsync_Instruments_DropsStoppedSymbolsAndReadsDelistingFromEveryPage()
+    {
+        await using var server = CreateServer();
+        var delisting = new DateTimeOffset(2026, 9, 9, 9, 0, 0, TimeSpan.Zero);
+        var next = GatewayAssertions.NextFundingTime.ToUnixTimeMilliseconds();
+        server.Respond("/v5/market/tickers", $$"""
+            {"retCode":0,"retMsg":"OK","result":{"category":"linear","list":[
+              {"symbol":"BTCUSDT","markPrice":"100","fundingRate":"0.001","nextFundingTime":"{{next}}","fundingIntervalHour":"8","bid1Price":"99","ask1Price":"100"},
+              {"symbol":"ETHUSDT","markPrice":"10","fundingRate":"0.001","nextFundingTime":"{{next}}","fundingIntervalHour":"8","bid1Price":"9","ask1Price":"10"},
+              {"symbol":"SOLUSDT","markPrice":"5","fundingRate":"0.001","nextFundingTime":"{{next}}","fundingIntervalHour":"8","bid1Price":"4","ask1Price":"5"}]},"time":0}
+            """);
+        server.RespondInOrder("/v5/market/instruments-info",
+            Instruments("page2", ("BTCUSDT", "Trading", delisting.ToUnixTimeMilliseconds()), ("ETHUSDT", "Closed", 0)),
+            Instruments("", ("SOLUSDT", "Trading", 0)));
+
+        var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        var rates = result.Value!.ToDictionary(rate => rate.Symbol.Value);
+        Assert.Equal(["BTC-USDT", "SOL-USDT"], rates.Keys.Order());
+        Assert.Equal(delisting, rates["BTC-USDT"].DelistingOnUtc);
+        Assert.Null(rates["SOL-USDT"].DelistingOnUtc);
+        Assert.Equal(2, server.CountRequests("/v5/market/instruments-info"));
+        Assert.Contains(server.Requests, request => request.Contains("cursor=page2", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -160,9 +188,17 @@ public sealed class BybitExchangeGatewayTests
     private static StubHttpServer CreateServer()
     {
         var server = new StubHttpServer();
+        server.Respond("/v5/market/instruments-info", Instruments("", ("BTCUSDT", "Trading", 0)));
         server.Start();
         return server;
     }
+
+    /// <summary>A page of linear instruments: symbol, status and delivery time in Unix milliseconds.</summary>
+    private static string Instruments(string nextCursor, params (string Symbol, string Status, long DeliveryTime)[] symbols) =>
+        "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"linear\",\"nextPageCursor\":\"" + nextCursor + "\",\"list\":[" +
+        string.Join(",", symbols.Select(item =>
+            $"{{\"symbol\":\"{item.Symbol}\",\"contractType\":\"LinearPerpetual\",\"status\":\"{item.Status}\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"launchTime\":\"1585526400000\",\"deliveryTime\":\"{item.DeliveryTime}\",\"fundingInterval\":480,\"settleCoin\":\"USDT\"}}")) +
+        "]},\"time\":0}";
 
     private static BybitExchangeGateway CreateGateway(StubHttpServer server, ILogger<BybitExchangeGateway>? logger = null)
     {
@@ -180,6 +216,7 @@ public sealed class BybitExchangeGatewayTests
 
         return new BybitExchangeGateway(
             client,
+            new InstrumentCatalogCache(TimeProvider.System, new TestLogger<InstrumentCatalogCache>()),
             new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? new TestLogger<BybitExchangeGateway>());
     }

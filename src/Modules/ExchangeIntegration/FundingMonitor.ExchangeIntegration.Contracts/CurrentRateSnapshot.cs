@@ -2,6 +2,10 @@ using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.ExchangeIntegration.Contracts;
 
+/// <summary>
+/// The latest quote of one exchange symbol. DelistingOnUtc is the settlement time of an announced
+/// delisting: until then the exchange usually accepts only orders that close positions.
+/// </summary>
 public sealed record CurrentRateSnapshot(
     ExchangeId Exchange,
     Symbol Symbol,
@@ -15,4 +19,5 @@ public sealed record CurrentRateSnapshot(
     decimal? Volume24hUsd = null,
     decimal? OpenInterestUsd = null,
     decimal? FundingRateCap = null,
-    decimal? FundingRateFloor = null);
+    decimal? FundingRateFloor = null,
+    DateTimeOffset? DelistingOnUtc = null);

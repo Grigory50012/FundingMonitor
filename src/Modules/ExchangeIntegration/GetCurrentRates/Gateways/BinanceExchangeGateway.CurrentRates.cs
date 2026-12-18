@@ -1,3 +1,4 @@
+using Binance.Net.Enums;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 
@@ -15,13 +16,15 @@ internal sealed partial class BinanceExchangeGateway
                 var fundingInfoTask = GetFundingInfoAsync(token);
                 var quotesTask = GetBookQuotesAsync(token);
                 var volumesTask = GetVolumesAsync(token);
-                await Task.WhenAll(markPricesTask, fundingInfoTask, quotesTask, volumesTask);
+                var instrumentsTask = GetInstrumentsAsync(token);
+                await Task.WhenAll(markPricesTask, fundingInfoTask, quotesTask, volumesTask, instrumentsTask);
 
                 var markPrices = await markPricesTask;
                 EnsureSuccess(markPrices);
                 var fundingInfo = await fundingInfoTask;
                 var quotes = await quotesTask;
                 var volumes = await volumesTask;
+                var instruments = await instrumentsTask;
                 var data = markPrices.Data
                            ?? throw new InvalidOperationException("Binance returned no mark-price data.");
                 var rates = new List<CurrentRateSnapshot>(data.Length);
@@ -34,6 +37,8 @@ internal sealed partial class BinanceExchangeGateway
                     if (item.NextFundingTime < item.Timestamp)
                         continue;
                     if (!fundingInfo.TryGetValue(item.Symbol, out var info))
+                        continue;
+                    if (!IsTrading(instruments, item.Symbol, out var instrument))
                         continue;
 
                     symbols.Add(item.Symbol);
@@ -49,7 +54,8 @@ internal sealed partial class BinanceExchangeGateway
                         volumes.TryGetValue(item.Symbol, out var volume) ? volume : null,
                         ToUsd(_cache.Get(item.Symbol), item.MarkPrice),
                         info.Cap,
-                        info.Floor));
+                        info.Floor,
+                        instrument));
                 }
 
                 _cache.StartRefresh(symbols, FetchOpenInterestAsync);
@@ -87,6 +93,28 @@ internal sealed partial class BinanceExchangeGateway
         var response = await _client.UsdFuturesApi.ExchangeData.GetOpenInterestAsync(symbol, cancellationToken);
         return response.Success ? response.Data?.OpenInterest : null;
     }
+
+    /// <summary>
+    /// Status and delivery date of every USDⓈ-M symbol (exchangeInfo, weight 1, about 1 MB), read every
+    /// few minutes. A delisted symbol stays TRADING in the "close only" period, so only the delivery
+    /// date tells about the delisting.
+    /// </summary>
+    private Task<IReadOnlyDictionary<string, InstrumentStatus>?> GetInstrumentsAsync(CancellationToken cancellationToken) =>
+        _instruments.GetAsync(Exchange, () => GetOptionalAsync("GetInstruments", async () =>
+        {
+            var response = await _client.UsdFuturesApi.ExchangeData.GetExchangeInfoAsync(cancellationToken);
+            EnsureSuccess(response);
+            var symbols = response.Data?.Symbols
+                ?? throw new InvalidOperationException("Binance returned no instruments.");
+            return symbols
+                .GroupBy(symbol => symbol.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    group => group.Key,
+                    group => new InstrumentStatus(
+                        group.First().Status == SymbolStatus.Trading,
+                        InstrumentCatalogCache.AsDelisting(AsUtc(group.First().DeliveryDate))),
+                    StringComparer.OrdinalIgnoreCase);
+        }, cancellationToken), cancellationToken);
 
     /// <summary>Funding interval and rate limits per symbol, from the same fundingInfo request.</summary>
     private async Task<Dictionary<string, BinanceFundingInfo>> GetFundingInfoAsync(
