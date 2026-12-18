@@ -107,12 +107,20 @@ test("payback in payments walks both schedules; a joint payment counts once", ()
   const legs = [leg("2026-12-19T00:00:00.003Z", 4, 3), leg("2026-12-19T00:00:00Z", 2, -0.5)];
   assert.deepEqual(model.paybackByPayments(legs, 2, now), { payments: 1, at: Date.parse("2026-12-19T00:00:00Z") });
   assert.deepEqual(model.paybackByPayments(legs, 4.6, now), { payments: 5, at: Date.parse("2026-12-19T08:00:00Z") });
-  assert.deepEqual(model.paybackByPayments(legs, 4.5, now), { payments: 3, at: Date.parse("2026-12-19T04:00:00Z") });
+  // 4.5 is reached at 04:00 but lost at 06:00 (4.0); covered for good from 08:00.
+  assert.deepEqual(model.paybackByPayments(legs, 4.5, now), { payments: 5, at: Date.parse("2026-12-19T08:00:00Z") });
+  assert.deepEqual(model.paybackByPayments(legs, 4, now), { payments: 3, at: Date.parse("2026-12-19T04:00:00Z") });
   assert.deepEqual(model.paybackByPayments(legs, -1, now), { payments: 0, at: now });
   assert.equal(model.paybackByPayments([leg("2026-12-19T00:00:00Z", 8, -1), legs[1]], 1, now), null);
   assert.equal(model.paybackByPayments([{ ...legs[0], intervalHours: null }, legs[1]], 1, now), undefined);
   // A next time already in the past moves on by whole intervals.
   assert.deepEqual(model.paybackByPayments([leg("2026-12-18T12:00:00Z", 4, 3)], 1, now), { payments: 1, at: Date.parse("2026-12-19T00:00:00Z") });
+  // OKX on 2026-12-18: OKX −7.88 every 2 h, Binance +16.33 every 4 h. The joint payment covers 4.25,
+  // the next OKX one takes it back below; it stays covered only after the 8th cycle (+0.57 each).
+  const okx = [leg("2026-12-18T23:00:00Z", 2, -7.88), leg("2026-12-18T23:00:00.004Z", 4, 16.33)];
+  assert.deepEqual(model.paybackByPayments(okx, 4.25, now), { payments: 15, at: Date.parse("2026-12-20T03:00:00Z") });
+  // Income that never adds up: it touches the costs at the joint payment and then falls away.
+  assert.equal(model.paybackByPayments([leg("2026-12-18T23:00:00Z", 2, -9), okx[1]], 4.25, now), null);
   assert.equal(model.formatPayments(1), "1 выплата"); assert.equal(model.formatPayments(3), "3 выплаты");
   assert.equal(model.formatPayments(12), "12 выплат"); assert.equal(model.formatPayments(22), "22 выплаты");
 });

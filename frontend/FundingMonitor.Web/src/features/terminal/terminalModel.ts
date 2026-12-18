@@ -247,7 +247,9 @@ export type PaymentPayback = { payments: number; at: number };
 
 /**
  * Walks both legs' payment schedules at the current rates, adding payments in time order (both legs
- * paying at once is one payment), until their sum covers the costs. Unlike hours from the daily
+ * paying at once is one payment), to the payment after which their sum covers the costs for good.
+ * Not the first time it does: when one leg pays often and against the position, a joint payment can
+ * cover the costs and the next payment of that leg takes it back below. Unlike hours from the daily
  * income, it changes only when the costs cross a payment, so it does not jitter with the books.
  * Undefined when a leg has no schedule; null when it does not pay back within the horizon.
  */
@@ -266,15 +268,16 @@ export function paybackByPayments(legs: readonly CalculatorLeg[], costUsd: numbe
       events.set(key, (events.get(key) ?? 0) + item.nextPaymentUsd);
     }
   }
-  let sum = 0;
-  let payments = 0;
   // Array.from, not spread: the tests transpile to ES5, where spreading a Map iterator gives nothing.
-  for (const at of Array.from(events.keys()).sort((a, b) => a - b)) {
+  const times = Array.from(events.keys()).sort((a, b) => a - b);
+  let sum = 0;
+  let covered = -1;
+  times.forEach((at, index) => {
     sum += events.get(at)!;
-    payments += 1;
-    if (sum >= costUsd) return { payments, at };
-  }
-  return null;
+    if (sum < costUsd) covered = -1;
+    else if (covered < 0) covered = index;
+  });
+  return covered < 0 ? null : { payments: covered + 1, at: times[covered] };
 }
 
 /** "1 выплата", "3 выплаты", "5 выплат". */
