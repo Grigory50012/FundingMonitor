@@ -168,4 +168,6 @@ Binance и OKX используют прямые методы SDK с обеим�
 - [Каталог бирж, форматы символов и торговые ссылки](../../../src/FundingMonitor.SharedKernel/ExchangeCatalog.cs)
 - [Unit tests](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/ExchangeMarketDataModuleTests.cs) и [gateway integration tests](../../../tests/FundingMonitor.ExchangeIntegration.IntegrationTests/Gateways/GatewayAssertions.cs)
 
+Особенности API каждой биржи, проверенные на живых данных, собраны в [Особенностях бирж](../../exchanges/index.md).
+
 Потоки с участием других модулей показаны в [сквозных сценариях](../scenarios.md).

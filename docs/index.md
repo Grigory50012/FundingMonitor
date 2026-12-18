@@ -16,6 +16,7 @@
 | --- | --- |
 | [Architecture](architecture/index.md) | Архитектура backend/frontend, data flow, deployment view |
 | [Modules](architecture/modules/index.md) | Границы и внутренние сценарии бизнес-модулей |
+| [Exchanges](exchanges/index.md) | Особенности API Binance, Bybit и OKX, проверенные на живых данных |
 | [Cross-module scenarios](architecture/scenarios.md) | Потоки между модулями, PostgreSQL и биржами |
 | [ADR](adr/index.md) | Architecture Decision Records |
 | [Database Schema](database-schema.md) | Таблицы, индексы, миграции, performance notes |
