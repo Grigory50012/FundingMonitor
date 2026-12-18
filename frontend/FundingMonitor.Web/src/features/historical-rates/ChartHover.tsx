@@ -1,7 +1,7 @@
 import React from "react";
 import { DefaultZIndexes, usePlotArea, ZIndexLayer } from "recharts";
-import { formatNumber } from "../../shared/lib/format";
 import { formatApr, formatHoverPercent, formatSigned, signColor } from "./historyChartFormat";
+import { paymentNote } from "./historyChartModel";
 
 export type PlotSize = { width: number; height: number };
 
@@ -14,6 +14,9 @@ export type TooltipRow = {
   interval?: number | null;
   /** The payment bridged two schedules; `interval` is how long it accrued. */
   transition?: { fromHours: number; toHours: number } | null;
+  /** Time of the shown payment when it is before the cursor: "19:00". */
+  paidAt?: string | false | null;
+  /** Live rows: the next payment. */
   note?: string | false | null;
   /** Replaces the rate / APR / note cells. */
   cells?: [React.ReactNode, React.ReactNode, React.ReactNode];
@@ -94,7 +97,7 @@ function HoverTooltip({ view, tooltipRef }: { view: HoverView; tooltipRef: React
         {view.subtitle && <span className="ml-2 text-[11px] text-[var(--tg-text-secondary)]">{view.subtitle}</span>}
       </div>
       <div className="grid grid-cols-[auto_auto_auto_auto] items-baseline gap-x-2 gap-y-1">
-        {view.rows.map(({ key, label, color, rate, apr, interval, transition, note, cells }) => (
+        {view.rows.map(({ key, label, color, rate, apr, interval, transition, paidAt, note, cells }) => (
           <React.Fragment key={key}>
             <span className="whitespace-nowrap" style={{ color }}>{label}</span>
             {cells ? (
@@ -108,10 +111,7 @@ function HoverTooltip({ view, tooltipRef }: { view: HoverView; tooltipRef: React
                 <span className="text-right">{formatHoverPercent(rate, 4)}</span>
                 <span className="whitespace-nowrap text-right">{apr == null ? "—" : formatApr(apr)}</span>
                 <span className="whitespace-nowrap text-right text-[11px] text-[var(--tg-text-secondary)]">
-                  {note}
-                  {interval != null && interval > 0 && (transition
-                    ? ` · за ${formatNumber(interval)}ч · переход ${formatNumber(transition.fromHours)}ч → ${formatNumber(transition.toHours)}ч`
-                    : ` · ${formatNumber(interval)}ч`)}
+                  {[note, paymentNote({ paidAt, interval, transition })].filter(Boolean).join(" · ")}
                 </span>
               </>
             ) : <span className="col-span-3 text-right text-[var(--tg-text-secondary)]">нет данных</span>}

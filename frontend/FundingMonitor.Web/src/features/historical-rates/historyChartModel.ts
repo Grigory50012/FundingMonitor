@@ -146,6 +146,24 @@ export function valueAxisWidth(labels: readonly string[]) {
 }
 
 /** "45м", "2ч", "1ч 30м": time left to the next payment. */
+/**
+ * Tooltip text after a leg's rate and APR: which payment the value comes from and how long it accrued,
+ * "выплата 19:00 за 1ч"; "за 2ч · переход 4ч → 1ч" for a payment that bridged two schedules; "4ч" alone
+ * for a payment at the cursor. `paidAt` is the formatted time of a payment before the cursor.
+ */
+export function paymentNote({ paidAt, interval, transition }: {
+  paidAt?: string | false | null;
+  interval?: number | null;
+  transition?: { fromHours: number; toHours: number } | null;
+}) {
+  const hours = (value: number) => `${String(value).replace(".", ",")}ч`;
+  const accrued = interval != null && interval > 0 ? hours(interval) : null;
+  const payment = paidAt ? `выплата ${paidAt}` : null;
+  if (!accrued) return payment;
+  if (transition) return `${payment ? `${payment} ` : ""}за ${accrued} · переход ${hours(transition.fromHours)} → ${hours(transition.toHours)}`;
+  return payment ? `${payment} за ${accrued}` : accrued;
+}
+
 export function formatDuration(ms: number) {
   const minutes = Math.max(0, Math.round(ms / MINUTE_MS));
   if (minutes < 60) return `${minutes}м`;

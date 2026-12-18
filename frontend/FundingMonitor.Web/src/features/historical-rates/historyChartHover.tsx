@@ -57,7 +57,7 @@ function renderExchangesHover(chart: HistoryChart, ts: number, plot: PlotSize): 
     return {
       exchange, value: point?.rate, hollow: false, ts: point?.ts,
       row: { key: exchange, ...presentation, rate: point?.rate, apr: point ? annualize(point.rate, interval) : null,
-        interval, transition: point ? transitions[index][pointIndex] : null, note: point && point.ts !== ts && formatHour(point.ts) },
+        interval, transition: point ? transitions[index][pointIndex] : null, paidAt: point && point.ts !== ts && formatHour(point.ts) },
     };
   });
   const short = rows.find(({ exchange }) => exchange === direction?.short)?.row.apr;
@@ -93,9 +93,9 @@ function renderSpreadHover(chart: HistoryChart, ts: number, plot: PlotSize): Hov
     spread = point.spread;
     rows = [
       { key: "short", ...shortPresentation, rate: point.short.rate, apr: point.short.apr, interval: point.short.intervalHours, transition: point.short.transition,
-        note: point.short.ts !== ts && formatHour(point.short.ts) },
+        paidAt: point.short.ts !== ts && formatHour(point.short.ts) },
       { key: "long", ...longPresentation, rate: point.long.rate, apr: point.long.apr, interval: point.long.intervalHours, transition: point.long.transition,
-        note: point.long.ts !== ts && formatHour(point.long.ts) },
+        paidAt: point.long.ts !== ts && formatHour(point.long.ts) },
     ];
   }
   const color = signColor(spread);

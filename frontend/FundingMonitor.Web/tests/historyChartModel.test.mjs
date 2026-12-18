@@ -129,3 +129,13 @@ test("interval labels: neighbours move down a row, distant ones stay on top, nea
   });
   assert.deepEqual(placements, [{ flip: false, row: 0 }, { flip: false, row: 1 }, { flip: false, row: 0 }, { flip: true, row: 0 }]);
 });
+
+test("payment note: which payment the value comes from and how long it accrued", () => {
+  assert.equal(model.paymentNote({ paidAt: "19:00", interval: 1 }), "выплата 19:00 за 1ч");
+  assert.equal(model.paymentNote({ paidAt: false, interval: 4 }), "4ч");
+  assert.equal(model.paymentNote({ paidAt: "09:00", interval: 2, transition: { fromHours: 4, toHours: 1 } }), "выплата 09:00 за 2ч · переход 4ч → 1ч");
+  assert.equal(model.paymentNote({ interval: 2, transition: { fromHours: 4, toHours: 1 } }), "за 2ч · переход 4ч → 1ч");
+  assert.equal(model.paymentNote({ paidAt: "19:00", interval: 0.5 }), "выплата 19:00 за 0,5ч");
+  assert.equal(model.paymentNote({ paidAt: "19:00", interval: null }), "выплата 19:00");
+  assert.equal(model.paymentNote({ interval: null }), null);
+});
