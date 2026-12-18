@@ -91,6 +91,16 @@ Binance параллельно получает mark prices, интервалы 
 | Bybit | `GET /v5/market/instruments-info?category=linear` (до 1000 на страницу, по `nextPageCursor`) | всё, кроме `PendingOpen`, `Settling`, `Delivering`, `Closed` | `deliveryTime` не `0`. Проверено 18.12: AEON, AIOZ, RESOLV, SOPH, SOSO — `Trading` и `deliveryTime` 19.12 09:00 UTC |
 | OKX | тот же `GET /api/v5/public/instruments?instType=SWAP`, что и список swap-символов | `state = live`; `rebase`, `suspend`, `preopen` отбрасываются | `expTime` не пустой (у SWAP при делистинге ещё не наблюдался) |
 
+Из тех же списков берётся тип актива (`AssetType` в SharedKernel): что отслеживает контракт.
+
+| Биржа | Поле | Акции | Сырьё | Прочее | Крипта |
+|---|---|---|---|---|---|
+| Binance | `underlyingType` | `EQUITY`, `HK_`/`KR_`/`CN_`/`TW_EQUITY` | `COMMODITY` | `FX`, `PREMARKET` (pre-IPO) | `COIN`, `INDEX` (BTCDOM, ALL) |
+| Bybit | `symbolType` | `stock`, `ETF`, `xStocks` | `commodity` | `forex` | пусто, `innovation`, `adventure` |
+| OKX | `instCategory` | 3 | 4 | 5, 6; а также `ruleType = pre_market` (OPENAI, MOONSHOT, OURA лежат в категории 3) | 1 |
+
+В enum SDK Binance нет `TW_EQUITY` (TSMC, MEDIATEK, FOXCONN, ASE): SDK читает его как `Coin`. Поэтому `Coin` с пометкой `TradFi` в `underlyingSubType` считается акцией, самым частым видом TradFi. Без списка инструментов и для символа, которого в нём нет, тип — крипта.
+
 Списки Binance и Bybit читает `InstrumentCatalogCache` (singleton) не чаще раза в 5 минут (`RefreshInterval`). Если запрос не удался, используется последний список, пока ему не больше часа (`MaxAge`). Без списка, а также для символа, которого в нём ещё нет (новый листинг), инструмент считается торгуемым и без делистинга: сбой этого запроса ничего не скрывает. OKX читает список инструментов каждый цикл, как и раньше. Остановленный инструмент исчезает из снимка при следующем чтении списка, но его последняя котировка держится в `CurrentMarketData`, пока не устареет (`DeactivateMissingAfterMinutes`), — до 10 минут вместе.
 
 ### Лимит запросов Binance

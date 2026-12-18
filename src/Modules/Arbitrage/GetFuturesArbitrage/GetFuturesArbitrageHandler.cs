@@ -54,14 +54,14 @@ public sealed class GetFuturesArbitrageHandler
                 ExchangeCatalog.GetTradeUrl(a.Exchange, a.Symbol),
                 ExchangeCatalog.GetTradeUrl(b.Exchange, b.Symbol),
                 a.Volume24hUsd, b.Volume24hUsd, a.OpenInterestUsd, b.OpenInterestUsd,
-                a.DelistingOnUtc, b.DelistingOnUtc)));
+                a.DelistingOnUtc, b.DelistingOnUtc, pair.AssetType.ToApiName())));
         }
 
         return entries.OrderByDescending(entry => entry.Dto.PriceSpreadPercent).ToArray();
     }
 
     private static bool Matches(FuturesArbitrageEntry entry, GetFuturesArbitrageQuery query) =>
-        entry.Pair.Matches(query.Symbol, query.Exchanges) &&
+        entry.Pair.Matches(query.Symbol, query.Exchanges, query.AssetType) &&
         entry.Pair.HasVolume(query.MinVolume24hUsd) &&
         (query.MinPriceSpreadPercent is not { } minSpread || entry.Dto.PriceSpreadPercent >= minSpread) &&
         (query.MaxAdverseAprPercent is not { } maxExpense ||

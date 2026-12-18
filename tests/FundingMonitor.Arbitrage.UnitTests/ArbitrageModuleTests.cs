@@ -238,6 +238,43 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
+    public async Task HandleAsync_AssetType_TakesTheMoreSpecificLegLabelAndFiltersBothTabs()
+    {
+        var current = new StubCurrentMarketDataModule(
+        [
+            // Bybit labels the stock, OKX leaves it unlabelled (crypto): the pair is a stock.
+            TestCurrentRate.Create("Bybit", "AAPL-USDT", 100m, 0.001m, 109.5m) with { AssetType = AssetType.Stock },
+            TestCurrentRate.Create("OKX", "AAPL-USDT", 99m, -0.001m, -109.5m),
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m)
+        ]);
+        var token = TestContext.Current.CancellationToken;
+        var funding = CreateHandler(current, new FundingArbitrageOptions());
+        var futures = new GetFuturesArbitrageHandler(Quotes(current));
+
+        var all = await funding.HandleAsync(new GetFundingArbitrageQuery(null, null), token);
+        Assert.Equal("stock", Assert.Single(all, pair => pair.Symbol == "AAPL-USDT").AssetType);
+        Assert.Equal("crypto", Assert.Single(all, pair => pair.Symbol == "BTC-USDT").AssetType);
+
+        var stocks = await funding.HandleAsync(new GetFundingArbitrageQuery(null, null, AssetType: AssetType.Stock), token);
+        Assert.Equal("AAPL-USDT", Assert.Single(stocks).Symbol);
+        var cryptoFutures = await futures.HandleAsync(
+            new GetFuturesArbitrageQuery(null, null, null, null, AssetType: AssetType.Crypto), token);
+        Assert.Equal("BTC-USDT", Assert.Single(cryptoFutures).Symbol);
+    }
+
+    [Theory]
+    [InlineData(AssetType.Crypto, AssetType.Stock, AssetType.Stock)]
+    [InlineData(AssetType.Stock, AssetType.Other, AssetType.Other)]
+    [InlineData(AssetType.Commodity, AssetType.Crypto, AssetType.Commodity)]
+    [InlineData(AssetType.Stock, AssetType.Stock, AssetType.Stock)]
+    public void Combine_MoreSpecificLabelWinsWhicheverLegItIs(AssetType a, AssetType b, AssetType expected)
+    {
+        Assert.Equal(expected, AssetTypes.Combine(a, b));
+        Assert.Equal(expected, AssetTypes.Combine(b, a));
+    }
+
+    [Fact]
     public async Task HandleAsync_MinVolume_KeepsPairsWhereBothLegsTradeEnough()
     {
         var current = new StubCurrentMarketDataModule(

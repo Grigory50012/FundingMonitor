@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { getArbitrageCoins } from "../../features/arbitrage/api/getArbitrageCoins";
-import type { NumericFilterSpec } from "../../features/filters/filtersModel";
+import { assetTypeParam, toAssetFilter, type NumericFilterSpec } from "../../features/filters/filtersModel";
 import { usePersistedFilters } from "../../features/filters/usePersistedFilters";
 import type { ExchangeType } from "../../types";
 import { startDashboardRefresh } from "./dashboardRefresh";
@@ -16,6 +16,7 @@ export const EMPTY_ARBITRAGE_FILTERS = {
   maxAdversePriceSpreadPercent: "",
   minVolume24hUsd: "",
   sameFundingIntervalOnly: false,
+  assetType: "all" as string,
 };
 
 type NumericKey = "minAprPercent" | "maxAdversePriceSpreadPercent" | "minVolume24hUsd";
@@ -39,6 +40,7 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
     maxAdversePriceSpreadPercent: values.maxAdversePriceSpreadPercent,
     minVolume24hUsd: values.minVolume24hUsd,
     sameFundingIntervalOnly: arbitrageFilters.sameFundingIntervalOnly,
+    assetType: assetTypeParam(toAssetFilter(arbitrageFilters.assetType)),
     exchanges:
       arbitrageFilters.exchanges.length > 0
         ? arbitrageFilters.exchanges

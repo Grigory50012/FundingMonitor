@@ -27,4 +27,5 @@ public sealed record FuturesArbitrageDto(
     decimal? OpenInterestUsdA = null,
     decimal? OpenInterestUsdB = null,
     DateTimeOffset? DelistingOnUtcA = null,
-    DateTimeOffset? DelistingOnUtcB = null);
+    DateTimeOffset? DelistingOnUtcB = null,
+    string AssetType = "crypto");

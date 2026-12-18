@@ -8,8 +8,12 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 /// State of one exchange symbol from the exchange's instrument list. A symbol that is not trading
 /// (settled, halted for a corporate event, not open yet) keeps a frozen price and gives a false spread.
 /// DelistingOnUtc is the announced settlement time of a perpetual contract, null when none is announced.
+/// AssetType is what the exchange says the contract tracks.
 /// </summary>
-internal readonly record struct InstrumentStatus(bool Trading, DateTimeOffset? DelistingOnUtc);
+internal readonly record struct InstrumentStatus(
+    bool Trading,
+    DateTimeOffset? DelistingOnUtc,
+    AssetType AssetType = AssetType.Crypto);
 
 /// <summary>
 /// Instrument lists kept between 5-second cycles; the gateways themselves are created per cycle.

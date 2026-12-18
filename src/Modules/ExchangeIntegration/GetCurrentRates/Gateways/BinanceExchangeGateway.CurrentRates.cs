@@ -1,4 +1,5 @@
 using Binance.Net.Enums;
+using Binance.Net.Objects.Models.Futures;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 
@@ -112,9 +113,28 @@ internal sealed partial class BinanceExchangeGateway
                     group => group.Key,
                     group => new InstrumentStatus(
                         group.First().Status == SymbolStatus.Trading,
-                        InstrumentCatalogCache.AsDelisting(AsUtc(group.First().DeliveryDate))),
+                        InstrumentCatalogCache.AsDelisting(AsUtc(group.First().DeliveryDate)),
+                        ToAssetType(group.First())),
                     StringComparer.OrdinalIgnoreCase);
         }, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// From underlyingType: COIN and INDEX (BTCDOM, ALL) are crypto, EQUITY and its regional kinds
+    /// (HK_, KR_, CN_, TW_EQUITY) are stocks, COMMODITY, FX and PREMARKET (pre-IPO) map as named.
+    /// The SDK has no value for every kind (TW_EQUITY); an unknown kind of a TradFi contract counts
+    /// as a stock, the most common TradFi kind.
+    /// </summary>
+    private static AssetType ToAssetType(BinanceFuturesUsdtSymbol symbol) => symbol.UnderlyingType switch
+    {
+        UnderlyingType.Equity or UnderlyingType.HkEquity or UnderlyingType.KrEquity or UnderlyingType.CnEquity => AssetType.Stock,
+        UnderlyingType.Commodity => AssetType.Commodity,
+        UnderlyingType.FxMarket or UnderlyingType.PreMarket => AssetType.Other,
+        UnderlyingType.Coin or UnderlyingType.Index when !IsTradFi(symbol) => AssetType.Crypto,
+        _ => IsTradFi(symbol) ? AssetType.Stock : AssetType.Crypto
+    };
+
+    private static bool IsTradFi(BinanceFuturesUsdtSymbol symbol) =>
+        symbol.UnderlyingSubType?.Contains("TradFi", StringComparer.OrdinalIgnoreCase) == true;
 
     /// <summary>Funding interval and rate limits per symbol, from the same fundingInfo request.</summary>
     private async Task<Dictionary<string, BinanceFundingInfo>> GetFundingInfoAsync(

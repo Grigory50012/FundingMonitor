@@ -2,13 +2,14 @@ import { useEffect } from "react";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import type { ExchangeType } from "../../types";
 import { FilterBar } from "../filters/FilterBar";
-import type { NumericFilterSpec } from "../filters/filtersModel";
+import { assetTypeParam, toAssetFilter, type NumericFilterSpec } from "../filters/filtersModel";
 import { usePersistedFilters } from "../filters/usePersistedFilters";
 import { ArbitrageTable } from "./ArbitrageTable";
 import type { ArbitrageRow } from "./arbitrageRowModel";
 import { useFuturesArbitrage } from "./useFuturesArbitrage";
 
-const DEFAULT_FILTERS = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "", minVolume24hUsd: "" };
+const DEFAULT_FILTERS = { symbol: "", exchanges: [] as ExchangeType[], minPriceSpreadPercent: "", maxAdverseAprPercent: "", minVolume24hUsd: "",
+  assetType: "all" as string };
 type NumericKey = "minPriceSpreadPercent" | "maxAdverseAprPercent" | "minVolume24hUsd";
 const NUMERIC_FILTERS: NumericFilterSpec<NumericKey>[] = [
   { key: "minPriceSpreadPercent", id: "minPriceSpreadPercent", unit: "%", label: "Минимальный спред цены, %", prefix: "Спред цены от" },
@@ -35,6 +36,7 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, selected
     minPriceSpreadPercent: values.minPriceSpreadPercent,
     maxAdverseAprPercent: values.maxAdverseAprPercent,
     minVolume24hUsd: values.minVolume24hUsd,
+    assetType: assetTypeParam(toAssetFilter(filters.assetType)),
   };
   const query = useFuturesArbitrage(params, valid, autoRefresh);
   useEffect(() => onUpdatedAt(query.dataUpdatedAt), [query.dataUpdatedAt, onUpdatedAt]);

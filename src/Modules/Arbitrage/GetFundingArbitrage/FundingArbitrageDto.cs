@@ -4,7 +4,8 @@ namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 /// One funding arbitrage pair. Symbol is the coin; SymbolA/SymbolB are the exchange symbols, which may
 /// carry a contract multiplier (1000PEPE-USDT, MultiplierA = 1000). Bid and ask prices are as on the
 /// exchange; PriceSpread and PriceSpreadPercent compare the prices of one coin. DelistingOnUtcA/B is the
-/// settlement time of an announced delisting of the leg, null when none is announced.
+/// settlement time of an announced delisting of the leg, null when none is announced. AssetType is what
+/// the pair tracks: crypto, stock, commodity or other.
 /// </summary>
 public sealed record FundingArbitrageDto(
     string Symbol,
@@ -52,4 +53,5 @@ public sealed record FundingArbitrageDto(
     decimal? FundingRateFloorA = null,
     decimal? FundingRateFloorB = null,
     DateTimeOffset? DelistingOnUtcA = null,
-    DateTimeOffset? DelistingOnUtcB = null);
+    DateTimeOffset? DelistingOnUtcB = null,
+    string AssetType = "crypto");

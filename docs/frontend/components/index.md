@@ -12,7 +12,7 @@
 | Widgets | `src/widgets/dashboard` | Dashboard page и orchestration hook |
 | Features | `src/features/historical-rates` | History API, график и таблица APR |
 | Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для фильтра (`getArbitrageCoins`) |
-| Features | `src/features/filters` | Фильтры вкладок арбитража: `CompactFilter` (монета и биржи), `FilterBar`, `usePersistedFilters`, `NumericFilter`, `ResetButton` |
+| Features | `src/features/filters` | Фильтры вкладок арбитража: `CompactFilter` (монета и биржи), `FilterBar` (с переключателем типа актива), `usePersistedFilters`, `NumericFilter`, `ResetButton` |
 | Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
 | Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue` (полная запись числа в подсказке), `CopyText` (копирование по клику), `AnchoredTooltip` с хуком `useAnchoredTooltip`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
 | Shared API | `src/shared/api` | Axios client и API error helper |

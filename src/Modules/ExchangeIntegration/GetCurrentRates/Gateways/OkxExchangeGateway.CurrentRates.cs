@@ -2,6 +2,7 @@ using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;
 using OKX.Net.Enums;
 using OKX.Net.Objects.Market;
+using OKX.Net.Objects.Public;
 
 namespace FundingMonitor.ExchangeIntegration.Gateways;
 
@@ -98,9 +99,24 @@ internal sealed partial class OkxExchangeGateway
                 group => group.Key,
                 group => new InstrumentStatus(
                     group.First().State == InstrumentState.Live,
-                    InstrumentCatalogCache.AsDelisting(group.First().ExpiryTime is { } time ? AsUtc(time) : null)),
+                    InstrumentCatalogCache.AsDelisting(group.First().ExpiryTime is { } time ? AsUtc(time) : null),
+                    ToAssetType(group.First())),
                 StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// From instCategory: 3 is stocks and ETFs, 4 commodities, 5 forex and 6 bonds Other, 1 or none
+    /// crypto. Pre-IPO contracts (OPENAI) share category 3 with stocks and differ by ruleType
+    /// pre_market, so they count as Other.
+    /// </summary>
+    private static AssetType ToAssetType(OKXInstrument instrument) =>
+        instrument.RuleType == SymbolRuleType.PreMarket ? AssetType.Other : instrument.SymbolCategory switch
+        {
+            SymbolCategory.Stocks => AssetType.Stock,
+            SymbolCategory.Commodities => AssetType.Commodity,
+            SymbolCategory.Forex or SymbolCategory.Bonds => AssetType.Other,
+            _ => AssetType.Crypto
+        };
 
     private async Task<Dictionary<string, decimal>> GetMarkPricesMapAsync(
         CancellationToken cancellationToken)

@@ -17,4 +17,5 @@ public sealed record CurrentMarketDataView(
     decimal? OpenInterestUsd = null,
     decimal? FundingRateCap = null,
     decimal? FundingRateFloor = null,
-    DateTimeOffset? DelistingOnUtc = null);
+    DateTimeOffset? DelistingOnUtc = null,
+    AssetType AssetType = AssetType.Crypto);

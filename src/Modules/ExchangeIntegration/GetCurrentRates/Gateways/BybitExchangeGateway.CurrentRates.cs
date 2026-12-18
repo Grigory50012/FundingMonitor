@@ -55,6 +55,18 @@ internal sealed partial class BybitExchangeGateway
         [SymbolStatus.PendingOpen, SymbolStatus.Settling, SymbolStatus.Delivering, SymbolStatus.Closed];
 
     /// <summary>
+    /// From symbolType: stock, ETF and xStocks are stocks, commodity a commodity, forex Other; empty,
+    /// innovation and adventure are crypto.
+    /// </summary>
+    private static AssetType ToAssetType(SymbolType? type) => type switch
+    {
+        SymbolType.Stock or SymbolType.Etf or SymbolType.XStocks => AssetType.Stock,
+        SymbolType.Commodity => AssetType.Commodity,
+        SymbolType.Forex => AssetType.Other,
+        _ => AssetType.Crypto
+    };
+
+    /// <summary>
     /// Status and delivery time of every linear symbol, read every few minutes, up to 1000 per page.
     /// A perpetual has delivery time 0 until a delisting is announced.
     /// </summary>
@@ -72,7 +84,8 @@ internal sealed partial class BybitExchangeGateway
                 foreach (var item in data.List)
                     states[item.Name] = new InstrumentStatus(
                         !StoppedStatuses.Contains(item.Status),
-                        InstrumentCatalogCache.AsDelisting(item.DeliveryTime is { } time ? AsUtc(time) : null));
+                        InstrumentCatalogCache.AsDelisting(item.DeliveryTime is { } time ? AsUtc(time) : null),
+                        ToAssetType(item.SymbolType));
                 cursor = data.NextPageCursor;
                 if (string.IsNullOrEmpty(cursor))
                     break;

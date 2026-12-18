@@ -14,6 +14,9 @@ internal sealed record ArbitragePair(CurrentMarketDataView A, CurrentMarketDataV
     public int MultiplierA { get; } = ExchangeCatalog.ResolveCoin(A.Exchange, A.Symbol).Multiplier;
     public int MultiplierB { get; } = ExchangeCatalog.ResolveCoin(B.Exchange, B.Symbol).Multiplier;
 
+    /// <summary>What the pair tracks; when the exchanges label the legs differently, the more specific label.</summary>
+    public AssetType AssetType { get; } = AssetTypes.Combine(A.AssetType, B.AssetType);
+
     public int MultiplierOf(CurrentMarketDataView leg) => ReferenceEquals(leg, A) ? MultiplierA : MultiplierB;
 
     /// <summary>Price of one coin: the exchange quotes its symbol, which may stand for many coins.</summary>
@@ -30,11 +33,14 @@ internal sealed record ArbitragePair(CurrentMarketDataView A, CurrentMarketDataV
         minVolume24hUsd is not { } min || (A.Volume24hUsd >= min && B.Volume24hUsd >= min);
 
     /// <summary>
-    /// Both exchanges are among the requested ones, and the requested symbol names the coin or
+    /// The pair is of the requested asset type, both exchanges are among the requested ones, and the requested symbol names the coin or
     /// either exchange symbol, with or without the quote (PEPE, PEPE-USDT, 1000PEPE, PUMPFUN).
     /// </summary>
-    internal bool Matches(string? requestedSymbol, IReadOnlyCollection<ExchangeId>? exchanges)
+    internal bool Matches(string? requestedSymbol, IReadOnlyCollection<ExchangeId>? exchanges, AssetType? assetType = null)
     {
+        if (assetType is { } type && AssetType != type)
+            return false;
+
         if (exchanges is { Count: > 0 } && (!exchanges.Contains(A.Exchange) || !exchanges.Contains(B.Exchange)))
             return false;
 

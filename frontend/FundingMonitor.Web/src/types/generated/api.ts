@@ -20,6 +20,7 @@ export interface paths {
                     maxAdversePriceSpreadPercent?: number;
                     sameFundingIntervalOnly?: boolean;
                     minVolume24hUsd?: number;
+                    assetType?: string;
                 };
                 header?: never;
                 path?: never;
@@ -96,6 +97,7 @@ export interface paths {
                     minPriceSpreadPercent?: number;
                     maxAdverseAprPercent?: number;
                     minVolume24hUsd?: number;
+                    assetType?: string;
                 };
                 header?: never;
                 path?: never;
@@ -318,6 +320,8 @@ export interface components {
             delistingOnUtcA?: null | string;
             /** Format: date-time */
             delistingOnUtcB?: null | string;
+            /** @default crypto */
+            assetType: string;
         };
         FuturesArbitrageDto: {
             symbol: string;
@@ -359,6 +363,8 @@ export interface components {
             delistingOnUtcA?: null | string;
             /** Format: date-time */
             delistingOnUtcB?: null | string;
+            /** @default crypto */
+            assetType: string;
         };
         HistoricalFundingRateDto: {
             exchange: string;

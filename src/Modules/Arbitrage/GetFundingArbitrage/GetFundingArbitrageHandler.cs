@@ -49,7 +49,7 @@ public sealed class GetFundingArbitrageHandler
             .ToArray();
 
     private static bool Matches(FundingArbitrageOpportunity opportunity, GetFundingArbitrageQuery query) =>
-        opportunity.Pair.Matches(query.Symbol, query.Exchanges) &&
+        opportunity.Pair.Matches(query.Symbol, query.Exchanges, query.AssetType) &&
         opportunity.Pair.HasVolume(query.MinVolume24hUsd) &&
         (query.MinAprPercent is not { } minApr || opportunity.AprSpread >= minApr) &&
         (query.MaxAdversePriceSpreadPercent is not { } maxAdverse || opportunity.PriceSpreadPercent >= -maxAdverse) &&
@@ -121,7 +121,8 @@ public sealed class GetFundingArbitrageHandler
             a.FundingRateFloor,
             b.FundingRateFloor,
             a.DelistingOnUtc,
-            b.DelistingOnUtc);
+            b.DelistingOnUtc,
+            opportunity.Pair.AssetType.ToApiName());
     }
 
     private static decimal? Round(decimal? value) => value is { } number ? Math.Round(number, 4) : null;

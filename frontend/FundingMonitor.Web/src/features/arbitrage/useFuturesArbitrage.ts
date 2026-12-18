@@ -3,7 +3,7 @@ import { apiClient } from "../../shared/api/client";
 import type { components } from "../../types/generated/api";
 
 type Row = components["schemas"]["FuturesArbitrageDto"];
-type FuturesParams = { symbol?: string; exchanges?: string; minPriceSpreadPercent?: number; maxAdverseAprPercent?: number; minVolume24hUsd?: number };
+type FuturesParams = { symbol?: string; exchanges?: string; minPriceSpreadPercent?: number; maxAdverseAprPercent?: number; minVolume24hUsd?: number; assetType?: string };
 
 /** Futures arbitrage rows; refetched every 5 s while `autoRefresh`. */
 export function useFuturesArbitrage(params: FuturesParams, enabled: boolean, autoRefresh: boolean) {

@@ -7,4 +7,5 @@ internal sealed record GetFuturesArbitrageQuery(
     IReadOnlyCollection<ExchangeId>? Exchanges,
     decimal? MinPriceSpreadPercent,
     decimal? MaxAdverseAprPercent,
-    decimal? MinVolume24hUsd = null);
+    decimal? MinVolume24hUsd = null,
+    AssetType? AssetType = null);

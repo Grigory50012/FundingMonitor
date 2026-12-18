@@ -57,6 +57,31 @@ public sealed class BybitExchangeGatewayTests
         Assert.Contains(server.Requests, request => request.Contains("cursor=page2", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task GetCurrentRatesAsync_Instruments_ReadsAssetTypeFromSymbolType()
+    {
+        await using var server = CreateServer();
+        var cases = new (string Symbol, string SymbolType, AssetType Expected)[]
+        {
+            ("BTCUSDT", "", AssetType.Crypto), ("AEONUSDT", "innovation", AssetType.Crypto),
+            ("AAPLUSDT", "stock", AssetType.Stock), ("ARKKUSDT", "ETF", AssetType.Stock),
+            ("XAUUSDT", "commodity", AssetType.Commodity), ("EURUSDUSDT", "forex", AssetType.Other),
+        };
+        var next = GatewayAssertions.NextFundingTime.ToUnixTimeMilliseconds();
+        server.Respond("/v5/market/tickers", "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"linear\",\"list\":[" +
+            string.Join(",", cases.Select(item =>
+                $"{{\"symbol\":\"{item.Symbol}\",\"markPrice\":\"10\",\"fundingRate\":\"0.001\",\"nextFundingTime\":\"{next}\",\"fundingIntervalHour\":\"8\",\"bid1Price\":\"9\",\"ask1Price\":\"10\"}}")) +
+            "]},\"time\":0}");
+        server.Respond("/v5/market/instruments-info",
+            Instruments("", cases.Select(item => (item.Symbol, "Trading", 0L, item.SymbolType)).ToArray()));
+
+        var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        var types = result.Value!.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
+        Assert.All(cases, item => Assert.Equal(item.Expected, types[item.Symbol[..^4] + "-USDT"]));
+    }
+
     [Theory]
     [InlineData("0", true)]
     [InlineData(null, false)]
@@ -195,9 +220,13 @@ public sealed class BybitExchangeGatewayTests
 
     /// <summary>A page of linear instruments: symbol, status and delivery time in Unix milliseconds.</summary>
     private static string Instruments(string nextCursor, params (string Symbol, string Status, long DeliveryTime)[] symbols) =>
+        Instruments(nextCursor, symbols.Select(item => (item.Symbol, item.Status, item.DeliveryTime, "")).ToArray());
+
+    /// <summary>A page of linear instruments with the symbolType of each.</summary>
+    private static string Instruments(string nextCursor, params (string Symbol, string Status, long DeliveryTime, string SymbolType)[] symbols) =>
         "{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"category\":\"linear\",\"nextPageCursor\":\"" + nextCursor + "\",\"list\":[" +
         string.Join(",", symbols.Select(item =>
-            $"{{\"symbol\":\"{item.Symbol}\",\"contractType\":\"LinearPerpetual\",\"status\":\"{item.Status}\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"launchTime\":\"1585526400000\",\"deliveryTime\":\"{item.DeliveryTime}\",\"fundingInterval\":480,\"settleCoin\":\"USDT\"}}")) +
+            $"{{\"symbol\":\"{item.Symbol}\",\"symbolType\":\"{item.SymbolType}\",\"contractType\":\"LinearPerpetual\",\"status\":\"{item.Status}\",\"baseCoin\":\"BTC\",\"quoteCoin\":\"USDT\",\"launchTime\":\"1585526400000\",\"deliveryTime\":\"{item.DeliveryTime}\",\"fundingInterval\":480,\"settleCoin\":\"USDT\"}}")) +
         "]},\"time\":0}";
 
     private static BybitExchangeGateway CreateGateway(StubHttpServer server, ILogger<BybitExchangeGateway>? logger = null)

@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/filters/filtersModel.ts",
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { isSavedFilters, withDefaults, filtersChanged, parseNumericFilters } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { isSavedFilters, withDefaults, filtersChanged, parseNumericFilters, ASSET_FILTER_OPTIONS, toAssetFilter, assetTypeParam } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 const defaults = { symbol: "", exchanges: [], minAprPercent: "", sameFundingIntervalOnly: false };
 
@@ -38,4 +38,19 @@ test("numeric filters: empty means no filter, a filled one must parse", () => {
   assert.deepEqual(parseNumericFilters({ a: "5", b: "" }, specs, parse), { values: { a: 5, b: undefined }, valid: true });
   assert.deepEqual(parseNumericFilters({ a: " ", b: "2" }, specs, parse), { values: { a: undefined, b: 2000 }, valid: true });
   assert.deepEqual(parseNumericFilters({ a: "5", b: "x" }, specs, parse), { values: { a: 5, b: undefined }, valid: false });
+});
+
+test("asset type filter: segments in order, unknown saved value reads as all, all sends no parameter", () => {
+  assert.deepEqual(ASSET_FILTER_OPTIONS.map((option) => option.label), ["Все", "Крипта", "Акции", "Сырьё", "Прочее"]);
+  assert.equal(toAssetFilter("stock"), "stock");
+  assert.equal(toAssetFilter("bonds"), "all");
+  assert.equal(toAssetFilter(undefined), "all");
+  assert.equal(assetTypeParam("all"), undefined);
+  assert.equal(assetTypeParam("commodity"), "commodity");
+});
+
+test("asset type set away from all counts as a filter for «Сбросить»; filters saved before it get all", () => {
+  const withAsset = { ...defaults, assetType: "all" };
+  assert.equal(filtersChanged({ ...withAsset, assetType: "stock" }, withAsset), true);
+  assert.equal(filtersChanged(withDefaults({ symbol: "" }, withAsset), withAsset), false);
 });

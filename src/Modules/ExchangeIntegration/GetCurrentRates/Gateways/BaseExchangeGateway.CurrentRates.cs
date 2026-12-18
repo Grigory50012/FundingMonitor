@@ -35,7 +35,8 @@ internal abstract partial class BaseExchangeGateway
             // Limits of the funding rate per payment: a positive cap and a negative floor.
             fundingRateCap is > 0m ? fundingRateCap : null,
             fundingRateFloor is < 0m ? fundingRateFloor : null,
-            instrument?.DelistingOnUtc);
+            instrument?.DelistingOnUtc,
+            instrument?.AssetType ?? AssetType.Crypto);
     }
 
     /// <summary>

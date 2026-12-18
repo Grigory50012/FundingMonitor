@@ -8,4 +8,5 @@ internal sealed record GetFundingArbitrageQuery(
     decimal? MinAprPercent = null,
     decimal? MaxAdversePriceSpreadPercent = null,
     bool SameFundingIntervalOnly = false,
-    decimal? MinVolume24hUsd = null);
+    decimal? MinVolume24hUsd = null,
+    AssetType? AssetType = null);

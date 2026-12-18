@@ -94,13 +94,13 @@ public sealed class GetArbitrageTests : IDisposable
         var parameters = paths.GetProperty("/api/v1/Arbitrage/funding")
             .GetProperty("get").GetProperty("parameters").EnumerateArray()
             .Select(parameter => parameter.GetProperty("name").GetString());
-        foreach (var name in new[] { "symbol", "exchanges", "minAprPercent", "maxAdversePriceSpreadPercent", "sameFundingIntervalOnly", "minVolume24hUsd" })
+        foreach (var name in new[] { "symbol", "exchanges", "minAprPercent", "maxAdversePriceSpreadPercent", "sameFundingIntervalOnly", "minVolume24hUsd", "assetType" })
             Assert.Contains(name, parameters);
 
         var futuresParameters = paths.GetProperty("/api/v1/Arbitrage/futures")
             .GetProperty("get").GetProperty("parameters").EnumerateArray()
             .Select(parameter => parameter.GetProperty("name").GetString()).Order().ToArray();
-        Assert.Equal(new[] { "exchanges", "maxAdverseAprPercent", "minPriceSpreadPercent", "minVolume24hUsd", "symbol" }, futuresParameters);
+        Assert.Equal(new[] { "assetType", "exchanges", "maxAdverseAprPercent", "minPriceSpreadPercent", "minVolume24hUsd", "symbol" }, futuresParameters);
 
         var properties = document.RootElement.GetProperty("components").GetProperty("schemas")
             .GetProperty(nameof(FundingArbitrageDto)).GetProperty("properties");
@@ -114,6 +114,7 @@ public sealed class GetArbitrageTests : IDisposable
     [InlineData("maxAdversePriceSpreadPercent=abc")]
     [InlineData("sameFundingIntervalOnly=abc")]
     [InlineData("minVolume24hUsd=-1")]
+    [InlineData("assetType=bonds")]
     public async Task InvalidFilterReturnsBadRequest(string query)
     {
         using var client = _factory.CreateClient();
@@ -147,6 +148,7 @@ public sealed class GetArbitrageTests : IDisposable
     [InlineData("maxAdverseAprPercent=-1")]
     [InlineData("minVolume24hUsd=-1")]
     [InlineData("exchanges=Unknown")]
+    [InlineData("assetType=bonds")]
     public async Task InvalidFuturesFilterReturnsBadRequest(string query)
     {
         using var client = _factory.CreateClient();

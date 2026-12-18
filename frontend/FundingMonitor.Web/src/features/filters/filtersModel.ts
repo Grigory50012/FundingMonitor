@@ -3,6 +3,28 @@ export type FilterValues = Record<string, string | boolean | readonly string[]>;
 
 export type NumericUnit = "%" | "$";
 
+/** What a pair tracks, as the API names it; "all" means no filter. */
+export type AssetFilter = "all" | "crypto" | "stock" | "commodity" | "other";
+
+/** Segments of the asset type filter, in display order. */
+export const ASSET_FILTER_OPTIONS: readonly { value: AssetFilter; label: string; title: string }[] = [
+  { value: "all", label: "Все", title: "Все пары" },
+  { value: "crypto", label: "Крипта", title: "Криптовалюты и криптоиндексы" },
+  { value: "stock", label: "Акции", title: "Акции и ETF: цена и фандинг зависят от часов основного рынка" },
+  { value: "commodity", label: "Сырьё", title: "Металлы, нефть, газ" },
+  { value: "other", label: "Прочее", title: "Валюты и pre-IPO" },
+];
+
+/** A saved value that is not a known segment (an old or edited one) reads as "all". */
+export function toAssetFilter(value: unknown): AssetFilter {
+  return ASSET_FILTER_OPTIONS.some((option) => option.value === value) ? value as AssetFilter : "all";
+}
+
+/** The API parameter: none for "all". */
+export function assetTypeParam(value: AssetFilter): string | undefined {
+  return value === "all" ? undefined : value;
+}
+
 /** A numeric filter chip of a filter bar. */
 export type NumericFilterSpec<K extends string = string> = {
   key: K;

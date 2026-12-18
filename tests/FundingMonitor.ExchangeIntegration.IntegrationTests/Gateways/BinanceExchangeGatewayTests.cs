@@ -187,6 +187,38 @@ public sealed class BinanceExchangeGatewayTests
     }
 
     [Fact]
+    public async Task GetCurrentRatesAsync_Instruments_ReadsAssetTypeFromUnderlyingType()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        var cases = new (string Symbol, string Underlying, string SubTypes, AssetType Expected)[]
+        {
+            ("BTCUSDT", "COIN", "", AssetType.Crypto),
+            ("BTCDOMUSDT", "INDEX", "\"Index\",\"Crypto\"", AssetType.Crypto),
+            ("TSLAUSDT", "EQUITY", "\"TradFi\"", AssetType.Stock),
+            ("SKHYNIXUSDT", "KR_EQUITY", "\"TradFi\"", AssetType.Stock),
+            // The SDK has no TW_EQUITY: the TradFi sub-type tells it is not a coin.
+            ("TSMCUSDT", "TW_EQUITY", "\"TradFi\"", AssetType.Stock),
+            ("XAUUSDT", "COMMODITY", "\"TradFi\"", AssetType.Commodity),
+            ("USDJPYUSDT", "FX", "\"TradFi\"", AssetType.Other),
+            ("OPENAIUSDT", "PREMARKET", "\"TradFi\",\"Pre-IPO\"", AssetType.Other),
+        };
+        var next = GatewayAssertions.NextFundingTime.ToUnixTimeMilliseconds();
+        server.Respond("/fapi/v1/premiumIndex", "[" + string.Join(",", cases.Select(item =>
+            $"{{\"symbol\":\"{item.Symbol}\",\"markPrice\":\"10\",\"lastFundingRate\":\"0.001\",\"nextFundingTime\":{next},\"time\":{GatewayAssertions.ObservedOnUtc.ToUnixTimeMilliseconds()}}}")) + "]");
+        server.Respond("/fapi/v1/fundingInfo", "[" + string.Join(",", cases.Select(item =>
+            $"{{\"symbol\":\"{item.Symbol}\",\"fundingIntervalHours\":8}}")) + "]");
+        server.Respond("/fapi/v1/exchangeInfo", ExchangeInfo(cases
+            .Select(item => (item.Symbol, "TRADING", 4133404800000, item.Underlying, item.SubTypes)).ToArray()));
+
+        var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        var types = result.Value!.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
+        Assert.All(cases, item => Assert.Equal(item.Expected, types[ExchangeCatalog.NormalizeSymbol(ExchangeId.Parse("Binance"), item.Symbol).Value]));
+    }
+
+    [Fact]
     public async Task GetCurrentRatesAsync_InstrumentsFail_KeepsEverySymbol()
     {
         await using var server = CreateServer();
@@ -292,9 +324,13 @@ public sealed class BinanceExchangeGatewayTests
 
     /// <summary>exchangeInfo with the given symbols: name, status and delivery date in Unix milliseconds.</summary>
     private static string ExchangeInfo(params (string Symbol, string Status, long DeliveryDate)[] symbols) =>
+        ExchangeInfo(symbols.Select(item => (item.Symbol, item.Status, item.DeliveryDate, "COIN", "")).ToArray());
+
+    /// <summary>exchangeInfo with the underlying type and sub-type list (JSON items) of each symbol.</summary>
+    private static string ExchangeInfo(params (string Symbol, string Status, long DeliveryDate, string Underlying, string SubTypes)[] symbols) =>
         "{\"timezone\":\"UTC\",\"serverTime\":1788782400000,\"rateLimits\":[],\"exchangeFilters\":[],\"assets\":[],\"symbols\":[" +
         string.Join(",", symbols.Select(item =>
-            $"{{\"symbol\":\"{item.Symbol}\",\"pair\":\"{item.Symbol}\",\"contractType\":\"PERPETUAL\",\"deliveryDate\":{item.DeliveryDate},\"onboardDate\":1569398400000,\"status\":\"{item.Status}\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"marginAsset\":\"USDT\",\"filters\":[],\"orderTypes\":[],\"timeInForce\":[]}}")) +
+            $"{{\"underlyingType\":\"{item.Underlying}\",\"underlyingSubType\":[{item.SubTypes}],\"symbol\":\"{item.Symbol}\",\"pair\":\"{item.Symbol}\",\"contractType\":\"PERPETUAL\",\"deliveryDate\":{item.DeliveryDate},\"onboardDate\":1569398400000,\"status\":\"{item.Status}\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"marginAsset\":\"USDT\",\"filters\":[],\"orderTypes\":[],\"timeInForce\":[]}}")) +
         "]}";
 
     private static BinanceExchangeGateway CreateGateway(StubHttpServer server, ILogger<BinanceExchangeGateway>? logger = null,

@@ -32,6 +32,30 @@ public sealed class OkxExchangeGatewayTests
     }
 
     [Fact]
+    public async Task GetCurrentRatesAsync_Instruments_ReadsAssetTypeFromCategoryAndPreMarketRule()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        var cases = new (string Coin, string Category, string RuleType, AssetType Expected)[]
+        {
+            ("BTC", "1", "normal", AssetType.Crypto), ("AAPL", "3", "normal", AssetType.Stock),
+            ("OPENAI", "3", "pre_market", AssetType.Other), ("XAU", "4", "normal", AssetType.Commodity),
+            ("EURUSD", "5", "normal", AssetType.Other),
+        };
+        var next = GatewayAssertions.NextFundingTime;
+        server.Respond("/api/v5/public/instruments", "{\"code\":\"0\",\"msg\":\"\",\"data\":[" + string.Join(",", cases.Select(item =>
+            $"{{\"instType\":\"SWAP\",\"instId\":\"{item.Coin}-USDT-SWAP\",\"ctType\":\"linear\",\"settleCcy\":\"USDT\",\"instCategory\":\"{item.Category}\",\"ruleType\":\"{item.RuleType}\",\"expTime\":\"\",\"state\":\"live\"}}")) + "]}");
+        server.Respond("/api/v5/public/funding-rate", "{\"code\":\"0\",\"msg\":\"\",\"data\":[" + string.Join(",", cases.Select(item =>
+            $"{{\"instType\":\"SWAP\",\"instId\":\"{item.Coin}-USDT-SWAP\",\"fundingRate\":\"0.001\",\"fundingTime\":\"{next.ToUnixTimeMilliseconds()}\",\"nextFundingTime\":\"{next.AddHours(8).ToUnixTimeMilliseconds()}\",\"ts\":\"0\"}}")) + "]}");
+
+        var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        var types = result.Value!.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
+        Assert.All(cases, item => Assert.Equal(item.Expected, types[item.Coin + "-USDT"]));
+    }
+
+    [Fact]
     public async Task GetCurrentRatesAsync_Instruments_DropsNotLiveSwapsAndReadsExpiry()
     {
         await using var server = CreateServer();
