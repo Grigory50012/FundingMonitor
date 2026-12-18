@@ -140,17 +140,30 @@ public sealed class SharedKernelTests
     [InlineData("Binance", "QNT-USDT", "QNT-USDT", 1)]
     // An alias holds only on its exchange.
     [InlineData("Binance", "PUMPFUN-USDT", "PUMPFUN-USDT", 1)]
-    // Bybit stocks; the suffix alone or on another exchange is left as is.
-    [InlineData("Bybit", "AMDSTOCK-USDT", "AMD-USDT", 1)]
-    [InlineData("Bybit", "STOCK-USDT", "STOCK-USDT", 1)]
-    [InlineData("Binance", "AMDSTOCK-USDT", "AMDSTOCK-USDT", 1)]
-    // CAT on Binance is Caterpillar (Bybit CATSTOCK); the meme coin keeps its full name.
-    [InlineData("Bybit", "CATSTOCK-USDT", "CAT-USDT", 1)]
+    // CAT on Binance is Caterpillar; the meme coin keeps its full name.
     [InlineData("Binance", "1000CAT-USDT", "1000CAT-USDT", 1)]
     [InlineData("Bybit", "1000CAT-USDT", "1000CAT-USDT", 1)]
     public void ExchangeCatalog_ResolvesCommonCoin(string exchange, string symbol, string coin, int multiplier)
     {
         Assert.Equal((Symbol.Create(coin), multiplier),
-            ExchangeCatalog.ResolveCoin(ExchangeId.Parse(exchange), Symbol.Create(symbol)));
+            ExchangeCatalog.ResolveCoin(ExchangeId.Parse(exchange), Symbol.Create(symbol), AssetType.Crypto));
+    }
+
+    [Theory]
+    // Bybit stocks drop the suffix; the suffix alone, on a coin or on another exchange is left as is.
+    [InlineData("Bybit", "AMDSTOCK-USDT", AssetType.Stock, "AMD-USDT", 1)]
+    [InlineData("Bybit", "CATSTOCK-USDT", AssetType.Stock, "CAT-USDT", 1)]
+    [InlineData("Bybit", "STOCK-USDT", AssetType.Stock, "STOCK-USDT", 1)]
+    [InlineData("Bybit", "AMDSTOCK-USDT", AssetType.Crypto, "AMDSTOCK-USDT", 1)]
+    [InlineData("Binance", "AMDSTOCK-USDT", AssetType.Stock, "AMDSTOCK-USDT", 1)]
+    // Multiplier prefixes are a crypto convention: a TradFi ticker is taken as it is.
+    [InlineData("Binance", "1000X-USDT", AssetType.Stock, "1000X-USDT", 1)]
+    [InlineData("Binance", "1000X-USDT", AssetType.Crypto, "X-USDT", 1_000)]
+    // Aliases hold for any type: OKX names the stock QNT, the others QNTX.
+    [InlineData("OKX", "QNT-USDT", AssetType.Stock, "QNTX-USDT", 1)]
+    public void ExchangeCatalog_ResolvesByTheExchangeLabel(string exchange, string symbol, AssetType type, string coin, int multiplier)
+    {
+        Assert.Equal((Symbol.Create(coin), multiplier),
+            ExchangeCatalog.ResolveCoin(ExchangeId.Parse(exchange), Symbol.Create(symbol), type));
     }
 }

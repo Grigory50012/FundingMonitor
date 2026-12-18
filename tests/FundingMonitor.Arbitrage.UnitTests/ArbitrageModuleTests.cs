@@ -238,13 +238,12 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
-    public async Task HandleAsync_AssetType_TakesTheMoreSpecificLegLabelAndFiltersBothTabs()
+    public async Task HandleAsync_AssetType_IsReturnedAndFiltersBothTabs()
     {
         var current = new StubCurrentMarketDataModule(
         [
-            // Bybit labels the stock, OKX leaves it unlabelled (crypto): the pair is a stock.
             TestCurrentRate.Create("Bybit", "AAPL-USDT", 100m, 0.001m, 109.5m) with { AssetType = AssetType.Stock },
-            TestCurrentRate.Create("OKX", "AAPL-USDT", 99m, -0.001m, -109.5m),
+            TestCurrentRate.Create("OKX", "AAPL-USDT", 99m, -0.001m, -109.5m) with { AssetType = AssetType.Stock },
             TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m),
             TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -109.5m)
         ]);
@@ -500,6 +499,30 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
+    public async Task Pairs_KeepCoinAndStockOfOneTickerApartEvenAtSimilarPrices()
+    {
+        var current = new StubCurrentMarketDataModule(
+        [
+            // C: a coin on Binance and Bybit, Citigroup as CSTOCK on Bybit and C on OKX. The prices are
+            // made close enough to pass the price check: only the class keeps the assets apart.
+            TestCurrentRate.Create("Binance", "C-USDT", 100m, 0.0001m, 10.95m),
+            TestCurrentRate.Create("Bybit", "C-USDT", 100m, -0.0001m, -10.95m),
+            TestCurrentRate.Create("Bybit", "CSTOCK-USDT", 110m, 0.0002m, 21.9m) with { AssetType = AssetType.Stock },
+            TestCurrentRate.Create("OKX", "C-USDT", 110m, -0.0002m, -21.9m) with { AssetType = AssetType.Stock },
+            // Pre-IPO labelled a stock by one exchange and Other by another is still one asset.
+            TestCurrentRate.Create("Binance", "OPENAI-USDT", 900m, 0.0001m, 10.95m) with { AssetType = AssetType.Other },
+            TestCurrentRate.Create("OKX", "OPENAI-USDT", 905m, -0.0001m, -10.95m) with { AssetType = AssetType.Stock }
+        ]);
+        var handler = CreateHandler(current, new FundingArbitrageOptions());
+
+        var pairs = await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ["C-USDT Binance/Bybit crypto", "C-USDT Bybit/OKX stock", "OPENAI-USDT Binance/OKX other"],
+            pairs.Select(pair => $"{pair.Symbol} {pair.ExchangeA}/{pair.ExchangeB} {pair.AssetType}").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task Pairs_MatchCoinListedUnderDifferentTickers()
     {
         var current = new StubCurrentMarketDataModule(
@@ -507,8 +530,8 @@ public sealed class ArbitrageModuleTests
             TestCurrentRate.Create("Bybit", "PUMPFUN-USDT", 0.0023m, 0.0001m, 10.95m),
             TestCurrentRate.Create("OKX", "PUMP-USDT", 0.0023m, -0.0001m, -10.95m),
             // Caterpillar: CAT on Binance, CATSTOCK on Bybit. The meme coin 1000CAT stays apart.
-            TestCurrentRate.Create("Binance", "CAT-USDT", 563m, 0.0001m, 10.95m),
-            TestCurrentRate.Create("Bybit", "CATSTOCK-USDT", 564m, -0.0001m, -10.95m),
+            TestCurrentRate.Create("Binance", "CAT-USDT", 563m, 0.0001m, 10.95m) with { AssetType = AssetType.Stock },
+            TestCurrentRate.Create("Bybit", "CATSTOCK-USDT", 564m, -0.0001m, -10.95m) with { AssetType = AssetType.Stock },
             TestCurrentRate.Create("Binance", "1000CAT-USDT", 0.00117m, 0.0002m, 21.9m),
             TestCurrentRate.Create("Bybit", "1000CAT-USDT", 0.00117m, -0.0001m, -10.95m)
         ]);

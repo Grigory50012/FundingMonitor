@@ -67,28 +67,33 @@ internal sealed partial class BybitExchangeGateway
     };
 
     /// <summary>
-    /// Status and delivery time of every linear symbol, read every few minutes, up to 1000 per page.
-    /// A perpetual has delivery time 0 until a delisting is announced.
+    /// Status, delivery time and type of every linear symbol, read every few minutes, up to 1000 per page.
+    /// A perpetual has delivery time 0 until a delisting is announced. Pre-market contracts (status
+    /// PreLaunch: OPENAI, MOONSHOT, OURA) are left out of the list unless asked for by status, so they
+    /// are read in a second pass: without them their type is unknown and their pairs fall apart.
     /// </summary>
     private Task<IReadOnlyDictionary<string, InstrumentStatus>?> GetInstrumentsAsync(CancellationToken cancellationToken) =>
         _instruments.GetAsync(Exchange, () => GetOptionalAsync("GetInstruments", async () =>
         {
             var states = new Dictionary<string, InstrumentStatus>(StringComparer.OrdinalIgnoreCase);
-            string? cursor = null;
-            for (var page = 1; page <= 10; page++)
+            foreach (var status in new SymbolStatus?[] { null, SymbolStatus.PreLaunch })
             {
-                var response = await _client.V5Api.ExchangeData.GetLinearInverseSymbolsAsync(
-                    Category.Linear, limit: 1000, cursor: cursor, ct: cancellationToken);
-                EnsureSuccess(response);
-                var data = response.Data ?? throw new InvalidOperationException("Bybit returned no instruments.");
-                foreach (var item in data.List)
-                    states[item.Name] = new InstrumentStatus(
-                        !StoppedStatuses.Contains(item.Status),
-                        InstrumentCatalogCache.AsDelisting(item.DeliveryTime is { } time ? AsUtc(time) : null),
-                        ToAssetType(item.SymbolType));
-                cursor = data.NextPageCursor;
-                if (string.IsNullOrEmpty(cursor))
-                    break;
+                string? cursor = null;
+                for (var page = 1; page <= 10; page++)
+                {
+                    var response = await _client.V5Api.ExchangeData.GetLinearInverseSymbolsAsync(
+                        Category.Linear, status: status, limit: 1000, cursor: cursor, ct: cancellationToken);
+                    EnsureSuccess(response);
+                    var data = response.Data ?? throw new InvalidOperationException("Bybit returned no instruments.");
+                    foreach (var item in data.List)
+                        states[item.Name] = new InstrumentStatus(
+                            !StoppedStatuses.Contains(item.Status),
+                            InstrumentCatalogCache.AsDelisting(item.DeliveryTime is { } time ? AsUtc(time) : null),
+                            ToAssetType(item.SymbolType));
+                    cursor = data.NextPageCursor;
+                    if (string.IsNullOrEmpty(cursor))
+                        break;
+                }
             }
 
             return states;

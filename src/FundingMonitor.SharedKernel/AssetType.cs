@@ -17,6 +17,13 @@ public enum AssetType
 
 public static class AssetTypes
 {
+    /// <summary>
+    /// Whether the contract tracks a traditional asset. Legs pair only within one class: the same ticker
+    /// is a coin on one exchange and a stock on another (BB, C, CVX, FORM, ON, QNT). Within TradFi the
+    /// exact type may differ by exchange (pre-IPO labelled a stock), so it does not split pairs.
+    /// </summary>
+    public static bool IsTradFi(this AssetType type) => type != AssetType.Crypto;
+
     /// <summary>The name in the API: crypto, stock, commodity or other.</summary>
     public static string ToApiName(this AssetType type) => type.ToString().ToLowerInvariant();
 

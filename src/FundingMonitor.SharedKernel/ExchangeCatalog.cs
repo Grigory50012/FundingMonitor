@@ -8,7 +8,9 @@ public static class ExchangeCatalog
         {
             CoinAliases = new Dictionary<string, (string, int)>
             {
-                ["1000CAT"] = ("1000CAT", 1), // CAT on Binance is Caterpillar stock.
+                // CAT on Binance is Caterpillar stock: the meme coin keeps its full name, so the two
+                // never share a coin name on the same exchanges.
+                ["1000CAT"] = ("1000CAT", 1),
                 ["BEAMX"] = ("BEAM", 1),
                 ["DATAIP"] = ("DATA", 1), // Data Network, formerly Story (IP).
                 ["LUNA2"] = ("LUNA", 1),
@@ -17,7 +19,8 @@ public static class ExchangeCatalog
         },
         new(new ExchangeId("Bybit"), "USDT", FormatCompactSymbol, "https://www.bybit.com/trade/usdt/")
         {
-            // Bybit lists stocks as AMDSTOCK, CATSTOCK; other exchanges as AMD, CAT.
+            // Bybit lists some stocks as AMDSTOCK, CATSTOCK; other exchanges as AMD, CAT.
+            // The suffix is dropped only from a symbol Bybit labels a stock.
             StockSuffix = "STOCK",
             CoinAliases = new Dictionary<string, (string, int)>
             {
@@ -89,10 +92,12 @@ public static class ExchangeCatalog
     /// The asset an exchange symbol stands for, the same on every exchange, and how many units of it
     /// one unit of the symbol is. Exchanges name one asset differently: cheap coins are listed per
     /// thousand or million (Binance 1000PEPE, Bybit 10000SATS and SHIB1000, Binance 1MBABYDOGE; OKX PEPE),
-    /// some tickers differ (Bybit PUMPFUN, OKX ANTHROPIC), Bybit adds STOCK to stocks. Checked against
+    /// some tickers differ (Bybit PUMPFUN, OKX ANTHROPIC), Bybit adds STOCK to some stocks. Checked against
     /// all listings of 2026-12-08; a missing alias only leaves a pair out, it never pairs two assets.
+    /// The asset type is the exchange's label of the symbol: a STOCK suffix counts only on a stock, and
+    /// multiplier prefixes only on crypto.
     /// </summary>
-    public static (Symbol Coin, int Multiplier) ResolveCoin(ExchangeId exchange, Symbol symbol)
+    public static (Symbol Coin, int Multiplier) ResolveCoin(ExchangeId exchange, Symbol symbol, AssetType assetType)
     {
         var separator = symbol.Value.IndexOf('-');
         var baseAsset = symbol.Value[..separator];
@@ -102,9 +107,12 @@ public static class ExchangeCatalog
         if (definition?.CoinAliases.TryGetValue(baseAsset, out var alias) == true)
             return (Symbol.Create(alias.Coin + quote), alias.Multiplier);
 
-        if (definition?.StockSuffix is { } suffix && baseAsset.Length > suffix.Length &&
-            baseAsset.EndsWith(suffix, StringComparison.Ordinal))
+        if (assetType == AssetType.Stock && definition?.StockSuffix is { } suffix &&
+            baseAsset.Length > suffix.Length && baseAsset.EndsWith(suffix, StringComparison.Ordinal))
             return (Symbol.Create(baseAsset[..^suffix.Length] + quote), 1);
+
+        if (assetType.IsTradFi())
+            return (symbol, 1);
 
         // The prefix counts only when a letter follows it: 1INCH is a coin of its own.
         foreach (var (prefix, multiplier) in MultiplierPrefixes)

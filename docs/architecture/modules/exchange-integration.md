@@ -88,7 +88,7 @@ Binance параллельно получает mark prices, интервалы 
 | Биржа | Откуда | Торгуется | Делистинг |
 |---|---|---|---|
 | Binance | `GET /fapi/v1/exchangeInfo` (вес 1, около 1 МБ) | `status = TRADING`; `SETTLING` и `PENDING_TRADING` отбрасываются | `deliveryDate` раньше 2099 года. У бессрочных без объявления — 4133404800000 (2100 год). В период «только закрытие» `status` остаётся `TRADING`, поэтому делистинг виден только по дате |
-| Bybit | `GET /v5/market/instruments-info?category=linear` (до 1000 на страницу, по `nextPageCursor`) | всё, кроме `PendingOpen`, `Settling`, `Delivering`, `Closed` | `deliveryTime` не `0`. Проверено 18.12: AEON, AIOZ, RESOLV, SOPH, SOSO — `Trading` и `deliveryTime` 19.12 09:00 UTC |
+| Bybit | `GET /v5/market/instruments-info?category=linear` (до 1000 на страницу, по `nextPageCursor`) и второй проход со `status=PreLaunch`: без статуса Bybit отдаёт только `Trading`, а pre-market контракты (OPENAI, MOONSHOT, OURA — `stock`, `PreLaunch`) без них остались бы без типа | всё, кроме `PendingOpen`, `Settling`, `Delivering`, `Closed`. Проверено 18.12: в тикерах Bybit только символы `Trading` и `PreLaunch`, остановленные туда не попадают | `deliveryTime` не `0`. Проверено 18.12: AEON, AIOZ, RESOLV, SOPH, SOSO — `Trading` и `deliveryTime` 19.12 09:00 UTC |
 | OKX | тот же `GET /api/v5/public/instruments?instType=SWAP`, что и список swap-символов | `state = live`; `rebase`, `suspend`, `preopen` отбрасываются | `expTime` не пустой (у SWAP при делистинге ещё не наблюдался) |
 
 Из тех же списков берётся тип актива (`AssetType` в SharedKernel): что отслеживает контракт.

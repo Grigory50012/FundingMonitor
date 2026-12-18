@@ -53,8 +53,10 @@ public sealed class BybitExchangeGatewayTests
         Assert.Equal(["BTC-USDT", "SOL-USDT"], rates.Keys.Order());
         Assert.Equal(delisting, rates["BTC-USDT"].DelistingOnUtc);
         Assert.Null(rates["SOL-USDT"].DelistingOnUtc);
-        Assert.Equal(2, server.CountRequests("/v5/market/instruments-info"));
+        // Two pages of the default list, then the pre-market list (answered with the last page again).
+        Assert.Equal(3, server.CountRequests("/v5/market/instruments-info"));
         Assert.Contains(server.Requests, request => request.Contains("cursor=page2", StringComparison.Ordinal));
+        Assert.Contains(server.Requests, request => request.Contains("status=PreLaunch", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -10,9 +10,13 @@ namespace FundingMonitor.Arbitrage;
 internal sealed record ArbitragePair(CurrentMarketDataView A, CurrentMarketDataView B)
 {
     /// <summary>The coin under its common name, the same for both legs.</summary>
-    public Symbol Coin { get; } = ExchangeCatalog.ResolveCoin(A.Exchange, A.Symbol).Coin;
-    public int MultiplierA { get; } = ExchangeCatalog.ResolveCoin(A.Exchange, A.Symbol).Multiplier;
-    public int MultiplierB { get; } = ExchangeCatalog.ResolveCoin(B.Exchange, B.Symbol).Multiplier;
+    public Symbol Coin { get; } = Resolve(A).Coin;
+    public int MultiplierA { get; } = Resolve(A).Multiplier;
+    public int MultiplierB { get; } = Resolve(B).Multiplier;
+
+    /// <summary>The common coin of a quote and its units per symbol unit, by the exchange's label of it.</summary>
+    internal static (Symbol Coin, int Multiplier) Resolve(CurrentMarketDataView leg) =>
+        ExchangeCatalog.ResolveCoin(leg.Exchange, leg.Symbol, leg.AssetType);
 
     /// <summary>What the pair tracks; when the exchanges label the legs differently, the more specific label.</summary>
     public AssetType AssetType { get; } = AssetTypes.Combine(A.AssetType, B.AssetType);

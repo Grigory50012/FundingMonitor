@@ -93,8 +93,10 @@ internal sealed class ArbitrageSnapshotCache(
             .ThenBy(rate => rate.Exchange.Value, StringComparer.Ordinal);
 
         var pairs = new List<ArbitragePair>();
-        // One coin may be named differently: 1000PEPE on Binance, PEPE on OKX, PUMPFUN on Bybit.
-        foreach (var group in eligible.GroupBy(rate => ExchangeCatalog.ResolveCoin(rate.Exchange, rate.Symbol).Coin))
+        // One coin may be named differently: 1000PEPE on Binance, PEPE on OKX, PUMPFUN on Bybit. One name may
+        // also be a coin on one exchange and a stock on another (BB, C, CVX): legs pair within one class only.
+        // The price check below stays for the rest: coins sharing a ticker, a wrong multiplier, an unknown label.
+        foreach (var group in eligible.GroupBy(rate => (ArbitragePair.Resolve(rate).Coin, rate.AssetType.IsTradFi())))
         {
             var quotes = group.OrderBy(rate => rate.Exchange.Value, StringComparer.Ordinal)
                 .ThenBy(rate => rate.Symbol.Value, StringComparer.Ordinal).ToArray();
