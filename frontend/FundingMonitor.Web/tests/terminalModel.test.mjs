@@ -86,6 +86,37 @@ test("a ×1000 contract quotes per 1000 coins, so its quantity is in thousands",
   close(result.legs[0].notionalUsd, 1000); close(result.legs[1].notionalUsd, 1000);
 });
 
+test("coins set the size at the average entry price per coin, across contract multipliers", () => {
+  const pepe = { ...fight, symbolA: "1000PEPE-USDT", multiplierA: 1000, bidPriceA: 10, askPriceA: 10.01, symbolB: "PEPE-USDT", bidPriceB: 0.00999, askPriceB: 0.01 };
+  const result = model.calculateEntry(pepe, { sizeUsd: 0, coins: 100_000, takerFeePercent: {} });
+  close(result.coins, 100_000);
+  close(result.sizeUsd, 1000);
+  close(result.legs[0].quantity, 100);
+  const bySize = model.calculateEntry(fight, { sizeUsd: 1400, takerFeePercent: {} });
+  const byCoins = model.calculateEntry(fight, { sizeUsd: 999, coins: bySize.coins, takerFeePercent: {} });
+  close(byCoins.sizeUsd, 1400);
+  close(byCoins.payback.days3.dailyUsd, bySize.payback.days3.dailyUsd);
+  assert.equal(model.coinName("1000PEPE-USDT", 1000), "PEPE");
+  assert.equal(model.coinName("1INCH-USDT", 1), "1INCH");
+});
+
+test("payback in payments walks both schedules; a joint payment counts once", () => {
+  const now = Date.parse("2026-12-18T20:00:00Z");
+  const leg = (next, interval, pay) => ({ nextFundingTime: Date.parse(next), intervalHours: interval, nextPaymentUsd: pay });
+  // A pays +3 every 4 h, B pays −0.5 every 2 h: +2.5 at 00:00, −0.5 at 02:00, +2.5 at 04:00…
+  const legs = [leg("2026-12-19T00:00:00.003Z", 4, 3), leg("2026-12-19T00:00:00Z", 2, -0.5)];
+  assert.deepEqual(model.paybackByPayments(legs, 2, now), { payments: 1, at: Date.parse("2026-12-19T00:00:00Z") });
+  assert.deepEqual(model.paybackByPayments(legs, 4.6, now), { payments: 5, at: Date.parse("2026-12-19T08:00:00Z") });
+  assert.deepEqual(model.paybackByPayments(legs, 4.5, now), { payments: 3, at: Date.parse("2026-12-19T04:00:00Z") });
+  assert.deepEqual(model.paybackByPayments(legs, -1, now), { payments: 0, at: now });
+  assert.equal(model.paybackByPayments([leg("2026-12-19T00:00:00Z", 8, -1), legs[1]], 1, now), null);
+  assert.equal(model.paybackByPayments([{ ...legs[0], intervalHours: null }, legs[1]], 1, now), undefined);
+  // A next time already in the past moves on by whole intervals.
+  assert.deepEqual(model.paybackByPayments([leg("2026-12-18T12:00:00Z", 4, 3)], 1, now), { payments: 1, at: Date.parse("2026-12-19T00:00:00Z") });
+  assert.equal(model.formatPayments(1), "1 выплата"); assert.equal(model.formatPayments(3), "3 выплаты");
+  assert.equal(model.formatPayments(12), "12 выплат"); assert.equal(model.formatPayments(22), "22 выплаты");
+});
+
 test("the short leg is found when the API lists it second", () => {
   const swapped = { ...fight, shortExchange: "Bybit", fundingRateB: 0.0003 };
   const result = model.calculateEntry(swapped, { sizeUsd: 1400, takerFeePercent: {} });
@@ -95,6 +126,7 @@ test("the short leg is found when the API lists it second", () => {
 
 test("no result without a size or prices", () => {
   assert.equal(model.calculateEntry(fight, { sizeUsd: 0, takerFeePercent: {} }), null);
+  assert.equal(model.calculateEntry(fight, { sizeUsd: 0, coins: 0, takerFeePercent: {} }), null);
   assert.equal(model.calculateEntry({ ...fight, bidPriceA: 0 }, { sizeUsd: 100, takerFeePercent: {} }), null);
 });
 

@@ -32,6 +32,8 @@ export type CalculatorRow = {
 export type CalculatorInput = {
   /** Position size of each leg, USDT. */
   sizeUsd: number;
+  /** Coins per leg (whole coins, not contract units); when positive it sets the size instead of `sizeUsd`. */
+  coins?: number;
   /** Taker fee per exchange, percent (0.05 = 0.05%). */
   takerFeePercent: Partial<Record<string, number>>;
   /** Order books by exchange; without one the leg is priced at the best bid/ask. */
@@ -95,6 +97,8 @@ export type Payback = {
 
 export type CalculatorResult = {
   coins: number;
+  /** Leg size in USDT: the input, or the coins at the average entry price per coin. */
+  sizeUsd: number;
   legs: [CalculatorLeg, CalculatorLeg];
   /** Gain from the price spread at entry: short bid above long ask is a gain. */
   entrySpreadUsd: number;
@@ -158,8 +162,9 @@ export function fillPrice(levels: BookLevel[], quantity: number): Fill | null {
 }
 
 /**
- * Both legs hold the same number of coins, so the hedge is exact; the size sets the coins at the
- * average entry price per coin. Null when the size or the prices are not usable.
+ * Both legs hold the same number of coins, so the hedge is exact; the size in USDT sets the coins at
+ * the average entry price per coin, or the coins are given and set the size. Null when the size or
+ * the prices are not usable.
  */
 export function calculateEntry(row: CalculatorRow, input: CalculatorInput): CalculatorResult | null {
   const shortSide = row.shortExchange === row.exchangeB ? "B" : "A";
@@ -167,9 +172,13 @@ export function calculateEntry(row: CalculatorRow, input: CalculatorInput): Calc
   const long = leg(row, shortSide === "A" ? "B" : "A");
   const shortCoinPrice = short.bid / short.multiplier;
   const longCoinPrice = long.ask / long.multiplier;
-  if (!(input.sizeUsd > 0) || !(shortCoinPrice > 0) || !(longCoinPrice > 0)) return null;
+  if (!(shortCoinPrice > 0) || !(longCoinPrice > 0)) return null;
+  const averageCoinPrice = (shortCoinPrice + longCoinPrice) / 2;
+  const byCoins = input.coins != null && input.coins > 0;
+  const sizeUsd = byCoins ? input.coins! * averageCoinPrice : input.sizeUsd;
+  if (!(sizeUsd > 0)) return null;
 
-  const coins = input.sizeUsd / ((shortCoinPrice + longCoinPrice) / 2);
+  const coins = byCoins ? input.coins! : sizeUsd / averageCoinPrice;
   const build = (role: "Short" | "Long", source: ReturnType<typeof leg>): CalculatorLeg => {
     const entryPrice = role === "Short" ? source.bid : source.ask;
     const quantity = coins / source.multiplier;
@@ -213,10 +222,11 @@ export function calculateEntry(row: CalculatorRow, input: CalculatorInput): Calc
   // The legs hold the same coins at different prices, so their notionals differ: each leg's
   // payments use its own. Without an interval, fall back to the pair APR on the leg size.
   const [shortDaily, longDaily] = [legs[0].dailyUsd, legs[1].dailyUsd];
-  const currentDaily = shortDaily != null && longDaily != null ? shortDaily + longDaily : input.sizeUsd * row.aprSpread / 365 / 100;
-  const history = (apr: number | null | undefined) => apr == null ? null : payback(input.sizeUsd * apr / 365 / 100, costUsd);
+  const currentDaily = shortDaily != null && longDaily != null ? shortDaily + longDaily : sizeUsd * row.aprSpread / 365 / 100;
+  const history = (apr: number | null | undefined) => apr == null ? null : payback(sizeUsd * apr / 365 / 100, costUsd);
   return {
     coins,
+    sizeUsd,
     legs,
     entrySpreadUsd,
     entryFeesUsd,
@@ -230,6 +240,55 @@ export function calculateEntry(row: CalculatorRow, input: CalculatorInput): Calc
       days7: history(row.spreadApr7d),
     },
   };
+}
+
+/** Payback counted in funding payments: the payment after which the costs are covered. */
+export type PaymentPayback = { payments: number; at: number };
+
+/**
+ * Walks both legs' payment schedules at the current rates, adding payments in time order (both legs
+ * paying at once is one payment), until their sum covers the costs. Unlike hours from the daily
+ * income, it changes only when the costs cross a payment, so it does not jitter with the books.
+ * Undefined when a leg has no schedule; null when it does not pay back within the horizon.
+ */
+export function paybackByPayments(legs: readonly CalculatorLeg[], costUsd: number, now: number, horizonHours = 24 * 365): PaymentPayback | null | undefined {
+  if (legs.some((item) => item.nextFundingTime == null || item.intervalHours == null)) return undefined;
+  if (costUsd <= 0) return { payments: 0, at: now };
+  const end = now + horizonHours * 3_600_000;
+  const events = new Map<number, number>();
+  for (const item of legs) {
+    const step = item.intervalHours! * 3_600_000;
+    let at = item.nextFundingTime!;
+    if (at <= now) at += (Math.floor((now - at) / step) + 1) * step;
+    // Exchanges pay a few ms apart (Binance); a payment is keyed to the second.
+    for (; at <= end; at += step) {
+      const key = Math.round(at / 1000) * 1000;
+      events.set(key, (events.get(key) ?? 0) + item.nextPaymentUsd);
+    }
+  }
+  let sum = 0;
+  let payments = 0;
+  // Array.from, not spread: the tests transpile to ES5, where spreading a Map iterator gives nothing.
+  for (const at of Array.from(events.keys()).sort((a, b) => a - b)) {
+    sum += events.get(at)!;
+    payments += 1;
+    if (sum >= costUsd) return { payments, at };
+  }
+  return null;
+}
+
+/** "1 выплата", "3 выплаты", "5 выплат". */
+export function formatPayments(count: number): string {
+  const tens = count % 100;
+  const ones = count % 10;
+  const word = tens >= 11 && tens <= 14 ? "выплат" : ones === 1 ? "выплата" : ones >= 2 && ones <= 4 ? "выплаты" : "выплат";
+  return `${count} ${word}`;
+}
+
+/** Coin name of a USDT contract: "1000PEPE-USDT" with multiplier 1000 is PEPE. */
+export function coinName(symbol: string, multiplier: number): string {
+  const base = symbol.replace(/-USDT$/, "");
+  return multiplier !== 1 ? base.replace(/^\d+/, "") || base : base;
 }
 
 /** Parses a user-typed amount: "1000", "1 000", "1000,5"; undefined when it is not a positive number. */
