@@ -43,6 +43,9 @@ namespace FundingMonitor.HistoricalRates.Persistence.Migrations
                         .HasPrecision(20, 12)
                         .HasColumnType("numeric(20,12)");
 
+                    b.Property<bool>("IsSpecial")
+                        .HasColumnType("boolean");
+
                     b.HasKey("Exchange", "NormalizedSymbol", "FundingTime");
 
                     b.HasIndex("FundingTime");

@@ -7,4 +7,5 @@ public sealed record HistoricalFundingRate(
     Symbol Symbol,
     decimal FundingRate,
     DateTimeOffset FundingTime,
-    DateTimeOffset CollectedOnUtc);
+    DateTimeOffset CollectedOnUtc,
+    bool IsSpecial = false);

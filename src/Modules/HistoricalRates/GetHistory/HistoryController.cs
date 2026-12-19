@@ -28,7 +28,7 @@ public sealed class HistoryController : ControllerBase
         var query = new PaymentsQuery(ToUtcOffset(from), Symbol: requestedSymbol, Exchanges: selectedExchanges);
         var payments = await repository.GetPaymentsAsync(query, HttpContext.RequestAborted);
         return Ok(payments.OrderByDescending(rate => rate.FundingTime).Select(rate => new HistoricalFundingRateDto(
-            rate.Exchange.Value, rate.Symbol.Value, rate.FundingRate, rate.FundingTime.UtcDateTime)).ToList());
+            rate.Exchange.Value, rate.Symbol.Value, rate.FundingRate, rate.FundingTime.UtcDateTime, rate.IsSpecial)).ToList());
     }
 
     private static DateTimeOffset? ToUtcOffset(DateTime? value) => value is null

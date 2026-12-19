@@ -42,7 +42,10 @@ internal sealed class FundingHistoryCache(
 
             var now = timeProvider.GetUtcNow();
             var payments = await module.GetPaymentsAsync(now - Depth, now, cancellationToken);
+            // One-off rates for corporate events are not funding: a single dividend of −11% would
+            // swamp a week of APR and positive days.
             _current = new FundingHistory(payments
+                .Where(payment => !payment.IsSpecial)
                 .GroupBy(payment => (payment.Exchange, payment.Symbol))
                 .ToDictionary(
                     group => group.Key,

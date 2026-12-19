@@ -107,6 +107,25 @@ public sealed class BinanceExchangeGatewayTests
     }
 
     [Fact]
+    public async Task GetHistoricalRatesAsync_SpecialRateType_MarksOneOffRate()
+    {
+        await using var server = CreateServer();
+        // EWY, 15.12: the regular payment and a dividend charged a second later (checked 19.12).
+        server.Respond("/fapi/v1/fundingRate", """
+            [{"symbol":"EWYUSDT","fundingTime":1797296400001,"fundingRate":"-0.00019980","markPrice":"139.01","rateType":"Regular"},
+             {"symbol":"EWYUSDT","fundingTime":1797296401002,"fundingRate":"-0.11567000","markPrice":"139.03","rateType":"Special"}]
+            """);
+        var gateway = CreateGateway(server);
+        var request = new HistoricalRatesRequest(gateway.Exchange, Symbol.Create("EWY-USDT"),
+            DateTimeOffset.FromUnixTimeMilliseconds(1797292800000), DateTimeOffset.FromUnixTimeMilliseconds(1797300000000));
+
+        var result = await gateway.GetHistoricalRatesAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([(-0.0001998m, false), (-0.11567m, true)], result.Value!.Select(point => (point.FundingRate, point.IsSpecial)));
+    }
+
+    [Fact]
     public async Task GetCurrentRatesAsync_Http429_ReturnsExchangeRateLimited()
     {
         await using var server = CreateServer();

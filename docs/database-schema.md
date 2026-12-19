@@ -15,8 +15,9 @@
 | `FundingTime` | `timestamptz` | Часть PK, время выплаты |
 | `FundingRate` | `numeric(20,12)` | Ставка |
 | `CollectedOnUtc` | `timestamptz` | Время первого сбора или последнего изменения ставки |
+| `IsSpecial` | `boolean` | Разовая ставка за корпоративное событие базового актива (Binance `rateType: Special`), а не фандинг |
 
-Composite PK `(Exchange, NormalizedSymbol, FundingTime)` делает сохранение идемпотентным. Дополнительный индекс — `FundingTime` (очистка старых выплат). Отдельный индекс `(Exchange, NormalizedSymbol)` удалён миграцией `RemoveRedundantSymbolIndex`: эти столбцы — начало первичного ключа, и поиск по ним идёт по PK. Пакетная запись использует параметризованный PostgreSQL `INSERT ... ON CONFLICT ... DO UPDATE`; повторно полученная выплата не создаёт дубль и обновляет `FundingRate` и `CollectedOnUtc`, только если ставка изменилась.
+Composite PK `(Exchange, NormalizedSymbol, FundingTime)` делает сохранение идемпотентным. Дополнительный индекс — `FundingTime` (очистка старых выплат). Отдельный индекс `(Exchange, NormalizedSymbol)` удалён миграцией `RemoveRedundantSymbolIndex`: эти столбцы — начало первичного ключа, и поиск по ним идёт по PK. Пакетная запись использует параметризованный PostgreSQL `INSERT ... ON CONFLICT ... DO UPDATE`; повторно полученная выплата не создаёт дубль и обновляет `FundingRate`, `IsSpecial` и `CollectedOnUtc`, только если изменились ставка или её тип.
 
 Каждый сбор истории перечитывает окно за 31 день; один SQL upsert атомарно сохраняет пакет. При ошибке записи контракт остаётся несобранным и попадает в следующий проход. Пустой результат не требует записи в БД. Первичный ключ также обслуживает стартовый запрос последней выплаты каждого контракта (`GROUP BY` с `max(FundingTime)`).
 

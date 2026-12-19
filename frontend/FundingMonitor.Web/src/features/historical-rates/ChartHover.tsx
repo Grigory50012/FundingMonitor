@@ -30,6 +30,8 @@ export type HoverView = {
   footer: { label: string; value: number | null; text?: string };
   /** Put the tooltip at the bottom, away from the hovered values. */
   bottom: boolean;
+  /** Lines under the footer: special rates at this moment, left out of the values above. */
+  notes?: { key: string; label: string; color: string; text: string }[];
 };
 
 /** Cursor tracking, snapping, the vertical cursor line and tooltip placement shared by every view. */
@@ -124,6 +126,11 @@ function HoverTooltip({ view, tooltipRef }: { view: HoverView; tooltipRef: React
           {view.footer.text ?? (view.footer.value == null ? "—" : formatSigned(view.footer.value))}
         </span>
       </div>
+      {view.notes?.map(({ key, label, color, text }) => (
+        <div key={key} className="mt-1 whitespace-nowrap text-[11px] text-[var(--tg-text-secondary)]">
+          <span style={{ color }}>{label}</span> · {text}
+        </div>
+      ))}
     </div>
   );
 }

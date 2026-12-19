@@ -1,21 +1,32 @@
 import type { HoverView, PlotSize, TooltipRow } from "./ChartHover";
+import type { ExchangeType } from "../../types";
 import type { CurrentPoint, HistoryChart } from "./historyChartData";
 import { formatDay, formatHour, formatHoverPercent, signColor } from "./historyChartFormat";
-import { findNearestTime, findPayment, formatDuration } from "./historyChartModel";
+import { findNearestTime, findPayment, formatDuration, specialRateNote } from "./historyChartModel";
 import { getHistorySeriesPresentation } from "./historySeriesPresentation";
 import { annualize } from "./spreadSeries";
 
 /** Time the cursor snaps to: the nearest payment or live point of the current view. */
 export function snapHover(chart: HistoryChart, ts: number) {
-  if (chart.view === "spread") return findNearestTime([chart.spreadPoints, chart.currentSpread ? [chart.currentSpread] : []], ts);
-  if (chart.view === "cumulative") return findNearestTime([chart.cumulativePoints], ts);
-  return findNearestTime([...chart.series, chart.currents.filter((point) => point != null)], ts);
+  // Special rates are snap targets too, so their tooltip line can be reached even between payments.
+  if (chart.view === "spread") return findNearestTime([chart.spreadPoints, chart.currentSpread ? [chart.currentSpread] : [], chart.specialRates], ts);
+  if (chart.view === "cumulative") return findNearestTime([chart.cumulativePoints, chart.specialRates], ts);
+  return findNearestTime([...chart.series, chart.currents.filter((point) => point != null), chart.specialRates], ts);
 }
 
 export function renderHover(chart: HistoryChart, ts: number, plot: PlotSize): HoverView {
-  if (chart.view === "spread") return renderSpreadHover(chart, ts, plot);
-  if (chart.view === "cumulative") return renderCumulativeHover(chart, ts, plot);
-  return renderExchangesHover(chart, ts, plot);
+  const view = chart.view === "spread" ? renderSpreadHover(chart, ts, plot)
+    : chart.view === "cumulative" ? renderCumulativeHover(chart, ts, plot)
+    : renderExchangesHover(chart, ts, plot);
+  const notes = chart.specialRates
+    .filter((mark) => mark.ts === ts)
+    .map((mark) => ({
+      key: `special-${mark.exchange}`,
+      color: getHistorySeriesPresentation(mark.exchange as ExchangeType, chart.direction).color,
+      label: getHistorySeriesPresentation(mark.exchange as ExchangeType, chart.direction).label,
+      text: specialRateNote(mark),
+    }));
+  return notes.length > 0 ? { ...view, notes } : view;
 }
 
 function position(chart: HistoryChart, plot: PlotSize) {
@@ -89,7 +100,8 @@ function renderSpreadHover(chart: HistoryChart, ts: number, plot: PlotSize): Hov
       { key: "long", ...longPresentation, rate: longCurrent.rate, apr: chart.longCurrentApr, interval: longCurrent.intervalHours, note: nextPaymentNote(longCurrent, ts) },
     ];
   } else {
-    const point = chart.spreadPoints[findPayment(chart.spreadPoints, ts)];
+    // A special rate before the first spread point snaps there too: show the first point.
+    const point = chart.spreadPoints[Math.max(0, findPayment(chart.spreadPoints, ts))];
     spread = point.spread;
     rows = [
       { key: "short", ...shortPresentation, rate: point.short.rate, apr: point.short.apr, interval: point.short.intervalHours, transition: point.short.transition,

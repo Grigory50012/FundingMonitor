@@ -36,8 +36,16 @@ internal sealed partial class BinanceExchangeGateway
                     .Select(item => CreateHistoricalRate(
                         item.Symbol,
                         item.FundingRate,
-                        item.FundingTime))
+                        item.FundingTime,
+                        IsSpecialRate(item.RateType)))
                     .ToArray();
             },
             cancellationToken);
+
+    /// <summary>
+    /// TradFi contracts get one-off rates for corporate events of the underlying asset (dividends,
+    /// ETF distributions) with <c>rateType: Special</c>; regular payments have <c>Normal</c> or none.
+    /// </summary>
+    internal static bool IsSpecialRate(string? rateType) =>
+        string.Equals(rateType, "Special", StringComparison.OrdinalIgnoreCase);
 }

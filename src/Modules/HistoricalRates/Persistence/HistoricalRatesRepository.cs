@@ -9,7 +9,7 @@ internal sealed class HistoricalRatesRepository(
     HistoricalRatesDbContext dbContext) : IHistoricalRatesRepository
 {
     /// <summary>
-    /// Inserts new payments and updates a stored one only when the exchange changed its rate:
+    /// Inserts new payments and updates a stored one only when the exchange changed its rate or type:
     /// every collection re-reads the whole history window, and rewriting unchanged rows would
     /// turn each of them into a dead tuple for VACUUM.
     /// </summary>
@@ -22,19 +22,22 @@ internal sealed class HistoricalRatesRepository(
 
         const string sql = """
             INSERT INTO historical_rates."HistoricalFundingRates"
-                ("Exchange", "NormalizedSymbol", "FundingRate", "FundingTime", "CollectedOnUtc")
+                ("Exchange", "NormalizedSymbol", "FundingRate", "FundingTime", "CollectedOnUtc", "IsSpecial")
             SELECT *
             FROM unnest(
                 @exchanges::text[],
                 @symbols::text[],
                 @funding_rates::numeric[],
                 @funding_times::timestamptz[],
-                @collected_on_utc::timestamptz[])
+                @collected_on_utc::timestamptz[],
+                @is_special::boolean[])
             ON CONFLICT ("Exchange", "NormalizedSymbol", "FundingTime")
             DO UPDATE SET
                 "FundingRate" = EXCLUDED."FundingRate",
-                "CollectedOnUtc" = EXCLUDED."CollectedOnUtc"
-            WHERE "HistoricalFundingRates"."FundingRate" <> EXCLUDED."FundingRate";
+                "CollectedOnUtc" = EXCLUDED."CollectedOnUtc",
+                "IsSpecial" = EXCLUDED."IsSpecial"
+            WHERE "HistoricalFundingRates"."FundingRate" <> EXCLUDED."FundingRate"
+               OR "HistoricalFundingRates"."IsSpecial" <> EXCLUDED."IsSpecial";
             """;
         var values = rates.ToArray();
         object[] parameters =
@@ -58,6 +61,10 @@ internal sealed class HistoricalRatesRepository(
             new NpgsqlParameter<DateTimeOffset[]>("collected_on_utc", values.Select(rate => rate.CollectedOnUtc).ToArray())
             {
                 NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.TimestampTz
+            },
+            new NpgsqlParameter<bool[]>("is_special", values.Select(rate => rate.IsSpecial).ToArray())
+            {
+                NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Boolean
             }
         ];
         return dbContext.Database.ExecuteSqlRawAsync(sql, parameters, cancellationToken);
@@ -94,13 +101,14 @@ internal sealed class HistoricalRatesRepository(
 
         // No row limit: retention bounds the table (90 days of hourly payments is 2160 rows per contract).
         var rows = await databaseQuery
-            .Select(item => new { item.Exchange, item.NormalizedSymbol, item.FundingRate, item.FundingTime, item.CollectedOnUtc })
+            .Select(item => new { item.Exchange, item.NormalizedSymbol, item.FundingRate, item.FundingTime, item.CollectedOnUtc, item.IsSpecial })
             .ToListAsync(cancellationToken);
         return rows.Select(item => new HistoricalFundingRate(
             ExchangeId.Parse(item.Exchange),
             Symbol.Create(item.NormalizedSymbol),
             item.FundingRate,
             item.FundingTime,
-            item.CollectedOnUtc)).ToArray();
+            item.CollectedOnUtc,
+            item.IsSpecial)).ToArray();
     }
 }

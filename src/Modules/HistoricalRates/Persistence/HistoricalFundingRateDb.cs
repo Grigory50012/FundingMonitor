@@ -7,4 +7,6 @@ internal sealed class HistoricalFundingRateDb
     public decimal FundingRate { get; set; }
     public DateTimeOffset FundingTime { get; set; }
     public DateTimeOffset CollectedOnUtc { get; set; }
+    /// <summary>A one-off rate for a corporate event of the underlying asset, not regular funding.</summary>
+    public bool IsSpecial { get; set; }
 }

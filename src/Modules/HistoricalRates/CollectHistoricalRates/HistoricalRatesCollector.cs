@@ -37,7 +37,8 @@ internal sealed class HistoricalRatesCollector(
             point.Symbol,
             point.FundingRate,
             point.FundingTime,
-            point.CollectedOnUtc)).ToArray();
+            point.CollectedOnUtc,
+            point.IsSpecial)).ToArray();
 
         await repository.StoreHistoryAsync(
             rates,

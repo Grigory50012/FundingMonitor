@@ -119,6 +119,25 @@ test("interval marks: same minute together, before the period dropped, past the 
   assert.equal(model.intervalMarkColor(groups[1], colorOf), "color-Binance");
 });
 
+test("special rates: split from regular payments, marked at their minute with a tooltip line", () => {
+  // EWY, 15.12: the regular 01:00 payment and a dividend a second later.
+  const data = [
+    { exchange: "Binance", fundingTime: "2026-12-15T01:00:00.001Z", fundingRate: -0.0001998, isSpecial: false },
+    { exchange: "Binance", fundingTime: "2026-12-15T01:00:01.002Z", fundingRate: -0.11567, isSpecial: true },
+    { exchange: "Bybit", fundingTime: "2026-12-15T01:00:00Z", fundingRate: 0.0001 },
+  ];
+  const { regular, special } = model.splitSpecialRates(data);
+  assert.deepEqual(regular, [data[0], data[2]]);
+  assert.deepEqual(special, [data[1]]);
+
+  const [mark, ...rest] = model.specialRateMarks(special);
+  assert.equal(rest.length, 0);
+  // At the minute of the regular payment, so the tooltip of that payment shows it.
+  assert.equal(mark.ts, Date.parse("2026-12-15T01:00:00Z"));
+  assert.equal(mark.exchange, "Binance");
+  assert.equal(model.specialRateNote(mark), "разовая −11,57% — событие актива (дивиденд), не фандинг");
+});
+
 test("interval labels: neighbours move down a row, distant ones stay on top, near the right edge flip", () => {
   const H = 3_600_000;
   const group = (ts, exchange) => ({ ts, atEdge: false, marks: [{ exchange, ts, fromHours: 4, toHours: 1 }] });

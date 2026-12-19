@@ -15,7 +15,7 @@ export function PairPage() {
   const {
     tab, validPair, coin, exchanges,
     panelRow, panelLoading, direction, goBack,
-    history, chartHistory, aprStats, historyLegs, intervalMarks, intervalHoursByExchange, currentRates, currentUpdatedAt, average,
+    history, chartHistory, aprStats, historyLegs, specialRates, intervalMarks, intervalHoursByExchange, currentRates, currentUpdatedAt, average,
     timeRange, setTimeRange, chartView, setChartView,
     errorMessage,
   } = usePairAnalysis();
@@ -93,6 +93,7 @@ export function PairPage() {
                     view={chartView}
                     averageSpread={average}
                     intervalMarks={intervalMarks}
+                    specialRates={specialRates}
                   />
                 )}
               </div>

@@ -178,6 +178,35 @@ export type IntervalMark = { exchange: string; ts: number; fromHours: number; to
 export type IntervalMarkGroup = { ts: number; atEdge: boolean; marks: IntervalMark[] };
 
 /**
+ * A one-off rate for a corporate event of the underlying asset (a dividend on a Binance TradFi
+ * contract): not funding, so it is left out of the lines and APR and marked apart at the time axis.
+ * Rate in percent; time rounded to the minute, as the payments it sits among.
+ */
+export type SpecialRateMark = { exchange: string; ts: number; rate: number };
+
+/** Regular payments and the one-off special rates, which the chart and APR keep apart. */
+export function splitSpecialRates<T extends { isSpecial?: boolean }>(data: readonly T[]) {
+  const regular: T[] = [];
+  const special: T[] = [];
+  for (const item of data) (item.isSpecial ? special : regular).push(item);
+  return { regular, special };
+}
+
+/** Special rates as chart marks, oldest first. */
+export function specialRateMarks(data: readonly Pick<HistoricalFundingRateDto, "exchange" | "fundingTime" | "fundingRate">[]): SpecialRateMark[] {
+  return data
+    .map((item) => ({ exchange: item.exchange, ts: Math.round(Date.parse(item.fundingTime) / MINUTE_MS) * MINUTE_MS, rate: item.fundingRate * 100 }))
+    .filter(({ ts, rate }) => Number.isFinite(ts) && Number.isFinite(rate))
+    .sort((a, b) => a.ts - b.ts);
+}
+
+/** Tooltip line of a special rate: "разовая −11,57% — событие актива (дивиденд), не фандинг". */
+export function specialRateNote(mark: SpecialRateMark) {
+  const sign = mark.rate < 0 ? "−" : mark.rate > 0 ? "+" : "";
+  return `разовая ${sign}${Math.abs(mark.rate).toFixed(2).replace(".", ",")}% — событие актива (дивиденд), не фандинг`;
+}
+
+/**
  * Marks inside the plot, those at the same minute together (Binance and Bybit often switch at
  * once). A change announced for after the plot end is kept at the edge, so it is not lost.
  */

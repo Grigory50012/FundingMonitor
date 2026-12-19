@@ -150,13 +150,15 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
     protected HistoricalRatePoint CreateHistoricalRate(
         string exchangeSymbol,
         decimal fundingRate,
-        DateTime fundingTime) =>
+        DateTime fundingTime,
+        bool isSpecial = false) =>
         new(
             Exchange,
             ExchangeCatalog.NormalizeSymbol(Exchange, exchangeSymbol),
             fundingRate,
             AsUtc(fundingTime),
-            TimeProvider.GetUtcNow());
+            TimeProvider.GetUtcNow(),
+            isSpecial);
 
     protected static DateTimeOffset AsUtc(DateTime value)
     {

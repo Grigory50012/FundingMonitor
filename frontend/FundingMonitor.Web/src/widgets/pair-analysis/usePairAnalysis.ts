@@ -5,7 +5,7 @@ import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { useFuturesArbitrage } from "../../features/arbitrage/useFuturesArbitrage";
 import { calculateAprStats } from "../../features/historical-rates/aprStats";
 import type { HistoryChartView } from "../../features/historical-rates/historyChartData";
-import { filterHistoryByExchange } from "../../features/historical-rates/historyChartModel";
+import { filterHistoryByExchange, specialRateMarks, splitSpecialRates } from "../../features/historical-rates/historyChartModel";
 import { useHistoryRates } from "../../features/historical-rates/useHistoryRates";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
@@ -71,8 +71,14 @@ export function usePairAnalysis() {
     else navigate(arbitragePath(tab));
   };
 
-  const chartHistory = useMemo(() => filterHistoryByExchange(history.data, exchanges),
-    [history.data, exchanges]);
+  // One-off rates for corporate events (Binance TradFi dividends) are not funding: the lines, spread,
+  // APR and intervals use regular payments only, and the chart marks the special ones apart.
+  const { regular: regularHistory, special: specialHistory } = useMemo(() => splitSpecialRates(history.data),
+    [history.data]);
+  const chartHistory = useMemo(() => filterHistoryByExchange(regularHistory, exchanges),
+    [regularHistory, exchanges]);
+  const specialRates = useMemo(() => specialRateMarks(filterHistoryByExchange(specialHistory, exchanges)),
+    [specialHistory, exchanges]);
 
   // APR is computed from the same history as the chart, over rolling windows.
   // Recomputed when the history changes and once a minute as the windows slide.
@@ -87,7 +93,7 @@ export function usePairAnalysis() {
     direction,
     live: liveLegs(fundingRow),
     saved: routeState.legs,
-    history: history.data,
+    history: regularHistory,
     symbol: pair.symbol,
     periodStart,
     now,
@@ -97,8 +103,8 @@ export function usePairAnalysis() {
   return {
     tab, validPair, coin, exchanges,
     panelRow, panelLoading, direction, goBack,
-    history, chartHistory, aprStats, historyLegs,
-    intervalMarks: intervalMarks({ legs: historyLegs, history: history.data, exchanges, periodStart, now }),
+    history, chartHistory, aprStats, historyLegs, specialRates,
+    intervalMarks: intervalMarks({ legs: historyLegs, history: regularHistory, exchanges, periodStart, now }),
     intervalHoursByExchange: intervalHoursByExchange(historyLegs),
     currentRates: currentRates(fundingRows.data, pair.symbol, exchanges),
     currentUpdatedAt: fundingRows.updatedAt || undefined,

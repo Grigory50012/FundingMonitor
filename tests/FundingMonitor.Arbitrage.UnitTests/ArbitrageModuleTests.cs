@@ -72,6 +72,34 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
+    public async Task HistoryReload_LeavesSpecialRatesOutOfStatistics()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var current = new StubCurrentMarketDataModule([
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.0002m, 21.9m, now),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 100m, 0.0001m, 10.95m, now)
+        ]);
+        // A dividend charged to the short leg one second after a regular payment (EWY, 15.12: −11.567%).
+        var dividend = new FundingPaymentView(
+            ExchangeId.Parse("Binance"), Symbol.Create("BTC-USDT"), now.AddHours(-8).AddSeconds(1), -0.11567m, IsSpecial: true);
+        var withDividend = History(new StubHistoricalRatesModule(
+            [.. Payments("Binance", "BTC-USDT", now, 0.0002m), dividend, .. Payments("Bybit", "BTC-USDT", now, 0.0001m)]));
+        var regularOnly = History(new StubHistoricalRatesModule(
+            [.. Payments("Binance", "BTC-USDT", now, 0.0002m), .. Payments("Bybit", "BTC-USDT", now, 0.0001m)]));
+        var token = TestContext.Current.CancellationToken;
+        await withDividend.ReloadAsync(token);
+        await regularOnly.ReloadAsync(token);
+
+        var query = new GetFundingArbitrageQuery(null, null);
+        var pair = Assert.Single(await CreateHandler(current, new FundingArbitrageOptions(), withDividend).HandleAsync(query, token));
+        var expected = Assert.Single(await CreateHandler(current, new FundingArbitrageOptions(), regularOnly).HandleAsync(query, token));
+        Assert.True(pair.SpreadApr1d > 0m);
+        Assert.Equal(
+            (expected.SpreadApr1d, expected.SpreadApr3d, expected.SpreadApr7d, expected.PositiveShare7d, expected.PositiveStreakDays),
+            (pair.SpreadApr1d, pair.SpreadApr3d, pair.SpreadApr7d, pair.PositiveShare7d, pair.PositiveStreakDays));
+    }
+
+    [Fact]
     public async Task FailedHistoryReload_KeepsThePreviousHistory()
     {
         var now = DateTimeOffset.UtcNow;

@@ -373,6 +373,7 @@ export interface components {
             fundingRate: number;
             /** Format: date-time */
             fundingTime: string;
+            isSpecial: boolean;
         };
         OrderBookDto: {
             exchange: string;

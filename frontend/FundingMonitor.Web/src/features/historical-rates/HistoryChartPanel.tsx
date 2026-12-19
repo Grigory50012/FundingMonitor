@@ -16,8 +16,9 @@ import { ChartHover } from "./ChartHover";
 import { buildHistoryChart, type AverageSpread, type CurrentFundingRate, type HistoryChartView } from "./historyChartData";
 import { formatDay, formatHour, signColor } from "./historyChartFormat";
 import { renderHover, snapHover } from "./historyChartHover";
-import { getXTicks, groupIntervalMarks, intervalMarkColor, isShortPeriod, intervalLabelWidth, layoutIntervalLabels, valueAxisWidth, valueTickDigits, type IntervalMark } from "./historyChartModel";
+import { getXTicks, groupIntervalMarks, intervalMarkColor, isShortPeriod, intervalLabelWidth, layoutIntervalLabels, valueAxisWidth, valueTickDigits, type IntervalMark, type SpecialRateMark } from "./historyChartModel";
 import { IntervalMarkLabel } from "./IntervalMarkLabel";
+import { SpecialRateMarkers } from "./SpecialRateMarkers";
 import { getHistorySeriesPresentation, type HistoryDirection } from "./historySeriesPresentation";
 import { ZeroSplitGradients } from "./ZeroSplitGradients";
 
@@ -38,6 +39,8 @@ interface HistoryPanelProps {
   averageSpread?: AverageSpread | null;
   /** Interval changes of the pair's exchanges: thin dashed lines with "4ч → 1ч". */
   intervalMarks?: readonly IntervalMark[];
+  /** One-off rates for corporate events (dividends), left out of the lines: a star on the line, details in the tooltip. */
+  specialRates?: readonly SpecialRateMark[];
 }
 
 /** Right margin of the chart; the plot is the chart width minus the Y axis and this margin. */
@@ -63,6 +66,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   view = "exchanges",
   averageSpread,
   intervalMarks = [],
+  specialRates = [],
 }) => {
   const gradientId = React.useId().replace(/:/g, "");
   const [chartWidth, setChartWidth] = React.useState(0);
@@ -76,7 +80,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   const periodDays = TIME_RANGES.find((range) => range.value === timeRange)?.days ?? 30;
   const chart = buildHistoryChart({
     data, selectedExchanges, direction, periodDays, intervalHoursByExchange,
-    currentRates, currentUpdatedAt, view, averageSpread, now: Date.now(),
+    currentRates, currentUpdatedAt, view, averageSpread, specialRates, now: Date.now(),
   });
   const { from, to, domainEnd, valueDomain, valueTicks } = chart;
 
@@ -253,6 +257,8 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
                 );
               }),
             ]}
+            <SpecialRateMarkers points={chart.specialPoints} from={from} to={domainEnd} valueDomain={valueDomain}
+              colorOf={(point) => chart.view === "exchanges" ? colorOf(point.mark.exchange) : signColor(point.value)} />
             <ChartHover
               from={from}
               to={domainEnd}

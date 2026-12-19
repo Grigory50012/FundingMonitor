@@ -1,5 +1,5 @@
 import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
-import { toRateSeries, valueBounds } from "./historyChartModel";
+import { findPayment, toRateSeries, valueBounds, type SpecialRateMark } from "./historyChartModel";
 import { orderHistoryExchanges, type HistoryDirection } from "./historySeriesPresentation";
 import { niceTicks } from "./niceTicks";
 import { annualize, buildCumulativeSeries, buildSpreadSeries, intervalTransitions, paymentIntervals, type CumulativePoint, type RatePoint, type SpreadPoint } from "./spreadSeries";
@@ -15,6 +15,9 @@ export type CurrentFundingRate = {
 
 /** Live rate of a leg placed at "now". */
 export type CurrentPoint = RatePoint & { intervalHours: number | null; nextFundingTime: number | null };
+
+/** A special rate drawn as a star on the line: at the line's point of its minute (or the last before). */
+export type SpecialRatePoint = { mark: SpecialRateMark; ts: number; value: number; exchangeIndex: number };
 
 export type AverageSpread = { value: number; label: string; partial: boolean };
 
@@ -32,6 +35,8 @@ export type HistoryChartInput = {
   /** Spread and cumulative need a direction; without one the chart falls back to exchanges. */
   view: HistoryChartView;
   averageSpread?: AverageSpread | null;
+  /** One-off rates for corporate events, kept out of `data`: marked at the time axis. */
+  specialRates?: readonly SpecialRateMark[];
   now: number;
 };
 
@@ -98,6 +103,21 @@ export function buildHistoryChart(input: HistoryChartInput) {
   const bounds = valueBounds(values);
   const { domain: valueDomain, ticks: valueTicks } = niceTicks(bounds.min, bounds.max);
 
+  const specialRates = (input.specialRates ?? [])
+    .filter(({ exchange, ts }) => exchanges.includes(exchange as ExchangeType) && ts >= from && ts <= to);
+
+  // The special rate itself is not on the line (−11.57% would stretch the scale): its star sits on
+  // the point the line has at that minute — the exchange's payment, the spread or the running total.
+  const specialPoints: SpecialRatePoint[] = specialRates.flatMap((mark) => {
+    const exchangeIndex = exchanges.indexOf(mark.exchange as ExchangeType);
+    const point = view === "spread" ? spreadPoints[findPayment(spreadPoints, mark.ts)]
+      : view === "cumulative" ? cumulativePoints[findPayment(cumulativePoints, mark.ts)]
+      : series[exchangeIndex][findPayment(series[exchangeIndex], mark.ts)];
+    if (!point) return [];
+    const value = "spread" in point ? point.spread : "total" in point ? point.total : point.rate;
+    return [{ mark, ts: point.ts, value, exchangeIndex }];
+  });
+
   const noHistory = series.every((points) => points.length === 0);
   const noPairData = (view === "spread" && spreadPoints.length === 0 && !currentSpread) ||
     (view === "cumulative" && cumulativePoints.length <= 1);
@@ -109,7 +129,7 @@ export function buildHistoryChart(input: HistoryChartInput) {
     from, to, domainEnd,
     exchanges, series, intervals, transitions, currents, shortIndex, longIndex,
     spreadPoints, currentSpread, shortCurrent, longCurrent, shortCurrentApr, longCurrentApr, average,
-    cumulativePoints,
+    cumulativePoints, specialRates, specialPoints,
     pointsInPeriod, valueDomain, valueTicks,
     /** Middle of the Y range: the tooltip moves away from values above it. */
     plotMiddle: (valueDomain[0] + valueDomain[1]) / 2,

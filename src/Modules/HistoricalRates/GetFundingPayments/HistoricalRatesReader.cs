@@ -12,7 +12,7 @@ internal sealed class HistoricalRatesReader(IHistoricalRatesRepository repositor
     {
         var payments = await repository.GetPaymentsAsync(new PaymentsQuery(since, until), cancellationToken);
         return payments
-            .Select(payment => new FundingPaymentView(payment.Exchange, payment.Symbol, payment.FundingTime, payment.FundingRate))
+            .Select(payment => new FundingPaymentView(payment.Exchange, payment.Symbol, payment.FundingTime, payment.FundingRate, payment.IsSpecial))
             .ToArray();
     }
 }

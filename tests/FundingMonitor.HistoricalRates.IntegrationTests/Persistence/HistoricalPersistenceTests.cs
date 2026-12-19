@@ -115,6 +115,22 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     }
 
     [Fact]
+    public async Task SpecialFlagOfStoredPoint_IsUpdatedAndRead()
+    {
+        await fixture.ResetAsync();
+        await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
+        var store = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
+        var point = TestHistory.BtcPoint;
+        // Rows stored before the flag existed are regular; the next collection marks the special one.
+        var original = new HistoricalFundingRate(point.Exchange, point.Symbol, point.FundingRate, point.FundingTime, point.CollectedOnUtc);
+        await store.StoreHistoryAsync([original], TestContext.Current.CancellationToken);
+        await store.StoreHistoryAsync([original with { IsSpecial = true }], TestContext.Current.CancellationToken);
+
+        var stored = Assert.Single(await store.GetPaymentsAsync(new PaymentsQuery(null), TestContext.Current.CancellationToken));
+        Assert.True(stored.IsSpecial);
+    }
+
+    [Fact]
     public async Task UnchangedFundingPoint_KeepsStoredRowUntouched()
     {
         await fixture.ResetAsync();
