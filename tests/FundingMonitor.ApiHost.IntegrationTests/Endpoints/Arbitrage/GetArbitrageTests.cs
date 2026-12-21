@@ -84,6 +84,50 @@ public sealed class GetArbitrageTests : IDisposable
     }
 
     [Fact]
+    public async Task PairKeepsGivenSidesWhenRatesFavorTheOtherDirection()
+    {
+        using var client = _factory.CreateClient();
+        var token = TestContext.Current.CancellationToken;
+
+        // The table shorts Binance (2.19% APR) against Bybit (1.095%); a position may hold the opposite.
+        var row = await client.GetFromJsonAsync<FundingArbitrageDto>(
+            "/api/v1/Arbitrage/funding/pair?symbol=btc-usdt&shortExchange=Bybit&longExchange=Binance&shortSymbol=BTC-USDT", token);
+
+        Assert.NotNull(row);
+        Assert.Equal(("Bybit", "Binance"), (row.ShortExchange, row.LongExchange));
+        Assert.Equal(-1.095m, row.AprSpread);
+        Assert.Equal(2m, row.PriceSpread);
+        Assert.Equal((99m, 101m), (row.MarkPriceA, row.MarkPriceB));
+    }
+
+    [Fact]
+    public async Task PairWithEqualRatesIsShownThoughTheTableHidesIt()
+    {
+        using var client = _factory.CreateClient();
+        var row = await client.GetFromJsonAsync<FundingArbitrageDto>(
+            "/api/v1/Arbitrage/funding/pair?symbol=BTC-USDT&shortExchange=OKX&longExchange=Binance",
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(row);
+        Assert.Equal(0m, row.AprSpread);
+        Assert.Equal("OKX", row.ShortExchange);
+    }
+
+    [Theory]
+    [InlineData("symbol=ETH-USDT&shortExchange=Bybit&longExchange=Binance", HttpStatusCode.NotFound)]
+    [InlineData("symbol=BTC-USDT&shortExchange=Bybit&longExchange=Binance&longSymbol=ETH-USDT", HttpStatusCode.NotFound)]
+    [InlineData("symbol=BTC-USDT&shortExchange=Bybit&longExchange=Bybit", HttpStatusCode.BadRequest)]
+    [InlineData("symbol=BTC-USDT&shortExchange=Unknown&longExchange=Bybit", HttpStatusCode.BadRequest)]
+    [InlineData("symbol=BTC&shortExchange=Binance&longExchange=Bybit", HttpStatusCode.BadRequest)]
+    public async Task PairRejectsUnknownOrInvalidLegs(string query, HttpStatusCode expected)
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/api/v1/Arbitrage/funding/pair?" + query,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
     public async Task OpenApiIncludesFilterParameters()
     {
         using var client = _factory.CreateClient();

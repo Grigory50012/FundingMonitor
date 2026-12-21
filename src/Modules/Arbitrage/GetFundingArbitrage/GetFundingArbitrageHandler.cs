@@ -48,6 +48,23 @@ public sealed class GetFundingArbitrageHandler
                 opportunity, ToDto(opportunity, Stats(opportunity, history.Payments, now))))
             .ToArray();
 
+    /// <summary>
+    /// The row of one pair with the given sides, for an open position: it stays while both legs are
+    /// quoted, even when the prices have converged, the rates have turned or a leg has just paid.
+    /// Null when the pair is not quoted now.
+    /// </summary>
+    internal async Task<FundingArbitrageDto?> HandlePairAsync(GetFundingPairQuery query, CancellationToken cancellationToken)
+    {
+        var snapshot = await _quotes.GetSnapshotAsync(cancellationToken);
+        var now = _timeProvider.GetUtcNow();
+        return snapshot.Pairs
+            .Where(pair => pair.Coin == query.Symbol && query.Matches(pair))
+            .Select(pair => FundingArbitrageOpportunity.TryCreateDirected(pair, query.ShortExchange))
+            .OfType<FundingArbitrageOpportunity>()
+            .Select(opportunity => ToDto(opportunity, Stats(opportunity, snapshot.Version.History.Payments, now)))
+            .FirstOrDefault();
+    }
+
     private static bool Matches(FundingArbitrageOpportunity opportunity, GetFundingArbitrageQuery query) =>
         opportunity.Pair.Matches(query.Symbol, query.Exchanges, query.AssetType) &&
         opportunity.Pair.HasVolume(query.MinVolume24hUsd) &&
@@ -122,7 +139,9 @@ public sealed class GetFundingArbitrageHandler
             b.FundingRateFloor,
             a.DelistingOnUtc,
             b.DelistingOnUtc,
-            opportunity.Pair.AssetType.ToApiName());
+            opportunity.Pair.AssetType.ToApiName(),
+            a.MarkPrice,
+            b.MarkPrice);
     }
 
     private static decimal? Round(decimal? value) => value is { } number ? Math.Round(number, 4) : null;

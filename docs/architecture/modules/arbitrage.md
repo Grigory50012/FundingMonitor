@@ -56,6 +56,12 @@ flowchart LR
 
 Выплаты всех контрактов за 8 дней хранятся в памяти (`FundingHistoryCache`). Фоновый `FundingHistoryRefreshService` загружает их при старте и затем раз в минуту, поэтому запрос никогда не ждёт базу: история меняется только в моменты выплат. Каждая загрузка — новая версия истории, и снимок пересчитывает статистику. Статистика считается для всех пар снимка, а не только для прошедших фильтр. Пока история не загружена или недоступна, поля остаются `null`, а таблица работает по текущим ставкам; при ошибке загрузки остаётся предыдущая версия.
 
+## GetFundingPair
+
+`GET /api/v1/Arbitrage/funding/pair?symbol=&shortExchange=&longExchange=` возвращает строку одной пары (`FundingArbitrageDto`) с заданными Short и Long — для открытой позиции, которая держит свои стороны, что бы ни делали ставки и цены ([ADR 0018](../../adr/0018-manual-positions-module.md)). Строка есть, пока у обеих ног есть котировки со ставкой, интервалом, временем выплаты и ценами: и при отрицательном спреде цены, и при перевёрнутых или равных ставках, и сразу после выплаты (до следующей котировки время выплаты остаётся прошедшим). `aprSpread` в ней — `APR Short − APR Long` со знаком: минус значит, что позиция платит. Статистика по прошлым выплатам считается для заданного направления. Необязательные `shortSymbol` и `longSymbol` выбирают ноги, если биржа листит монету под несколькими символами. Пары нет в котировках — `404`; неизвестная биржа, одна биржа на обе стороны или монета не вида `BTC-USDT` — `400`.
+
+Оба funding-эндпоинта возвращают `markPriceA`/`markPriceB` — цену маркировки ноги, как на бирже: по ней биржи считают нереализованный P&L позиции, и по ней его считает страница «Мои позиции».
+
 ## GetFuturesArbitrage
 
 `GET /api/v1/Arbitrage/futures` выбирает направление сделки с большим `BidShort − AskLong` и возвращает пары с положительным спредом по убыванию процентного спреда. Оба среза рассчитывают процент относительно средней цены между `BidShort` и `AskLong`.
@@ -73,7 +79,7 @@ flowchart LR
 
 - [HTTP-вход](../../../src/Modules/Arbitrage/ArbitrageController.cs)
 - [Снимок, его версия и построение пар](../../../src/Modules/Arbitrage/ArbitrageSnapshot.cs) · [чтение котировок](../../../src/Modules/Arbitrage/ArbitrageQuotes.cs)
-- [Возможности фандинга и фильтры](../../../src/Modules/Arbitrage/GetFundingArbitrage/GetFundingArbitrageHandler.cs) · [расчёт спредов и направления](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageOpportunity.cs)
+- [Возможности фандинга, фильтры и пара в заданном направлении](../../../src/Modules/Arbitrage/GetFundingArbitrage/GetFundingArbitrageHandler.cs) · [расчёт спредов и направления](../../../src/Modules/Arbitrage/GetFundingArbitrage/FundingArbitrageOpportunity.cs) · [выбор ног пары](../../../src/Modules/Arbitrage/GetFundingArbitrage/GetFundingPairQuery.cs)
 - [Спред по прошлым выплатам](../../../src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs) · [кэш истории](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryCache.cs) · [фоновая загрузка](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryRefreshService.cs)
 - [Расчёт фьючерсов](../../../src/Modules/Arbitrage/GetFuturesArbitrage/GetFuturesArbitrageHandler.cs)
 - [Список монет](../../../src/Modules/Arbitrage/GetArbitrageCoins/GetArbitrageCoinsHandler.cs)

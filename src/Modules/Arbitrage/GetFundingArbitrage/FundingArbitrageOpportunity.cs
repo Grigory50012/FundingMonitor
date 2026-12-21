@@ -5,18 +5,19 @@ namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 
 /// <summary>
 /// Two legs of one coin on different exchanges, both with a known funding rate, interval
-/// and upcoming payment. Short is the leg with the higher APR (ties: the exchange name first in order).
+/// and upcoming payment. Short is the leg with the higher APR (ties: the exchange name first in order),
+/// unless the direction is given: an open position keeps its own sides whatever the rates do.
 /// Funding rates are per payment, so they compare as they are; prices are compared per one coin.
 /// </summary>
 internal sealed record FundingArbitrageOpportunity
 {
-    private FundingArbitrageOpportunity(ArbitragePair pair)
+    private FundingArbitrageOpportunity(ArbitragePair pair, CurrentMarketDataView? shortLeg = null)
     {
         Pair = pair;
         var (a, b) = (pair.A, pair.B);
-        Short = a.Apr > b.Apr || (a.Apr == b.Apr && string.CompareOrdinal(a.Exchange.Value, b.Exchange.Value) < 0)
+        Short = shortLeg ?? (a.Apr > b.Apr || (a.Apr == b.Apr && string.CompareOrdinal(a.Exchange.Value, b.Exchange.Value) < 0)
             ? a
-            : b;
+            : b);
         Long = ReferenceEquals(Short, a) ? b : a;
     }
 
@@ -40,7 +41,8 @@ internal sealed record FundingArbitrageOpportunity
     /// <summary>Entry spread per one coin: sell the short leg at its bid, buy the long leg at its ask.</summary>
     public decimal PriceSpread => ShortBidPerCoin - LongAskPerCoin;
     public decimal PriceSpreadPercent => ArbitragePair.CalculatePriceSpreadPercent(ShortBidPerCoin, LongAskPerCoin);
-    public decimal AprSpread => Math.Abs(A.Apr - B.Apr);
+    /// <summary>APR of the short leg minus the long one: negative when the given direction pays.</summary>
+    public decimal AprSpread => Short.Apr - Long.Apr;
 
     /// <summary>Both payments are still ahead: after a payment the leg waits for its next quote.</summary>
     internal bool IsOpen(DateTimeOffset now) => Short.NextFundingTime > now && Long.NextFundingTime > now;
@@ -48,6 +50,22 @@ internal sealed record FundingArbitrageOpportunity
     /// <summary>Returns null when a leg lacks a funding rate, an interval or a future payment time.</summary>
     internal static FundingArbitrageOpportunity? TryCreate(ArbitragePair pair, DateTimeOffset now) =>
         HasFunding(pair.A, now) && HasFunding(pair.B, now) ? new FundingArbitrageOpportunity(pair) : null;
+
+    /// <summary>
+    /// The pair with the given exchange short, whatever the rates and prices. A leg that has just paid
+    /// keeps its last payment time until its next quote: the position is still there. Returns null when
+    /// the exchange is not a leg or a leg lacks a funding rate, an interval, a payment time or prices.
+    /// </summary>
+    internal static FundingArbitrageOpportunity? TryCreateDirected(ArbitragePair pair, ExchangeId shortExchange)
+    {
+        var shortLeg = pair.A.Exchange == shortExchange ? pair.A : pair.B.Exchange == shortExchange ? pair.B : null;
+        return shortLeg is not null && HasQuote(pair.A) && HasQuote(pair.B)
+            ? new FundingArbitrageOpportunity(pair, shortLeg)
+            : null;
+    }
+
+    private static bool HasQuote(CurrentMarketDataView rate) =>
+        rate is { FundingRate: not null, FundingIntervalHours: > 0, BidPrice: not null, AskPrice: not null, NextFundingTime: not null };
 
     private static bool HasFunding(CurrentMarketDataView rate, DateTimeOffset now) =>
         rate is { FundingRate: not null, FundingIntervalHours: > 0, BidPrice: not null, AskPrice: not null } &&

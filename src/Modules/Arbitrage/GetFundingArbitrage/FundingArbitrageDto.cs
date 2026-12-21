@@ -5,7 +5,8 @@ namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 /// carry a contract multiplier (1000PEPE-USDT, MultiplierA = 1000). Bid and ask prices are as on the
 /// exchange; PriceSpread and PriceSpreadPercent compare the prices of one coin. DelistingOnUtcA/B is the
 /// settlement time of an announced delisting of the leg, null when none is announced. AssetType is what
-/// the pair tracks: crypto, stock, commodity or other.
+/// the pair tracks: crypto, stock, commodity or other. MarkPriceA/B is the mark price of the leg, as on the
+/// exchange: exchanges value positions and their unrealized P&amp;L by it.
 /// </summary>
 public sealed record FundingArbitrageDto(
     string Symbol,
@@ -54,4 +55,6 @@ public sealed record FundingArbitrageDto(
     decimal? FundingRateFloorB = null,
     DateTimeOffset? DelistingOnUtcA = null,
     DateTimeOffset? DelistingOnUtcB = null,
-    string AssetType = "crypto");
+    string AssetType = "crypto",
+    decimal? MarkPriceA = null,
+    decimal? MarkPriceB = null);

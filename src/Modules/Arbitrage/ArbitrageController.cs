@@ -45,6 +45,50 @@ public sealed class ArbitrageController(GetFundingArbitrageHandler fundingHandle
         return Ok(opportunities);
     }
 
+    /// <summary>
+    /// One pair with the given sides, as an open position holds it: the row stays when the prices have
+    /// converged or the rates have turned, and its APR spread is negative when the position pays.
+    /// shortSymbol and longSymbol pick the legs when an exchange lists the coin under several symbols.
+    /// </summary>
+    [HttpGet("funding/pair")]
+    [ProducesResponseType(typeof(FundingArbitrageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<FundingArbitrageDto>> GetFundingPair(
+        [FromQuery] string symbol,
+        [FromQuery] string shortExchange,
+        [FromQuery] string longExchange,
+        [FromQuery] string? shortSymbol = null,
+        [FromQuery] string? longSymbol = null)
+    {
+        if (!Symbol.TryCreate(symbol, out var coin))
+            ModelState.AddModelError(nameof(symbol), $"Invalid symbol '{symbol}'. Expected a pair such as BTC-USDT.");
+        if (!ExchangeId.TryParse(shortExchange, out var shortId))
+            ModelState.AddModelError(nameof(shortExchange), $"Unknown exchange '{shortExchange}'.");
+        if (!ExchangeId.TryParse(longExchange, out var longId))
+            ModelState.AddModelError(nameof(longExchange), $"Unknown exchange '{longExchange}'.");
+        else if (shortId == longId)
+            ModelState.AddModelError(nameof(longExchange), "Short and long legs must be on different exchanges.");
+        var shortLeg = ParseOptionalSymbol(shortSymbol, nameof(shortSymbol));
+        var longLeg = ParseOptionalSymbol(longSymbol, nameof(longSymbol));
+        if (!ModelState.IsValid)
+            return ValidationProblem(ModelState);
+
+        var row = await fundingHandler.HandlePairAsync(
+            new GetFundingPairQuery(coin, shortId, longId, shortLeg, longLeg), HttpContext.RequestAborted);
+        return row is null ? NotFound() : Ok(row);
+    }
+
+    private Symbol? ParseOptionalSymbol(string? value, string name)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        if (Symbol.TryCreate(value, out var symbol))
+            return symbol;
+        ModelState.AddModelError(name, $"Invalid symbol '{value}'.");
+        return null;
+    }
+
     /// <summary>Coins that form at least one pair, under their common names (PEPE-USDT).</summary>
     [HttpGet("coins")]
     [ProducesResponseType(typeof(List<string>), StatusCodes.Status200OK)]
