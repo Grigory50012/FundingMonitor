@@ -5,8 +5,8 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
 import { FavoritesToggle } from "../../features/arbitrage/FavoritesToggle";
-import { filterFavorites } from "../../features/arbitrage/favoritesModel";
-import { useFavorites } from "../../features/arbitrage/useFavorites";
+import { HiddenCoinsMenu } from "../../features/arbitrage/HiddenCoinsMenu";
+import { useVisibleRows } from "../../features/arbitrage/useCoinLists";
 import { ArbitrageTable } from "../../features/arbitrage/ArbitrageTable";
 import type { ArbitrageRow } from "../../features/arbitrage/arbitrageRowModel";
 import { FilterBar } from "../../features/filters/FilterBar";
@@ -48,9 +48,8 @@ export function DashboardPage() {
     errorMessage,
   } = useDashboardData(mode === "funding", tableHovered);
   const [lastPair] = useState(readLastPair);
-  const favorites = useFavorites();
   const { favoritesOnly } = fundingFilters.filters;
-  const fundingRows = filterFavorites(arbitrage.data, favorites, favoritesOnly);
+  const fundingRows = useVisibleRows(arbitrage.data, favoritesOnly);
 
   function openPair(row: ArbitrageRow) {
     const state: PairRouteState = {
@@ -134,6 +133,7 @@ export function DashboardPage() {
                     <p><span className="text-[var(--tg-positive)]">⇄</span> — обе ноги получают фандинг</p>
                     <p><span className="text-[var(--tg-negative)]">NEW</span> — истории меньше 3 дней</p>
                     <p><span className="text-[var(--accent)]">★</span> — избранная монета: звёздочка слева от символа (появляется при наведении на строку), фильтр «★ Избранное» оставляет только избранные монеты</p>
+                    <p>Перечёркнутый глаз справа от символа — скрыть монету со всех бирж и обеих вкладок; вернуть — в меню «Скрыто N» в строке фильтров</p>
                     <p><strong>+2 пары</strong> — у монеты есть другие связки бирж, нажмите, чтобы раскрыть. Пары одной монеты объединяет серая полоса слева.</p>
                     <p className="pt-1 font-semibold">Прочее</p>
                     <p><span className="text-[var(--tg-warning)]">⚠ 1 мин</span> у биржи — её данные давно не обновлялись, цене и спреду нельзя доверять.</p>
@@ -152,7 +152,10 @@ export function DashboardPage() {
             onSelect={openPair} selected={lastPair} onUpdatedAt={setFuturesUpdatedAt} onHoverChange={setTableHovered} /> : <>
           <FilterBar filters={fundingFilters.filters} defaults={EMPTY_ARBITRAGE_FILTERS} numeric={FUNDING_NUMERIC_FILTERS}
             update={fundingFilters.update} reset={fundingFilters.reset} availableSymbols={availableCoins}
-            afterAssetType={<FavoritesToggle value={favoritesOnly} onChange={(value) => fundingFilters.update("favoritesOnly", value)} />}>
+            afterAssetType={<>
+              <FavoritesToggle value={favoritesOnly} onChange={(value) => fundingFilters.update("favoritesOnly", value)} />
+              <HiddenCoinsMenu />
+            </>}>
             <button
               type="button"
               className="dashboard-control"

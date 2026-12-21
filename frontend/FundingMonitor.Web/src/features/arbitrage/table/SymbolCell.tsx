@@ -1,7 +1,7 @@
 import { CopyText } from "../../../shared/ui/CopyText";
 import { morePairsLabel } from "../arbitrageTableModel";
-import { coinOf } from "../favoritesModel";
-import { toggleFavoriteCoin, useFavorites } from "../useFavorites";
+import { coinOf } from "../coinListsModel";
+import { toggleFavoriteCoin, toggleHiddenCoin, useFavorites } from "../useCoinLists";
 
 /** Star that marks the coin as a favorite: always shown when starred, otherwise on row hover or focus. */
 function FavoriteStar({ coin }: { coin: string }) {
@@ -26,9 +26,30 @@ function FavoriteStar({ coin }: { coin: string }) {
   );
 }
 
+/** Hides the coin from both tables on every exchange; shown on row hover or focus. */
+function HideButton({ coin }: { coin: string }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleHiddenCoin(coin);
+      }}
+      className="justify-self-start rounded p-0.5 text-[var(--tg-text-tertiary)] opacity-0 transition-opacity hover:text-[var(--tg-text)] group-hover:opacity-100 focus-visible:opacity-100"
+      aria-label={`Скрыть ${coin}`}
+      title="Скрыть монету из таблиц (на всех биржах). Вернуть — «Скрыто N» в строке фильтров"
+    >
+      <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-2.6 3.7M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.8 0 3.4-.5 4.8-1.3" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+      </svg>
+    </button>
+  );
+}
+
 /**
- * Coin name (click copies it) with its favorite star, and a quiet "+N пары" toggle when the coin
- * has other exchange pairs. The star sits in its own column, so the name stays centred.
+ * Coin name (click copies it) between its favorite star and hide button, and a quiet "+N пары" toggle when the coin
+ * has other exchange pairs. The buttons sit in their own columns, so the name stays centred.
  */
 export function SymbolCell({ symbol, otherPairs, expanded, onToggle }: {
   symbol: string;
@@ -44,6 +65,7 @@ export function SymbolCell({ symbol, otherPairs, expanded, onToggle }: {
         <CopyText text={coin} className="panel-value" style={{ color: "var(--tg-text)" }}>
           {coin}
         </CopyText>
+        <HideButton coin={coin} />
       </div>
       {otherPairs > 0 && (
         <button

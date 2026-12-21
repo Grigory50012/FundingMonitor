@@ -6,8 +6,8 @@ import { assetTypeParam, toAssetFilter, type NumericFilterSpec } from "../filter
 import { usePersistedFilters } from "../filters/usePersistedFilters";
 import { ArbitrageTable } from "./ArbitrageTable";
 import { FavoritesToggle } from "./FavoritesToggle";
-import { filterFavorites } from "./favoritesModel";
-import { useFavorites } from "./useFavorites";
+import { HiddenCoinsMenu } from "./HiddenCoinsMenu";
+import { useVisibleRows } from "./useCoinLists";
 import type { ArbitrageRow } from "./arbitrageRowModel";
 import { useFuturesArbitrage } from "./useFuturesArbitrage";
 
@@ -20,6 +20,8 @@ const NUMERIC_FILTERS: NumericFilterSpec<NumericKey>[] = [
   { key: "minVolume24hUsd", id: "futuresMinVolume24hUsd", unit: "$",
     label: "Минимальный объём торгов за 24 ч на каждой из двух бирж, $ (например 500K или 1M)", prefix: "Объём от" },
 ];
+
+const NO_ROWS: never[] = [];
 
 interface Props {
   availableSymbols: string[];
@@ -42,13 +44,15 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, selected
     assetType: assetTypeParam(toAssetFilter(filters.assetType)),
   };
   const query = useFuturesArbitrage(params, valid, autoRefresh);
-  const favorites = useFavorites();
-  const rows = filterFavorites(query.data ?? [], favorites, filters.favoritesOnly);
+  const rows = useVisibleRows(query.data ?? NO_ROWS, filters.favoritesOnly);
   useEffect(() => onUpdatedAt(query.dataUpdatedAt), [query.dataUpdatedAt, onUpdatedAt]);
   return <>
     <FilterBar filters={filters} defaults={DEFAULT_FILTERS} numeric={NUMERIC_FILTERS} update={update} reset={reset}
       availableSymbols={availableSymbols}
-      afterAssetType={<FavoritesToggle value={filters.favoritesOnly} onChange={(value) => update("favoritesOnly", value)} />} />
+      afterAssetType={<>
+        <FavoritesToggle value={filters.favoritesOnly} onChange={(value) => update("favoritesOnly", value)} />
+        <HiddenCoinsMenu />
+      </>} />
     {!valid ? <p>Введите число от 0</p> : query.isError ? <p role="alert">Не удалось загрузить арбитраж фьючерсов</p>
       : <div className="flex-1 min-h-0" onMouseEnter={() => onHoverChange(true)} onMouseLeave={() => onHoverChange(false)}><ArbitrageTable futures data={rows}
           filtersKey={JSON.stringify({ ...params, favoritesOnly: filters.favoritesOnly })}

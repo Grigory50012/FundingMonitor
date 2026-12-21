@@ -8,6 +8,8 @@ export const STORAGE_KEYS = {
   arbitrageFilters: "fundingMonitor.arbitrageFilters",
   /** Coins starred in the arbitrage tables, shared by both tabs. */
   favoriteCoins: "fundingMonitor.favoriteCoins",
+  /** Coins hidden from the arbitrage tables (blacklist), shared by both tabs. */
+  hiddenCoins: "fundingMonitor.hiddenCoins",
   /** Auto-refresh interval of live pages, ms; shared by every page. */
   refreshInterval: "fundingMonitor.refreshInterval",
   /** Entry terminal on the pair page: open or collapsed, leg size, taker fees per exchange, leverage, risk section expanded. */
