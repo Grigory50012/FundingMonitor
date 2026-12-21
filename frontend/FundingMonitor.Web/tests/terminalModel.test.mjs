@@ -244,3 +244,33 @@ test("a book that does not cover a leg marks the costs as a lower bound", () => 
   assert.equal(model.calculateEntry(fight, { ...input, books: thin }).bookShortfall, true);
   assert.equal(model.calculateEntry(fight, input).bookShortfall, false);
 });
+
+test("book prices replace the snapshot's and the price spread is recomputed per coin", () => {
+  // Binance quotes 1000PEPE (1000 coins), Bybit PEPE; Bybit is the short.
+  const row = {
+    exchangeA: "Binance", exchangeB: "Bybit", multiplierA: 1000, multiplierB: 1, shortExchange: "Bybit",
+    bidPriceA: 0.0110, askPriceA: 0.01101, bidPriceB: 0.0000111, askPriceB: 0.0000112,
+    priceSpread: 0, priceSpreadPercent: 0,
+  };
+  const books = {
+    Binance: { bids: [{ price: 0.01102, quantity: 5 }], asks: [{ price: 0.01103, quantity: 5 }] },
+    Bybit: { bids: [{ price: 0.0000113, quantity: 9 }], asks: [{ price: 0.0000114, quantity: 9 }] },
+  };
+  const next = model.withBookPrices(row, books);
+  assert.equal(next.bidPriceA, 0.01102);
+  assert.equal(next.askPriceB, 0.0000114);
+  // Short bid 0.0000113 over long ask 0.01103 / 1000 per coin.
+  const shortBid = 0.0000113, longAsk = 0.00001103;
+  assert.ok(Math.abs(next.priceSpread - (shortBid - longAsk)) < 1e-15);
+  assert.ok(Math.abs(next.priceSpreadPercent - 100 * (shortBid - longAsk) / ((shortBid + longAsk) / 2)) < 1e-9);
+  assert.equal(row.bidPriceA, 0.0110, "the snapshot row is not changed");
+});
+
+test("a leg without a book keeps the snapshot prices, a row without books is returned as is", () => {
+  const row = { exchangeA: "Binance", exchangeB: "OKX", multiplierA: 1, multiplierB: 1, bidPriceA: 10, askPriceA: 10.1, bidPriceB: 10.2, askPriceB: 10.3 };
+  assert.equal(model.withBookPrices(row, {}), row);
+  const next = model.withBookPrices(row, { OKX: { bids: [{ price: 10.25, quantity: 1 }], asks: [{ price: 10.26, quantity: 1 }] }, Binance: { bids: [], asks: [] } });
+  assert.equal(next.bidPriceA, 10);
+  assert.equal(next.askPriceB, 10.26);
+  assert.equal("priceSpread" in next, false);
+});

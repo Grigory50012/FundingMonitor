@@ -387,3 +387,39 @@ export function calculateProtection(entry: CalculatorResult, options: Protection
 export function formatLevel(price: number): string {
   return new Intl.NumberFormat("ru-RU", { maximumSignificantDigits: 5 }).format(price);
 }
+
+/** A row of a pair with its best prices; the spread fields are there on arbitrage rows. */
+export type QuotedPairRow = {
+  exchangeA: string; exchangeB: string; multiplierA: number; multiplierB: number;
+  bidPriceA: number; askPriceA: number; bidPriceB: number; askPriceB: number;
+  shortExchange?: string; priceSpread?: number; priceSpreadPercent?: number;
+};
+
+/**
+ * The row with the best prices of the loaded books in place of the quotes snapshot's, so a page that
+ * prices fills on the books shows the same prices everywhere: the snapshot is up to 10 s old, a book
+ * up to a few seconds. A leg without a book keeps its snapshot prices. The price spread is recomputed
+ * as the backend does it: short bid over long ask per coin, % of their middle.
+ */
+export function withBookPrices<T extends QuotedPairRow>(row: T, books: Partial<Record<string, OrderBook>>): T {
+  const best = (exchange: string) => {
+    const book = books[exchange];
+    return book?.bids[0] && book.asks[0] ? { bid: book.bids[0].price, ask: book.asks[0].price } : null;
+  };
+  const a = best(row.exchangeA);
+  const b = best(row.exchangeB);
+  if (!a && !b) return row;
+  const next: T = {
+    ...row,
+    ...(a && { bidPriceA: a.bid, askPriceA: a.ask }),
+    ...(b && { bidPriceB: b.bid, askPriceB: b.ask }),
+  };
+  if (row.shortExchange != null && row.priceSpread != null) {
+    const shortIsA = row.shortExchange === row.exchangeA;
+    const shortBid = (shortIsA ? next.bidPriceA : next.bidPriceB) / (shortIsA ? row.multiplierA : row.multiplierB);
+    const longAsk = (shortIsA ? next.askPriceB : next.askPriceA) / (shortIsA ? row.multiplierB : row.multiplierA);
+    next.priceSpread = shortBid - longAsk;
+    next.priceSpreadPercent = 100 * (shortBid - longAsk) / ((shortBid + longAsk) / 2);
+  }
+  return next;
+}

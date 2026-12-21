@@ -6,7 +6,7 @@ import { formatNumber } from "../../shared/lib/format";
 import { Panel } from "../../shared/ui/Panel";
 import { SegmentedControl } from "../../shared/ui/SegmentedControl";
 import type { FundingArbitrageDto } from "../../types";
-import { DEFAULT_TAKER_FEES, calculateEntry, calculateProtection, coinName, formatLevel, formatPayback, formatPayments, parseAmount, paybackByPayments, type BookLevel, type CalculatorLeg, type OrderBook, type Payback, type PaymentPayback, type ProtectionPair } from "./terminalModel";
+import { DEFAULT_TAKER_FEES, calculateEntry, withBookPrices, calculateProtection, coinName, formatLevel, formatPayback, formatPayments, parseAmount, paybackByPayments, type BookLevel, type CalculatorLeg, type OrderBook, type Payback, type PaymentPayback, type ProtectionPair } from "./terminalModel";
 import { useOrderBooks } from "./useOrderBooks";
 import type { PositionDraft } from "../positions/positionsModel";
 
@@ -266,7 +266,8 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
   const parseFee = (value: string) => value.trim() === "0" ? 0 : parseAmount(value);
   const shortSymbol = row.shortExchange === row.exchangeA ? [row.symbolA, row.multiplierA] as const : [row.symbolB, row.multiplierB] as const;
   const coin = coinName(...shortSymbol);
-  const result = calculateEntry(row, {
+  // Prices from the same books the fills walk: entry spread and slippage are measured from one moment.
+  const result = calculateEntry(withBookPrices(row, orderBooks.books), {
     sizeUsd: sizeUnit === "usd" ? parseAmount(size) ?? 0 : 0,
     coins: sizeUnit === "coins" ? parseAmount(coinsText) ?? 0 : undefined,
     takerFeePercent: Object.fromEntries(exchanges.flatMap((exchange) => {

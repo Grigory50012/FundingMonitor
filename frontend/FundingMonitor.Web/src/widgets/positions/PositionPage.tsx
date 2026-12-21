@@ -2,6 +2,8 @@ import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { ExitTerminal } from "../../features/positions/ExitTerminal";
 import { PositionsTable } from "../../features/positions/PositionsTable";
+import { withBookPrices } from "../../features/terminal/terminalModel";
+import { useOrderBooks } from "../../features/terminal/useOrderBooks";
 import { useCoins, usePosition, usePositionMutations, usePositionRows } from "../../features/positions/usePositions";
 import { getApiErrorMessage } from "../../shared/api/apiErrorModel";
 import { ErrorBanner } from "../../shared/ui/ErrorBanner";
@@ -27,7 +29,15 @@ export function PositionPage() {
   const pairRows = usePositionRows(positions);
   const { refresh } = pairRows;
   useEffect(() => startDashboardRefresh(refresh), [refresh]);
-  const row = position ? pairRows.rows[position.id] : undefined;
+  const snapshotRow = position ? pairRows.rows[position.id] : undefined;
+  // Books the exit terminal loads (nothing is requested here): the row and the terminal close the
+  // position at the same best prices. Without them the snapshot's are used.
+  const orderBooks = useOrderBooks(position ? [
+    { exchange: position.shortExchange, symbol: position.shortSymbol },
+    { exchange: position.longExchange, symbol: position.longSymbol },
+  ] : [], false);
+  const row = snapshotRow ? withBookPrices(snapshotRow, orderBooks.books) : undefined;
+  const shownRows = position && row ? { [position.id]: row } : pairRows.rows;
   const mutations = usePositionMutations();
   const coins = useCoins(Boolean(position));
 
@@ -39,13 +49,13 @@ export function PositionPage() {
     exchanges,
     enabled: Boolean(position),
     direction,
-    liveRow: row,
+    liveRow: snapshotRow,
     symbolByExchange: position ? { [position.shortExchange]: position.shortSymbol, [position.longExchange]: position.longSymbol } : {},
     savedLegs: position ? [
       { exchange: position.shortExchange, symbol: position.shortSymbol },
       { exchange: position.longExchange, symbol: position.longSymbol },
     ] : undefined,
-    currentRows: row ? [row] : NO_POSITIONS,
+    currentRows: snapshotRow ? [snapshotRow] : NO_POSITIONS,
     currentUpdatedAt: pairRows.updatedAt,
     entryAt: position ? Date.parse(position.openedAtUtc) : null,
   });
@@ -73,7 +83,7 @@ export function PositionPage() {
         <Panel className="px-3 py-2 shrink-0">
           {position && !(pairRows.loading && !row) ? (
             <div className="overflow-x-auto">
-              <PositionsTable positions={positions} rows={pairRows.rows} symbolHeader={backButton} />
+              <PositionsTable positions={positions} rows={shownRows} symbolHeader={backButton} />
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-3">

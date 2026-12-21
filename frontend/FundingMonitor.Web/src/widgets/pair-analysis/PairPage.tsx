@@ -3,6 +3,8 @@ import { ErrorBanner } from "../../shared/ui/ErrorBanner";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
 import { TerminalPanel } from "../../features/terminal/TerminalPanel";
+import { withBookPrices } from "../../features/terminal/terminalModel";
+import { useOrderBooks } from "../../features/terminal/useOrderBooks";
 import type { FundingArbitrageDto } from "../../types";
 import { PairHistorySection } from "./PairHistorySection";
 import { usePairAnalysis } from "./usePairAnalysis";
@@ -14,6 +16,13 @@ export function PairPage() {
     panelRow, panelLoading, direction, goBack,
     pairHistory, errorMessage,
   } = usePairAnalysis();
+  // Books the entry terminal loads (nothing is requested here): the row shows their best prices, so
+  // the row and the terminal price the pair at one moment. Without them the row keeps the snapshot.
+  const funding = tab === "funding" && panelRow && "fundingRateA" in panelRow ? panelRow as FundingArbitrageDto : null;
+  const orderBooks = useOrderBooks(funding
+    ? [{ exchange: funding.exchangeA, symbol: funding.symbolA }, { exchange: funding.exchangeB, symbol: funding.symbolB }]
+    : [], false);
+  const shownRow = funding ? withBookPrices(funding, orderBooks.books) : panelRow;
 
   const backButton = (
     <button type="button" className="dashboard-control whitespace-nowrap font-normal" onClick={goBack} title="К таблице арбитража">
@@ -42,7 +51,7 @@ export function PairPage() {
               В адресе нет монеты или двух разных бирж из Binance, Bybit, OKX.
             </p>
           ) : panelRow ? (
-            <ArbitrageTable data={[panelRow]} futures={tab === "futures"} standalone symbolHeader={backButton} />
+            <ArbitrageTable data={[shownRow!]} futures={tab === "futures"} standalone symbolHeader={backButton} />
           ) : panelLoading ? (
             <div className="flex items-center gap-3 py-3 panel-text text-[var(--tg-text-secondary)]" role="status">
               <Spinner className="h-5 w-5" /> Загрузка пары...
@@ -58,7 +67,7 @@ export function PairPage() {
           <div className="mt-1.5 flex gap-1.5 min-h-[520px] lg:min-h-0 lg:flex-1">
           <PairHistorySection coin={coin} exchanges={exchanges} direction={direction} showLegs={!panelRow} data={pairHistory} />
           {/* The terminal works with the funding row: its prices, rates and history APR. */}
-          {tab === "funding" && panelRow && "fundingRateA" in panelRow && <TerminalPanel row={panelRow as FundingArbitrageDto} />}
+          {funding && <TerminalPanel row={funding} />}
           </div>
         )}
       </main>
