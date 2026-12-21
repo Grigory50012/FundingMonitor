@@ -1,5 +1,5 @@
 import type React from "react";
-import { SegmentedControl } from "../../shared/ui/SegmentedControl";
+import { SelectMenu } from "../../shared/ui/SelectMenu";
 import type { ExchangeType } from "../../types";
 import { CompactFilter } from "./CompactFilter";
 import { NumericFilter, ResetButton } from "./FilterControls";
@@ -25,6 +25,7 @@ export function FilterBar<T extends BaseFilters, K extends keyof T & string>({
   afterAssetType?: React.ReactNode;
   children?: React.ReactNode;
 }) {
+  const assetType = toAssetFilter(filters.assetType);
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
       <CompactFilter
@@ -34,8 +35,10 @@ export function FilterBar<T extends BaseFilters, K extends keyof T & string>({
         onSymbolChange={(symbol) => update("symbol", symbol as T["symbol"])}
         availableSymbols={availableSymbols}
       />
-      <SegmentedControl<AssetFilter> options={ASSET_FILTER_OPTIONS} value={toAssetFilter(filters.assetType)}
-        onChange={(value) => update("assetType", value as T["assetType"])} ariaLabel="Тип актива" />
+      <SelectMenu<AssetFilter> options={ASSET_FILTER_OPTIONS} value={assetType}
+        onChange={(value) => update("assetType", value as T["assetType"])} ariaLabel="Тип актива"
+        label={assetType === "all" ? "Все активы" : undefined} active={assetType !== "all"}
+        title="Тип актива: криптовалюты, акции, сырьё или прочее" />
       {afterAssetType}
       {numeric.map(({ key, id, label, prefix, unit }) => (
         <NumericFilter key={key} id={id} label={label} prefix={prefix} unit={unit} value={filters[key] as string}

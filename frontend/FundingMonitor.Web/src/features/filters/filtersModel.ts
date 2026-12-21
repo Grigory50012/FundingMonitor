@@ -6,7 +6,7 @@ export type NumericUnit = "%" | "$";
 /** What a pair tracks, as the API names it; "all" means no filter. */
 export type AssetFilter = "all" | "crypto" | "stock" | "commodity" | "other";
 
-/** Segments of the asset type filter, in display order. */
+/** Options of the asset type filter, in display order. */
 export const ASSET_FILTER_OPTIONS: readonly { value: AssetFilter; label: string; title: string }[] = [
   { value: "all", label: "Все", title: "Все пары" },
   { value: "crypto", label: "Крипта", title: "Криптовалюты и криптоиндексы" },
@@ -15,7 +15,7 @@ export const ASSET_FILTER_OPTIONS: readonly { value: AssetFilter; label: string;
   { value: "other", label: "Прочее", title: "Валюты и pre-IPO" },
 ];
 
-/** A saved value that is not a known segment (an old or edited one) reads as "all". */
+/** A saved value that is not a known option (an old or edited one) reads as "all". */
 export function toAssetFilter(value: unknown): AssetFilter {
   return ASSET_FILTER_OPTIONS.some((option) => option.value === value) ? value as AssetFilter : "all";
 }

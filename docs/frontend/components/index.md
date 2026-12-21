@@ -4,7 +4,7 @@
 
 ## Текущая структура
 
-Общая типографика панелей задаётся в `frontend/FundingMonitor.Web/src/index.css`: переменные `--panel-title-size` (16 px), `--panel-text-size` (12 px), `--panel-caption-size` (10 px). Классы `panel-title`, `panel-text`, `panel-value` и `panel-caption` применяются к заголовкам, основному тексту, числовым значениям и вторичным подписям. `Panel` задаёт общий основной размер через `dashboard-panel`; `dashboard-control` использует тот же размер текста; поля, фильтры и кнопки — без рамки на мягкой подложке высотой 28 px. Переключатели строятся только через `SegmentedControl` (классы `segmented`, `segmented-item`), кнопки-иконки — классом `icon-button`. Для изменения масштаба редактируйте эти переменные, а не отдельные компоненты.
+Общая типографика панелей задаётся в `frontend/FundingMonitor.Web/src/index.css`: переменные `--panel-title-size` (16 px), `--panel-text-size` (12 px), `--panel-caption-size` (10 px). Классы `panel-title`, `panel-text`, `panel-value` и `panel-caption` применяются к заголовкам, основному тексту, числовым значениям и вторичным подписям. `Panel` задаёт общий основной размер через `dashboard-panel`; `dashboard-control` использует тот же размер текста; поля, фильтры и кнопки — без рамки на мягкой подложке высотой 28 px. Переключатели строятся только через `SegmentedControl` (классы `segmented`, `segmented-item`); выбор одного значения из списка, когда сегменты заняли бы слишком много места в строке, — через `SelectMenu` (кнопка `dashboard-control` с меню `popover`); кнопки-иконки — классом `icon-button`. Для изменения масштаба редактируйте эти переменные, а не отдельные компоненты.
 
 | Слой | Путь | Назначение |
 | --- | --- | --- |
@@ -15,9 +15,9 @@
 | Features | `src/features/historical-rates` | History API, график и таблица APR |
 | Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для фильтра (`getArbitrageCoins`) |
 | Features | `src/features/positions` | Позиции: список, форма, терминал выхода, расчёт P&L |
-| Features | `src/features/filters` | Фильтры вкладок арбитража: `CompactFilter` (монета и биржи), `FilterBar` (с переключателем типа актива), `usePersistedFilters`, `NumericFilter`, `ResetButton` |
+| Features | `src/features/filters` | Фильтры вкладок арбитража: `CompactFilter` (монета и биржи), `FilterBar` (со списком типа актива), `usePersistedFilters`, `NumericFilter`, `ResetButton` |
 | Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
-| Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue` (полная запись числа в подсказке), `CopyText` (копирование по клику), `AnchoredTooltip` с хуком `useAnchoredTooltip`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
+| Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `SelectMenu` (выпадающий выбор одного значения), `PriceValue` (полная запись числа в подсказке), `CopyText` (копирование по клику), `AnchoredTooltip` с хуком `useAnchoredTooltip`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
 | Shared API | `src/shared/api` | Axios client и API error helper |
 | Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Форматирование, разбор ввода (`parsePercent`, `parseUsdAmount`), `sessionStore` (sessionStorage без ошибок при отключённом хранилище), `useLocalStorage`, `useNow` (текущее время с заданным шагом для отсчётов) |
 

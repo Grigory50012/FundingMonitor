@@ -1,12 +1,12 @@
 import { useNow } from "../../shared/hooks/useNow";
-import { SegmentedControl } from "../../shared/ui/SegmentedControl";
+import { SelectMenu } from "../../shared/ui/SelectMenu";
 import { REFRESH_INTERVALS_MS, type RefreshIntervalMs } from "../refresh/refreshIntervalModel";
 import { setRefreshInterval, useRefreshInterval } from "../refresh/useRefreshInterval";
 import { formatAge } from "./arbitrageTableModel";
 
 const INTERVAL_OPTIONS = REFRESH_INTERVALS_MS.map((ms) => ({
   value: String(ms),
-  label: `${ms / 1_000}с`,
+  label: `${ms / 1_000} с`,
   title: `Обновлять каждые ${ms / 1_000} секунд, на всех страницах`,
 }));
 
@@ -31,11 +31,13 @@ export function RefreshControl({updatedAt, autoRefresh, setAutoRefresh, paused}:
         title={autoRefresh && paused ? "Пока курсор над таблицей, строки не обновляются и не перескакивают" : undefined}>
         {[state, ageText].filter(Boolean).join(" · ")}
       </span>
-      <SegmentedControl
+      <SelectMenu
         ariaLabel="Частота автообновления"
+        title="Частота автообновления, на всех страницах"
         value={String(intervalMs)}
         onChange={(value) => setRefreshInterval(Number(value) as RefreshIntervalMs)}
         options={INTERVAL_OPTIONS}
+        align="right"
       />
       <button
         type="button"
