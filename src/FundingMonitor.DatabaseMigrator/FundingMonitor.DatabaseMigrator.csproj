@@ -16,6 +16,7 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj"/>
+        <ProjectReference Include="..\Modules\Positions\FundingMonitor.Positions.csproj"/>
     </ItemGroup>
     <ItemGroup>
         <Compile Include="../Logging/LocalLogging.cs" Link="Logging/LocalLogging.cs" />

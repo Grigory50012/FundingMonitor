@@ -14,6 +14,7 @@ internal static class ArchitectureGuard
     private const string ArbitrageAssembly = "FundingMonitor.Arbitrage";
     private const string CurrentMarketDataAssembly = "FundingMonitor.CurrentMarketData";
     private const string HistoricalRatesAssembly = "FundingMonitor.HistoricalRates";
+    private const string PositionsAssembly = "FundingMonitor.Positions";
     private const string ExchangeIntegrationAssembly = "FundingMonitor.ExchangeIntegration";
     private const string ExchangeIntegrationContracts = "FundingMonitor.ExchangeIntegration.Contracts";
     // The host surface is deliberately closed. New types require review.
@@ -101,6 +102,12 @@ internal static class ArchitectureGuard
         if (target == HistoricalRatesAssembly)
             return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
                 ? null : "foreign module dependency on HistoricalRates implementation";
+        if (owner == PositionsAssembly)
+            return target == "FundingMonitor.SharedKernel"
+                ? null : "foreign module dependency outside the approved matrix";
+        if (target == PositionsAssembly)
+            return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
+                ? null : "foreign module dependency on Positions implementation";
         return owner == "FundingMonitor.ApiHost" ? "host surface may only use module composition roots" : null;
     }
 
@@ -121,7 +128,7 @@ internal static class ArchitectureGuard
                          "\\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\\s+(?:\"(?<schema>[^\"]+)\"|(?<schema>\\w+))\\s*\\.", RegexOptions.IgnoreCase))
                 if (!string.Equals(match.Groups["schema"].Value, ownedSchema, StringComparison.Ordinal))
                     failures.Add($"SQL accesses foreign schema {match.Groups["schema"].Value}");
-            foreach (var knownSchema in new[] { "current_rates", "historical_rates", "exchange_integration", "arbitrage" })
+            foreach (var knownSchema in new[] { "current_rates", "historical_rates", "positions", "exchange_integration", "arbitrage" })
                 if (knownSchema != ownedSchema && Regex.IsMatch(sql, $@"\b{knownSchema}\b"))
                     failures.Add($"Literal references foreign schema {knownSchema}");
         }

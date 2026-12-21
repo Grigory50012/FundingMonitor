@@ -25,10 +25,11 @@ public sealed class DatabaseResetter
             new RespawnerOptions
             {
                 DbAdapter = DbAdapter.Postgres,
-                SchemasToInclude = ["historical_rates"],
+                SchemasToInclude = ["historical_rates", "positions"],
                 TablesToIgnore =
                 [
-                    new Table("historical_rates", "__EFMigrationsHistory")
+                    new Table("historical_rates", "__EFMigrationsHistory"),
+                    new Table("positions", "__EFMigrationsHistory")
                 ]
             });
 

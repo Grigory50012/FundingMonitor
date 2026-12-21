@@ -1,9 +1,10 @@
 using FundingMonitor.HistoricalRates.Persistence;
+using FundingMonitor.Positions.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace FundingMonitor.DatabaseMigrator;
 
-public sealed class ModuleDatabaseMigrator(HistoricalRatesDbContext historicalRates)
+public sealed class ModuleDatabaseMigrator(HistoricalRatesDbContext historicalRates, PositionsDbContext positions)
 {
     /// <summary>
     /// Schemas of modules that no longer keep data. CurrentMarketData keeps its quotes in memory
@@ -15,6 +16,7 @@ public sealed class ModuleDatabaseMigrator(HistoricalRatesDbContext historicalRa
     public async Task MigrateAsync(CancellationToken cancellationToken = default)
     {
         await historicalRates.Database.MigrateAsync(cancellationToken);
+        await positions.Database.MigrateAsync(cancellationToken);
         await historicalRates.Database.ExecuteSqlRawAsync(DropRetiredSchemas, cancellationToken);
     }
 }

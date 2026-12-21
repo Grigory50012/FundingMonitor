@@ -3,6 +3,7 @@ using FundingMonitor.ExchangeIntegration.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using FundingMonitor.DatabaseMigrator;
 using FundingMonitor.HistoricalRates.Persistence;
+using FundingMonitor.Positions.Persistence;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -28,7 +29,8 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             await new ModuleDatabaseMigrator(
-                scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>())
+                scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>(),
+                scope.ServiceProvider.GetRequiredService<PositionsDbContext>())
                 .MigrateAsync(TestContext.Current.CancellationToken);
         }
 

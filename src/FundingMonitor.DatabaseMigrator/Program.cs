@@ -1,4 +1,5 @@
 using FundingMonitor.HistoricalRates;
+using FundingMonitor.Positions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -15,8 +16,8 @@ internal static class Program
         var logger = bootstrapLoggerFactory.CreateLogger("DatabaseMigrator");
         try
         {
-
             builder.Services.AddHistoricalRatesPersistence(builder.Configuration);
+            builder.Services.AddPositionsPersistence(builder.Configuration);
             builder.Services.AddScoped<ModuleDatabaseMigrator>();
             using var host = builder.Build();
             await using var scope = host.Services.CreateAsyncScope();

@@ -40,6 +40,11 @@
 | GET | `/api/v1/Arbitrage/funding` | `symbol?`, `exchanges?`, `minAprPercent?`, `maxAdversePriceSpreadPercent?`, `sameFundingIntervalOnly?`, `minVolume24hUsd?` |
 | GET | `/api/v1/Arbitrage/futures` | `symbol?`, `exchanges?`, `minPriceSpreadPercent?`, `maxAdverseAprPercent?`, `minVolume24hUsd?` |
 | GET | `/api/v1/Arbitrage/coins` | none |
+| GET | `/api/v1/Arbitrage/funding/pair` | `symbol`, `shortExchange`, `longExchange`, `shortSymbol?`, `longSymbol?` |
+| GET | `/api/v1/Positions` | `status?` (`open` или `closed`) |
+| GET, PUT, DELETE | `/api/v1/Positions/{id}` | none |
+| POST | `/api/v1/Positions` | none |
+| POST | `/api/v1/Positions/{id}/close` | none |
 | GET | `/health` | none |
 
 ## Когда обновлять документацию

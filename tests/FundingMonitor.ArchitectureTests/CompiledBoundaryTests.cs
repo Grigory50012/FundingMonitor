@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
 using FundingMonitor.HistoricalRates.Persistence;
+using FundingMonitor.Positions.Persistence;
 using Xunit;
 
 namespace FundingMonitor.ArchitectureTests;
@@ -25,6 +26,8 @@ public sealed class CompiledBoundaryTests
     [InlineData("FundingMonitor.ApiHost", "public class Program { private class RatesRepository { } }", "host surface")]
     [InlineData("FundingMonitor.CurrentMarketData.Contracts", CurrentMarketDataModuleReference, "foreign module")]
     [InlineData("FundingMonitor.HistoricalRates", CurrentMarketDataModuleReference, "foreign module")]
+    [InlineData("FundingMonitor.Positions", CurrentMarketDataModuleReference, "foreign module")]
+    [InlineData("FundingMonitor.Arbitrage", "public class Leak { public FundingMonitor.Positions.Persistence.PositionsDbContext Value = null!; }", "foreign module")]
     [InlineData("FundingMonitor.DatabaseMigrator", CurrentMarketDataModuleReference, "foreign module")]
     [InlineData("FundingMonitor.ExchangeIntegration", "public class Leak { public FundingMonitor.CurrentMarketData.Contracts.ICurrentMarketDataModule Value = null!; }", "foreign module")]
     [InlineData("FundingMonitor.CurrentMarketData", "public class Leak { public System.Type Module => typeof(FundingMonitor.ExchangeIntegration.ExchangeIntegrationModule); }", "only the host")]
@@ -93,7 +96,7 @@ public sealed class CompiledBoundaryTests
     [Fact]
     public void PersistenceImplementations_AreNotPublicModuleApis()
     {
-        foreach (var context in new[] { typeof(HistoricalRatesDbContext) })
+        foreach (var context in new[] { typeof(HistoricalRatesDbContext), typeof(PositionsDbContext) })
         {
             Assert.True(context.IsPublic, "DbContexts remain public for the standalone migrator");
             var repository = context.Assembly.GetTypes().Single(type =>
@@ -131,7 +134,10 @@ public sealed class CompiledBoundaryTests
         using var history = new HistoricalRatesDbContext(new DbContextOptionsBuilder<HistoricalRatesDbContext>()
             .UseNpgsql("Host=localhost;Database=unused").Options);
         Assert.Empty(ArchitectureGuard.CheckModel(history.Model, "historical_rates"));
-        foreach (var (module, schema) in new[] { ("HistoricalRates", "historical_rates") })
+        using var positions = new PositionsDbContext(new DbContextOptionsBuilder<PositionsDbContext>()
+            .UseNpgsql("Host=localhost;Database=unused").Options);
+        Assert.Empty(ArchitectureGuard.CheckModel(positions.Model, "positions"));
+        foreach (var (module, schema) in new[] { ("HistoricalRates", "historical_rates"), ("Positions", "positions") })
         foreach (var file in Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src", "Modules", module), "*.cs", SearchOption.AllDirectories)
                      .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj")))
             Assert.Empty(ArchitectureGuard.CheckSql(File.ReadAllText(file), schema).Select(failure => $"{file}: {failure}"));

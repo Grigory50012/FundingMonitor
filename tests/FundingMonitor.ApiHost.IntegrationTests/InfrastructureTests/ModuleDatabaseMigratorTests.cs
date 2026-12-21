@@ -1,6 +1,8 @@
 using FundingMonitor.DatabaseMigrator;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.HistoricalRates;
+using FundingMonitor.Positions;
+using FundingMonitor.Positions.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,6 +39,7 @@ public sealed class ModuleDatabaseMigratorTests
             }).Build();
         var services = new ServiceCollection();
         services.AddHistoricalRatesPersistence(configuration);
+        services.AddPositionsPersistence(configuration);
         services.AddScoped<ModuleDatabaseMigrator>();
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -62,6 +65,7 @@ public sealed class ModuleDatabaseMigratorTests
         await migrator.MigrateAsync(cancellationToken);
         var historicalRates = scope.ServiceProvider.GetRequiredService<HistoricalRatesDbContext>();
         Assert.False(historicalRates.Database.HasPendingModelChanges());
+        Assert.False(scope.ServiceProvider.GetRequiredService<PositionsDbContext>().Database.HasPendingModelChanges());
 
         await using var connection = new NpgsqlConnection(container.GetConnectionString());
         await connection.OpenAsync(cancellationToken);
@@ -80,7 +84,9 @@ public sealed class ModuleDatabaseMigratorTests
         Assert.Equal(new[]
         {
             "historical_rates.HistoricalFundingRates",
-            "historical_rates.__EFMigrationsHistory"
+            "historical_rates.__EFMigrationsHistory",
+            "positions.Positions",
+            "positions.__EFMigrationsHistory"
         }.Order(StringComparer.Ordinal), tables.Order(StringComparer.Ordinal));
 
         await using var schemas = new NpgsqlCommand("""

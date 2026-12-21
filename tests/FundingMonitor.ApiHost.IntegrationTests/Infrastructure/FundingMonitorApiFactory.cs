@@ -1,4 +1,5 @@
 using FundingMonitor.HistoricalRates.Persistence;
+using FundingMonitor.Positions.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ public sealed class FundingMonitorApiFactory(string connectionString)
                 services.Remove(descriptor);
 
             ReplaceContext<HistoricalRatesDbContext>(services, "historical_rates");
+            ReplaceContext<PositionsDbContext>(services, "positions");
         });
     }
 
