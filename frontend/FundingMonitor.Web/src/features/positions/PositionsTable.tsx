@@ -6,7 +6,7 @@ import { HEDGE_TOLERANCE, positionState, type PositionDto, type PositionLeg, typ
 import { formatClock, formatDateTime, money, moneyTone, price, quantity, roleColor, signedMoney, signedPercent, unitOf } from "./positionFormat";
 
 /** Column widths in %, fixed so live values never shift the columns. */
-const COLUMN_WIDTHS = [9, 15, 10, 9, 9, 9, 10, 10, 9, 10];
+const COLUMN_WIDTHS = [8, 14, 9, 8, 8, 8, 9, 8, 9, 9, 10];
 
 const caption = "panel-caption text-[var(--tg-text-tertiary)] tabular-nums";
 const dash = <span className="text-[var(--tg-text-tertiary)]">—</span>;
@@ -40,7 +40,10 @@ function Signs({ state }: { state: PositionState }) {
   );
 }
 
-/** The cells of one leg: exchange, size, entry, mark, the leg's P&L and its next payment. */
+/** A positive rate is paid by longs to shorts: the short receives it, the long pays. */
+const receives = (leg: PositionLeg) => (leg.role === "Short" ? 1 : -1) * (leg.fundingRate ?? 0) >= 0;
+
+/** The cells of one leg: exchange, size, entry, mark, the leg's P&L, its funding rate and next payment. */
 function LegCells({ leg, border }: { leg: PositionLeg; border: CellBorder }) {
   const cell = "px-2 py-2 text-center tabular-nums whitespace-nowrap";
   return (
@@ -60,6 +63,19 @@ function LegCells({ leg, border }: { leg: PositionLeg; border: CellBorder }) {
       </td>
       <td className={cell} style={border} title="Нереализованный P&L ноги по цене маркировки, как на бирже">
         {leg.pnlUsd != null ? <span style={{ color: moneyTone(leg.pnlUsd) }}>{signedMoney(leg.pnlUsd)}</span> : dash}
+      </td>
+      <td className={cell} style={border}
+        title={leg.fundingRate != null ? `${leg.role} ${leg.exchange}: ставка ${formatNumber(leg.fundingRate * 100, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}% за выплату — нога ${receives(leg) ? "получает" : "платит"}` : undefined}>
+        {leg.fundingRate != null ? (
+          <>
+            <span style={{ color: receives(leg) ? "var(--tg-positive)" : "var(--tg-negative)" }}>
+              {formatNumber(leg.fundingRate * 100, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}%
+            </span>
+            {leg.intervalHours != null && leg.intervalHours > 0 && (
+              <span className={`${caption} block`}>{formatNumber(leg.intervalHours, { maximumFractionDigits: 2 })} ч · {formatNumber(24 / leg.intervalHours, { maximumFractionDigits: 1 })} вып./день</span>
+            )}
+          </>
+        ) : dash}
       </td>
       <td className={cell} style={border}
         title={leg.fundingRate != null ? `Ставка ${formatNumber(leg.fundingRate * 100, { maximumFractionDigits: 4 })}% на стоимость ноги по маркировке` : undefined}>
@@ -99,6 +115,7 @@ export function PositionsTable({ positions, rows, onOpen, symbolHeader }: {
           <Header title="Средняя цена входа ноги">Вход</Header>
           <Header title="Цена маркировки: по ней биржи считают P&L и ликвидацию">Маркировка</Header>
           <Header title="Нереализованный P&L ноги по цене маркировки, как на бирже">P&L ноги</Header>
+          <Header title="Ставка финансирования ноги за одну выплату и интервал выплат. Зелёная — нога получает (шорт при положительной ставке, лонг при отрицательной), красная — платит">Ставка</Header>
           <Header title="Ближайшая выплата ноги по текущей ставке на стоимость ноги по цене маркировки">Выплата</Header>
           <Header title="Спред цены за монету сейчас — по цене закрытия (ask шорта − bid лонга); ниже — при входе, по вашим ценам. Сделка на схождение зарабатывает, когда спред сейчас меньше спреда входа">Спред цены</Header>
           <Header title="APR шорта − APR лонга по текущим ставкам, со знаком: минус — позиция сейчас платит. Ниже — фандинг обеих ног за сутки">APR</Header>
