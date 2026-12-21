@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getApiErrorMessage } from "../../shared/api/apiErrorModel";
 import { arbitrageRefreshOptions } from "../arbitrage/arbitrageRefreshOptions";
+import { useRefreshInterval } from "../refresh/useRefreshInterval";
 import { getArbitrageCoins } from "../arbitrage/api/getArbitrageCoins";
 import {
   closePosition, createPosition, deletePosition, getFundingPair, getPosition, getPositions, updatePosition, type PairSides,
@@ -51,11 +52,12 @@ export function usePosition(id: string | undefined) {
 
 /** Rows of the pairs of the positions with their sides; the page calls `refresh` on its schedule. */
 export function usePositionRows(positions: readonly PositionDto[]) {
+  const intervalMs = useRefreshInterval();
   const queries = useQueries({
     queries: positions.map((position) => ({
       queryKey: pairKey(sidesOf(position)),
       queryFn: ({ signal }: { signal: AbortSignal }) => getFundingPair(sidesOf(position), signal),
-      ...arbitrageRefreshOptions(true),
+      ...arbitrageRefreshOptions(true, intervalMs),
     })),
   });
   // The latest queries, so that one stable `refresh` serves the page's timer.

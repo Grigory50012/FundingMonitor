@@ -9,6 +9,7 @@ import { ErrorBanner } from "../../shared/ui/ErrorBanner";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
 import { startDashboardRefresh } from "../dashboard/dashboardRefresh";
+import { useRefreshInterval } from "../../features/refresh/useRefreshInterval";
 import { MainSwitch } from "../dashboard/MainSwitch";
 
 /**
@@ -24,7 +25,8 @@ export function PositionsPage() {
   const { positions, isLoading, error } = useOpenPositions();
   const pairRows = usePositionRows(positions);
   const { refresh } = pairRows;
-  useEffect(() => startDashboardRefresh(refresh), [refresh]);
+  const refreshIntervalMs = useRefreshInterval();
+  useEffect(() => startDashboardRefresh(refresh, refreshIntervalMs), [refresh, refreshIntervalMs]);
   const mutations = usePositionMutations();
   const coins = useCoins(adding);
 
@@ -75,7 +77,7 @@ export function PositionsPage() {
             <div className="overflow-x-auto">
               <PositionsTable positions={positions} rows={pairRows.rows} onOpen={(position) => navigate(positionPath(position.id))} />
               <p className="mt-2 panel-caption text-[var(--tg-text-tertiary)]">
-                P&L — по цене маркировки, как на биржах, без комиссий и выплат финансирования. Цены обновляются каждые 5 секунд.
+                P&L — по цене маркировки, как на биржах, без комиссий и выплат финансирования. Цены обновляются каждые {refreshIntervalMs / 1_000} с.
               </p>
             </div>
           )}

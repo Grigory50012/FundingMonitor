@@ -40,3 +40,20 @@ test("both refresh requests start on the same tick without waiting for responses
   document.dispatchEvent(new Event("visibilitychange"));
   assert.equal(calls.length, 6);
 });
+
+test("the refresh runs at the interval it is given", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: 0 });
+  globalThis.document = new EventTarget();
+  document.visibilityState = "visible";
+  globalThis.window = new EventTarget();
+  const calls = [];
+  const stop = startDashboardRefresh(() => calls.push(Date.now()), 3_000);
+  t.after(() => { stop(); delete globalThis.document; delete globalThis.window; });
+
+  t.mock.timers.tick(2_999);
+  assert.equal(calls.length, 0);
+  t.mock.timers.tick(1);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(6_000);
+  assert.equal(calls.length, 3);
+});

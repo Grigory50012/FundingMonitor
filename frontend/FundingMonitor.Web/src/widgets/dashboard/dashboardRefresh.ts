@@ -1,8 +1,9 @@
-export function startDashboardRefresh(refresh: () => void): () => void {
+/** Calls `refresh` every `intervalMs` while the tab is visible, and at once when it becomes visible or online. */
+export function startDashboardRefresh(refresh: () => void, intervalMs = 5_000): () => void {
   const refreshVisible = () => {
     if (document.visibilityState === "visible") refresh();
   };
-  const interval = globalThis.setInterval(refreshVisible, 5_000);
+  const interval = globalThis.setInterval(refreshVisible, intervalMs);
   document.addEventListener("visibilitychange", refreshVisible);
   window.addEventListener("online", refreshVisible);
 

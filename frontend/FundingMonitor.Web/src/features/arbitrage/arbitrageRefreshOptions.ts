@@ -1,6 +1,7 @@
-export function arbitrageRefreshOptions(autoRefresh: boolean) {
+/** Query options for data polled by `startDashboardRefresh` every `intervalMs`. */
+export function arbitrageRefreshOptions(autoRefresh: boolean, intervalMs = 5_000) {
   return {
-    staleTime: 5_000,
+    staleTime: intervalMs,
     refetchInterval: false as const,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,

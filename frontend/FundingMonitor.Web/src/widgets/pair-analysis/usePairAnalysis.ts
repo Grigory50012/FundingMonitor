@@ -5,6 +5,7 @@ import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { useFuturesArbitrage } from "../../features/arbitrage/useFuturesArbitrage";
 import type { ExchangeType } from "../../types";
 import { startDashboardRefresh } from "../dashboard/dashboardRefresh";
+import { useRefreshInterval } from "../../features/refresh/useRefreshInterval";
 import { resolveDirection, symbolsByExchange } from "./pairAnalysisModel";
 import { usePairHistory } from "./usePairHistory";
 import { arbitragePath, findPairRow, parsePairParams, parseTab, readPairRouteState } from "./pairRoute";
@@ -24,9 +25,10 @@ export function usePairAnalysis() {
   // Every row of the coin, without the main table's filters: the pair stays visible even if they hide it.
   const fundingRows = useArbitrageRates({ symbol: pair.symbol }, validPair);
   const refreshFunding = fundingRows.refresh;
+  const refreshIntervalMs = useRefreshInterval();
   useEffect(() => startDashboardRefresh(() => {
     if (validPair) void refreshFunding({ cancelRefetch: false });
-  }), [validPair, refreshFunding]);
+  }, refreshIntervalMs), [validPair, refreshFunding, refreshIntervalMs]);
   const futuresRows = useFuturesArbitrage({ symbol: pair.symbol }, validPair && tab === "futures", true);
   const fundingRow = findPairRow(fundingRows.data, pair);
   const futuresRow = findPairRow(futuresRows.data ?? [], pair);

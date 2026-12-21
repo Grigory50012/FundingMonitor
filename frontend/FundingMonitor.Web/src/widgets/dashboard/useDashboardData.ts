@@ -6,6 +6,7 @@ import { assetTypeParam, toAssetFilter, type NumericFilterSpec } from "../../fea
 import { usePersistedFilters } from "../../features/filters/usePersistedFilters";
 import type { ExchangeType } from "../../types";
 import { startDashboardRefresh } from "./dashboardRefresh";
+import { useRefreshInterval } from "../../features/refresh/useRefreshInterval";
 
 const DEFAULT_COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE"];
 
@@ -33,6 +34,7 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
   const fundingFilters = usePersistedFilters(STORAGE_KEYS.arbitrageFilters, EMPTY_ARBITRAGE_FILTERS, FUNDING_NUMERIC_FILTERS);
   const { filters: arbitrageFilters, values, valid: arbitrageFiltersValid } = fundingFilters;
   const [arbitrageAutoRefresh, setArbitrageAutoRefresh] = useState(true);
+  const refreshIntervalMs = useRefreshInterval();
 
   const arbitrage = useArbitrageRates({
     symbol: arbitrageFilters.symbol || undefined,
@@ -52,7 +54,7 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
     if (fundingActive && arbitrageAutoRefresh && !arbitragePaused && arbitrageFiltersValid) {
       void refreshArbitrage({ cancelRefetch: false });
     }
-  }), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitragePaused, arbitrageFiltersValid]);
+  }, refreshIntervalMs), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitragePaused, arbitrageFiltersValid, refreshIntervalMs]);
 
   const [allCoins, setAllCoins] = useState<string[]>([]);
   const loadAllCoins = useCallback(async () => {

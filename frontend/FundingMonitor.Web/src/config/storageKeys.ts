@@ -6,6 +6,8 @@ export const STORAGE_KEYS = {
   /** Table scroll per tab, `<prefix>.funding` / `<prefix>.futures` (sessionStorage). */
   arbitrageScrollPrefix: "fundingMonitor.arbitrageScroll",
   arbitrageFilters: "fundingMonitor.arbitrageFilters",
+  /** Auto-refresh interval of live pages, ms; shared by every page. */
+  refreshInterval: "fundingMonitor.refreshInterval",
   /** Entry terminal on the pair page: open or collapsed, leg size, taker fees per exchange, leverage, risk section expanded. */
   terminalOpen: "fundingMonitor.terminalOpen",
   terminalSize: "fundingMonitor.terminalSize",

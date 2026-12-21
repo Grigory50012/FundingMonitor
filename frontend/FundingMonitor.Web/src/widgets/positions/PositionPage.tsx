@@ -11,6 +11,7 @@ import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
 import type { ExchangeType } from "../../types";
 import { startDashboardRefresh } from "../dashboard/dashboardRefresh";
+import { useRefreshInterval } from "../../features/refresh/useRefreshInterval";
 import { PairHistorySection } from "../pair-analysis/PairHistorySection";
 import { usePairHistory } from "../pair-analysis/usePairHistory";
 
@@ -28,7 +29,8 @@ export function PositionPage() {
   const positions = useMemo(() => position ? [position] : NO_POSITIONS, [position]);
   const pairRows = usePositionRows(positions);
   const { refresh } = pairRows;
-  useEffect(() => startDashboardRefresh(refresh), [refresh]);
+  const refreshIntervalMs = useRefreshInterval();
+  useEffect(() => startDashboardRefresh(refresh, refreshIntervalMs), [refresh, refreshIntervalMs]);
   const snapshotRow = position ? pairRows.rows[position.id] : undefined;
   // Books the exit terminal loads (nothing is requested here): the row and the terminal close the
   // position at the same best prices. Without them the snapshot's are used.
