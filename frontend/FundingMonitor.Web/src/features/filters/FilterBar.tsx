@@ -9,11 +9,12 @@ import { ASSET_FILTER_OPTIONS, toAssetFilter, type AssetFilter, type NumericFilt
 type BaseFilters = { symbol: string; exchanges: ExchangeType[]; assetType: string };
 
 /**
- * Filter row of a table tab: coin and exchanges, asset type, numeric chips, the tab's own toggles
+ * Filter row of a table tab: coin and exchanges, asset type with `afterAssetType` next to it
+ * (the favorites toggle), numeric chips, the tab's own toggles
  * (`children`), and «Сбросить» once some filter is set.
  */
 export function FilterBar<T extends BaseFilters, K extends keyof T & string>({
-  filters, defaults, numeric, update, reset, availableSymbols, children,
+  filters, defaults, numeric, update, reset, availableSymbols, afterAssetType, children,
 }: {
   filters: T;
   defaults: T;
@@ -21,6 +22,7 @@ export function FilterBar<T extends BaseFilters, K extends keyof T & string>({
   update: <F extends keyof T>(key: F, value: T[F]) => void;
   reset: () => void;
   availableSymbols: string[];
+  afterAssetType?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
@@ -34,6 +36,7 @@ export function FilterBar<T extends BaseFilters, K extends keyof T & string>({
       />
       <SegmentedControl<AssetFilter> options={ASSET_FILTER_OPTIONS} value={toAssetFilter(filters.assetType)}
         onChange={(value) => update("assetType", value as T["assetType"])} ariaLabel="Тип актива" />
+      {afterAssetType}
       {numeric.map(({ key, id, label, prefix, unit }) => (
         <NumericFilter key={key} id={id} label={label} prefix={prefix} unit={unit} value={filters[key] as string}
           onChange={(value) => update(key, value as T[K])} />

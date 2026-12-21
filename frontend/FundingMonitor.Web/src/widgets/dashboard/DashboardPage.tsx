@@ -4,6 +4,9 @@ import { MainSwitch } from "./MainSwitch";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
+import { FavoritesToggle } from "../../features/arbitrage/FavoritesToggle";
+import { filterFavorites } from "../../features/arbitrage/favoritesModel";
+import { useFavorites } from "../../features/arbitrage/useFavorites";
 import { ArbitrageTable } from "../../features/arbitrage/ArbitrageTable";
 import type { ArbitrageRow } from "../../features/arbitrage/arbitrageRowModel";
 import { FilterBar } from "../../features/filters/FilterBar";
@@ -45,6 +48,9 @@ export function DashboardPage() {
     errorMessage,
   } = useDashboardData(mode === "funding", tableHovered);
   const [lastPair] = useState(readLastPair);
+  const favorites = useFavorites();
+  const { favoritesOnly } = fundingFilters.filters;
+  const fundingRows = filterFavorites(arbitrage.data, favorites, favoritesOnly);
 
   function openPair(row: ArbitrageRow) {
     const state: PairRouteState = {
@@ -127,6 +133,7 @@ export function DashboardPage() {
                     <p><span className="text-[var(--tg-positive)]">MAX</span> / <span className="text-[var(--tg-negative)]">MAX</span> — ставка у лимита биржи: получающая / платящая нога; <span className="text-[var(--tg-warning)]">MAX</span> — обе ставки у лимитов, спред зажат. Лимит виден в подсказке ставки</p>
                     <p><span className="text-[var(--tg-positive)]">⇄</span> — обе ноги получают фандинг</p>
                     <p><span className="text-[var(--tg-negative)]">NEW</span> — истории меньше 3 дней</p>
+                    <p><span className="text-[var(--accent)]">★</span> — избранная монета: звёздочка слева от символа (появляется при наведении на строку), фильтр «★ Избранное» оставляет только избранные монеты</p>
                     <p><strong>+2 пары</strong> — у монеты есть другие связки бирж, нажмите, чтобы раскрыть. Пары одной монеты объединяет серая полоса слева.</p>
                     <p className="pt-1 font-semibold">Прочее</p>
                     <p><span className="text-[var(--tg-warning)]">⚠ 1 мин</span> у биржи — её данные давно не обновлялись, цене и спреду нельзя доверять.</p>
@@ -144,7 +151,8 @@ export function DashboardPage() {
           {mode === "futures" ? <FuturesPanel availableSymbols={availableCoins} autoRefresh={arbitrageAutoRefresh && !tableHovered}
             onSelect={openPair} selected={lastPair} onUpdatedAt={setFuturesUpdatedAt} onHoverChange={setTableHovered} /> : <>
           <FilterBar filters={fundingFilters.filters} defaults={EMPTY_ARBITRAGE_FILTERS} numeric={FUNDING_NUMERIC_FILTERS}
-            update={fundingFilters.update} reset={fundingFilters.reset} availableSymbols={availableCoins}>
+            update={fundingFilters.update} reset={fundingFilters.reset} availableSymbols={availableCoins}
+            afterAssetType={<FavoritesToggle value={favoritesOnly} onChange={(value) => fundingFilters.update("favoritesOnly", value)} />}>
             <button
               type="button"
               className="dashboard-control"
@@ -158,8 +166,9 @@ export function DashboardPage() {
           <div className="flex-1 min-h-0" hidden={!fundingFilters.valid}
             onMouseEnter={() => setTableHovered(true)} onMouseLeave={() => setTableHovered(false)}>
               <ArbitrageTable
-                data={arbitrage.data}
-                filtersKey={arbitrage.filtersKey}
+                data={fundingRows}
+                filtersKey={`${arbitrage.filtersKey}|${favoritesOnly}`}
+                emptyMessage={favoritesOnly ? "Нет возможностей по избранным монетам" : undefined}
                 isLoading={arbitrage.isLoading}
                 onArbitrageClick={openPair}
                 selected={lastPair}

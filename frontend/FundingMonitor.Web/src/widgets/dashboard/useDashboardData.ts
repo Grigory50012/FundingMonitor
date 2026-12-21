@@ -18,6 +18,7 @@ export const EMPTY_ARBITRAGE_FILTERS = {
   minVolume24hUsd: "",
   sameFundingIntervalOnly: false,
   assetType: "all" as string,
+  favoritesOnly: false,
 };
 
 type NumericKey = "minAprPercent" | "maxAdversePriceSpreadPercent" | "minVolume24hUsd";

@@ -62,7 +62,7 @@ export function PairRows({ row, symbolCell, priceFormats, now, selected, onClick
     : group ? symbolBar("var(--tg-text-tertiary)", 2, joined) : undefined;
   return (
     <tbody
-      className={`transition-colors ${selected ? "bg-[var(--tg-bg-tertiary)]" : "hover:bg-[color-mix(in_srgb,var(--tg-bg-tertiary)_50%,transparent)]"}`}
+      className={`group transition-colors ${selected ? "bg-[var(--tg-bg-tertiary)]" : "hover:bg-[color-mix(in_srgb,var(--tg-bg-tertiary)_50%,transparent)]"}`}
       aria-selected={selected || undefined}
     >
       <tr className="border-t cursor-pointer" onClick={handleClick} style={cellBorder}>

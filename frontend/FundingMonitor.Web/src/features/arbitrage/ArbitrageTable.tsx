@@ -23,6 +23,8 @@ interface ArbitrageTableProps {
   standalone?: boolean;
   /** Replaces the «Символ» header, e.g. with the pair panel's back button. */
   symbolHeader?: React.ReactNode;
+  /** Shown instead of the table when there are no rows. */
+  emptyMessage?: string;
 }
 
 /** Countdowns to the next payment tick on their own, also without auto-refresh. */
@@ -37,6 +39,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   selected = null,
   standalone = false,
   symbolHeader,
+  emptyMessage = "Нет арбитражных возможностей",
 }) => {
   const priceFormats = useMemo(() => buildPriceFormats(data.flatMap(priceSamples)), [data]);
   const { page, setPage, pageSize, setPageSize } = usePageSettings(futures);
@@ -74,7 +77,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
   if (groups.length === 0) {
     return (
       <div className="flex items-center justify-center h-full" style={{ color: "var(--tg-text-tertiary)" }}>
-        <p>Нет арбитражных возможностей</p>
+        <p>{emptyMessage}</p>
       </div>
     );
   }
