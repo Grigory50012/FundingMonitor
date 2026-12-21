@@ -7,7 +7,7 @@ const source = await readFile(new URL("../src/features/historical-rates/spreadSe
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { buildSpreadSeries, buildCumulativeSeries, buildCumulativeSince, intervalTransitions, paymentIntervals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { buildSpreadSeries, buildCumulativeSeries, intervalTransitions, paymentIntervals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 const HOUR = 3_600_000;
 const T0 = Date.parse("2026-12-01T00:00:00Z");
@@ -107,23 +107,3 @@ test("spread legs carry the transition of their payment", () => {
   assert.equal(last.long.transition, null);
 });
 
-test("cumulative since an entry inside the period starts at 0 at the entry", () => {
-  // Payments every 8 h from T0: the entry at T0 + 9 h counts the 16 h and 24 h payments only.
-  const short = series(8, [0.1, 0.1, 0.2, 0.3]);
-  const long = series(8, [0.05, 0.05, 0.05, 0.05]);
-  const points = buildCumulativeSince(short, long, T0 + 9 * HOUR, T0);
-  assert.deepEqual(points.map(({ ts }) => (ts - T0) / HOUR), [9, 16, 24]);
-  assert.equal(points[0].total, 0);
-  close(points.at(-1).total, 0.2 + 0.3 - 0.1);
-});
-
-test("cumulative since an entry before the period starts at the period with what was accrued by then", () => {
-  const short = series(8, [0.1, 0.1, 0.2, 0.3]);
-  const long = series(8, [0.05, 0.05, 0.05, 0.05]);
-  // Entry before the first payment, period from T0 + 12 h: the 0 h and 8 h payments are already in.
-  const points = buildCumulativeSince(short, long, T0 - HOUR, T0 + 12 * HOUR);
-  assert.deepEqual(points.map(({ ts }) => (ts - T0) / HOUR), [12, 16, 24]);
-  close(points[0].total, 0.2 - 0.1);
-  assert.equal(points[0].shortPayment, undefined);
-  close(points.at(-1).total, 0.7 - 0.2);
-});

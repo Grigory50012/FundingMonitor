@@ -21,7 +21,7 @@ export function PairHistorySection({ coin, exchanges, direction, showLegs, data 
   data: PairHistory;
 }) {
   const { history, chartHistory, aprStats, historyLegs, specialRates, intervalMarks, intervalHoursByExchange,
-    currentRates, currentUpdatedAt, average, timeRange, setTimeRange, chartView, setChartView, entryAt, sinceEntry,
+    currentRates, currentUpdatedAt, average, timeRange, setTimeRange, chartView, setChartView, entryAt,
     canFromEntry, fromEntry, setFromEntry } = data;
   return (
     <Panel className="p-3 flex flex-col min-w-0 flex-1">
@@ -31,7 +31,6 @@ export function PairHistorySection({ coin, exchanges, direction, showLegs, data 
           view={chartView}
           onViewChange={setChartView}
           average={average}
-          sinceEntry={sinceEntry}
           fromEntry={canFromEntry ? { on: fromEntry, onChange: setFromEntry } : null}
           timeRange={timeRange}
           onTimeRangeChange={setTimeRange}

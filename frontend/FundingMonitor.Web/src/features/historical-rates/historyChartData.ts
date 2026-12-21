@@ -2,7 +2,7 @@ import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
 import { findPayment, toRateSeries, valueBounds, type SpecialRateMark } from "./historyChartModel";
 import { orderHistoryExchanges, type HistoryDirection } from "./historySeriesPresentation";
 import { niceTicks } from "./niceTicks";
-import { annualize, buildCumulativeSeries, buildCumulativeSince, buildSpreadSeries, intervalTransitions, paymentIntervals, type CumulativePoint, type RatePoint, type SpreadPoint } from "./spreadSeries";
+import { annualize, buildCumulativeSeries, buildSpreadSeries, intervalTransitions, paymentIntervals, type CumulativePoint, type RatePoint, type SpreadPoint } from "./spreadSeries";
 
 export type HistoryChartView = "spread" | "cumulative" | "exchanges";
 
@@ -37,8 +37,10 @@ export type HistoryChartInput = {
   averageSpread?: AverageSpread | null;
   /** One-off rates for corporate events, kept out of `data`: marked at the time axis. */
   specialRates?: readonly SpecialRateMark[];
-  /** Entry of the user's position (ms): the cumulative view counts from it instead of the period start. */
+  /** Entry of the user's position (ms): the hover names the first point «Вход» when the chart starts at it. */
   entryAt?: number | null;
+  /** Start of the chart instead of `now − periodDays`, e.g. the entry with «с входа» on. */
+  rangeStart?: number | null;
   now: number;
 };
 
@@ -51,7 +53,7 @@ const RIGHT_PADDING = 0.015;
 /** Everything the history chart draws, for one moment `now`. */
 export function buildHistoryChart(input: HistoryChartInput) {
   const { data, direction, intervalHoursByExchange, currentUpdatedAt, now: to } = input;
-  const from = to - input.periodDays * DAY_MS;
+  const from = input.rangeStart ?? to - input.periodDays * DAY_MS;
   const domainEnd = to + (to - from) * RIGHT_PADDING;
 
   const exchanges = orderHistoryExchanges(input.selectedExchanges, direction);
@@ -78,9 +80,9 @@ export function buildHistoryChart(input: HistoryChartInput) {
   const view: HistoryChartView = pairView ? input.view : "exchanges";
 
   const entryAt = input.entryAt != null && Number.isFinite(input.entryAt) && input.entryAt <= to ? input.entryAt : null;
-  const cumulativePoints: CumulativePoint[] = view !== "cumulative" ? []
-    : entryAt != null ? buildCumulativeSince(fullSeries[shortIndex], fullSeries[longIndex], entryAt, from)
-    : buildCumulativeSeries(fullSeries[shortIndex], fullSeries[longIndex], from);
+  const cumulativePoints: CumulativePoint[] = view === "cumulative"
+    ? buildCumulativeSeries(fullSeries[shortIndex], fullSeries[longIndex], from)
+    : [];
   const spreadPoints: SpreadPoint[] = view === "spread"
     ? buildSpreadSeries(fullSeries[shortIndex], fullSeries[longIndex], {
         short: intervalHoursByExchange?.[exchanges[shortIndex]],
@@ -125,7 +127,7 @@ export function buildHistoryChart(input: HistoryChartInput) {
   const noPairData = (view === "spread" && spreadPoints.length === 0 && !currentSpread) ||
     (view === "cumulative" && cumulativePoints.length <= 1);
   const empty = noHistory ? "Нет исторических данных для отображения"
-    : noPairData && view === "cumulative" && entryAt != null && entryAt >= from ? "С входа ещё не было выплат"
+    : noPairData && view === "cumulative" && entryAt === from ? "С входа ещё не было выплат"
     : noPairData ? "Нет данных по обеим биржам за этот период" : null;
 
   return {

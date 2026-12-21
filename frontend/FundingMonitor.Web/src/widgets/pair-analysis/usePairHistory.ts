@@ -32,7 +32,7 @@ export type PairHistoryInput = {
   /** Rows to take the current rates of the exchanges from. */
   currentRows: readonly FundingArbitrageDto[];
   currentUpdatedAt?: number;
-  /** Entry of the user's position (ms): the cumulative view and its total count from it. */
+  /** Entry of the user's position (ms): marked on the chart, and the chart can start at it («с входа»). */
   entryAt?: number | null;
 };
 
@@ -84,8 +84,8 @@ export function usePairHistory(input: PairHistoryInput) {
     now,
   });
   const periodLabel = PERIODS.find((period) => period.days === periodDays)?.label;
-  /** Funding earned since the entry, % of the position size; null outside a position. */
-  const sinceEntry = entryAt != null ? fundingSince(chartHistory, direction, entryAt, now) : null;
+  /** Funding earned since the entry, % of the position size: the average of «с входа». */
+  const sinceEntry = fromEntry ? fundingSince(chartHistory, direction, entryAt, now) : null;
 
   return {
     history, chartHistory, aprStats, historyLegs, specialRates,
@@ -95,7 +95,6 @@ export function usePairHistory(input: PairHistoryInput) {
     currentUpdatedAt: input.currentUpdatedAt || undefined,
     average: fromEntry ? averageSince(sinceEntry, entryAt, now) : periodAverage(aprStats, periodLabel, direction),
     entryAt,
-    sinceEntry,
     /** The chart starts at the entry: the toggle is shown only on a position page with a recent enough entry. */
     canFromEntry,
     fromEntry,

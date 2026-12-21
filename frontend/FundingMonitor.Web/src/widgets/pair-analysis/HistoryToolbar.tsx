@@ -23,13 +23,11 @@ const signedColor = (value: number) =>
  * Switches over the history chart: view and its period summary on the left, period on the right.
  * Views need a direction; without one the chart shows exchanges and there is nothing to switch.
  */
-export function HistoryToolbar({ hasDirection, view, onViewChange, average, sinceEntry = null, fromEntry = null, timeRange, onTimeRangeChange }: {
+export function HistoryToolbar({ hasDirection, view, onViewChange, average, fromEntry = null, timeRange, onTimeRangeChange }: {
   hasDirection: boolean;
   view: HistoryChartView;
   onViewChange: (view: HistoryChartView) => void;
   average: PeriodAverage | null;
-  /** Funding earned since the user's entry: replaces the period total of the cumulative view. */
-  sinceEntry?: number | null;
   /** Position page: the toggle that starts the chart at the entry; choosing a period turns it off. */
   fromEntry?: { on: boolean; onChange: (on: boolean) => void } | null;
   timeRange: TimeRangeType;
@@ -52,19 +50,10 @@ export function HistoryToolbar({ hasDirection, view, onViewChange, average, sinc
             {average.partial && "*"}
           </span>
         )}
-        {hasDirection && view === "cumulative" && sinceEntry != null && (
+        {hasDirection && view === "cumulative" && average && (
           <span className="shrink-0 text-xs text-[var(--tg-text-secondary)] tabular-nums"
-            title="Фандинг позиции с момента входа: получено на Short минус заплачено на Long, % от размера позиции. Без комиссий и разницы цен">
-            с входа:{" "}
-            <span style={{ color: signedColor(sinceEntry) }}>
-              {sinceEntry > 0 ? "+" : ""}{formatPercent(sinceEntry, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
-            </span>
-          </span>
-        )}
-        {hasDirection && view === "cumulative" && sinceEntry == null && average && (
-          <span className="shrink-0 text-xs text-[var(--tg-text-secondary)] tabular-nums"
-            title={`Фандинг пары за ${average.label}: получено на Short минус заплачено на Long, % от размера позиции. Без комиссий и разницы цен${average.partial ? ". История неполная" : ""}`}>
-            итого за {average.label}:{" "}
+            title={`Фандинг пары ${average.fromEntry ? "с момента входа" : `за ${average.label}`}: получено на Short минус заплачено на Long, % от размера позиции. Без комиссий и разницы цен${average.partial ? ". История неполная" : ""}`}>
+            итого {average.fromEntry ? "с входа" : `за ${average.label}`}:{" "}
             <span style={{ color: signedColor(average.total) }}>
               {average.total > 0 ? "+" : ""}{formatPercent(average.total, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
             </span>

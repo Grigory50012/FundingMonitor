@@ -42,7 +42,7 @@ interface HistoryPanelProps {
   /** One-off rates for corporate events (dividends), left out of the lines: a star on the line, details in the tooltip. */
   specialRates?: readonly SpecialRateMark[];
   /** When the user entered the position (ms): a line marked «вход», or a note at the left edge when it is before the
-   *  period; the cumulative view counts from it. */
+   *  period. */
   entryAt?: number | null;
   /** Start of the chart instead of the period, e.g. the entry with «с входа» on. */
   rangeStart?: number | null;
@@ -95,7 +95,8 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   const periodDays = rangeDays ?? TIME_RANGES.find((range) => range.value === timeRange)?.days ?? 30;
   const chart = buildHistoryChart({
     data, selectedExchanges, direction, periodDays, intervalHoursByExchange,
-    currentRates, currentUpdatedAt, view, averageSpread, specialRates, entryAt, now,
+    currentRates, currentUpdatedAt, view, averageSpread, specialRates, entryAt,
+    rangeStart: rangeDays == null ? null : rangeStart, now,
   });
   const { from, to, domainEnd, valueDomain, valueTicks } = chart;
 
