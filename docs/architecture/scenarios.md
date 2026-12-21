@@ -6,7 +6,7 @@
 
 ```mermaid
 sequenceDiagram
-    participant CT as Цикл CurrentMarketData (каждые 5 с)
+    participant CT as Цикл CurrentMarketData (каждые 3 с)
     participant CR as CurrentMarketData
     participant EI as ExchangeIntegration.Contracts
     participant DB as Котировки в памяти

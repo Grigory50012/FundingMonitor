@@ -41,7 +41,7 @@ public sealed class SettingsValidationTests
         services.AddHistoricalRatesModule(configuration);
         using var provider = services.BuildServiceProvider();
 
-        Assert.Equal(5, provider.GetRequiredService<IOptions<CurrentDataCollectionOptions>>().Value.UpdateIntervalSeconds);
+        Assert.Equal(3, provider.GetRequiredService<IOptions<CurrentDataCollectionOptions>>().Value.UpdateIntervalSeconds);
         Assert.Equal(10, provider.GetRequiredService<IOptions<HistoricalDataCollectionOptions>>().Value.DefaultConcurrencyPerExchange);
     }
 }

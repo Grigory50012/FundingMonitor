@@ -28,11 +28,11 @@ flowchart LR
 
 ## Периодический сбор CollectCurrentMarketData
 
-`CurrentCollectionBackgroundService` запускает отдельный цикл для Binance, Bybit и OKX. У каждого цикла свой таймер и DI scope на опрос. Интервал `UpdateIntervalSeconds` — 5 секунд; на нём основаны расчёт лимита запросов Binance и частота обновления фронтенда. Интервал и порог `DeactivateMissingAfterMinutes` должны быть больше 0, это проверяется при запуске. Следующий опрос биржи начинается после завершения предыдущего. Готовый снимок сохраняется сразу, пока остальные биржи могут ещё отвечать.
+`CurrentCollectionBackgroundService` опрашивает Binance, Bybit и OKX по одному общему таймеру: на каждом такте опросы бирж стартуют одновременно, каждый в своём DI scope, поэтому ноги пары берутся из одного момента (ответы приходят с разницей в доли секунды). Интервал `UpdateIntervalSeconds` — 3 секунды; на нём основан расчёт лимита запросов Binance. Интервал и порог `DeactivateMissingAfterMinutes` должны быть больше 0, это проверяется при запуске. Если прошлый опрос биржи ещё идёт, она пропускает такт и ждёт следующего общего — медленная биржа не задерживает остальные и не сбивается с общего ритма. Готовый снимок сохраняется сразу, пока остальные биржи могут ещё отвечать.
 
 ```mermaid
 sequenceDiagram
-    participant T as Цикл одной биржи
+    participant T as Такт общего таймера
     participant C as CurrentFundingRateCollector
     participant S as CurrentMarketDataStore
     participant EI as ExchangeIntegration.Contracts

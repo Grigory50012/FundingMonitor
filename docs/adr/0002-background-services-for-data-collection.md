@@ -3,7 +3,7 @@
 **Статус**: Принято  
 **Дата**: 2026-06-14
 
-> **Обновление 2026-12-09.** Решение использовать `BackgroundService` в силе, детали ниже устарели. Текущие ставки собирает `CurrentCollectionBackgroundService` раз в 5 секунд. Историю собирает цикл `HistoryCollectionBackgroundService` (проверка каждые 10 секунд) без RabbitMQ ([ADR 0014](0014-history-collection-loop-without-broker.md)). Также работают `HistoricalRatesCleanupService` (удаление старой истории) и `FundingHistoryRefreshService` (кэш истории для арбитража, [ADR 0016](0016-arbitrage-computed-once-per-quotes.md)). Ниже сохранено исходное решение.
+> **Обновление 2026-12-09.** Решение использовать `BackgroundService` в силе, детали ниже устарели. Текущие ставки собирает `CurrentCollectionBackgroundService` раз в 3 секунды по общему для всех бирж таймеру. Историю собирает цикл `HistoryCollectionBackgroundService` (проверка каждые 10 секунд) без RabbitMQ ([ADR 0014](0014-history-collection-loop-without-broker.md)). Также работают `HistoricalRatesCleanupService` (удаление старой истории) и `FundingHistoryRefreshService` (кэш истории для арбитража, [ADR 0016](0016-arbitrage-computed-once-per-quotes.md)). Ниже сохранено исходное решение.
 
 ## Контекст
 
