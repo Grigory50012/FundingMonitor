@@ -23,11 +23,15 @@ const signedColor = (value: number) =>
  * Switches over the history chart: view and its period summary on the left, period on the right.
  * Views need a direction; without one the chart shows exchanges and there is nothing to switch.
  */
-export function HistoryToolbar({ hasDirection, view, onViewChange, average, timeRange, onTimeRangeChange }: {
+export function HistoryToolbar({ hasDirection, view, onViewChange, average, sinceEntry = null, fromEntry = null, timeRange, onTimeRangeChange }: {
   hasDirection: boolean;
   view: HistoryChartView;
   onViewChange: (view: HistoryChartView) => void;
   average: PeriodAverage | null;
+  /** Funding earned since the user's entry: replaces the period total of the cumulative view. */
+  sinceEntry?: number | null;
+  /** Position page: the toggle that starts the chart at the entry; choosing a period turns it off. */
+  fromEntry?: { on: boolean; onChange: (on: boolean) => void } | null;
   timeRange: TimeRangeType;
   onTimeRangeChange: (range: TimeRangeType) => void;
 }) {
@@ -39,16 +43,25 @@ export function HistoryToolbar({ hasDirection, view, onViewChange, average, time
         )}
         {hasDirection && view === "spread" && average && (
           <span className="shrink-0 text-xs text-[var(--tg-text-secondary)] tabular-nums"
-            title={`Средний спред APR за ${average.label} — пунктирная линия на графике${average.partial ? ". История неполная, значение занижено" : ""}`}>
+            title={`Средний спред APR ${average.fromEntry ? "с момента входа" : `за ${average.label}`} — пунктирная линия на графике${average.partial ? ". История неполная, значение занижено" : ""}`}>
             <span aria-hidden="true" className="mr-1.5 inline-block w-4 border-t border-dashed border-white/55 align-middle" />
-            ср. за {average.label}:{" "}
+            ср. {average.fromEntry ? "с входа" : `за ${average.label}`}:{" "}
             <span style={{ color: signedColor(average.value) }}>
               {average.value > 0 ? "+" : ""}{formatPercent(average.value)}
             </span>
             {average.partial && "*"}
           </span>
         )}
-        {hasDirection && view === "cumulative" && average && (
+        {hasDirection && view === "cumulative" && sinceEntry != null && (
+          <span className="shrink-0 text-xs text-[var(--tg-text-secondary)] tabular-nums"
+            title="Фандинг позиции с момента входа: получено на Short минус заплачено на Long, % от размера позиции. Без комиссий и разницы цен">
+            с входа:{" "}
+            <span style={{ color: signedColor(sinceEntry) }}>
+              {sinceEntry > 0 ? "+" : ""}{formatPercent(sinceEntry, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
+            </span>
+          </span>
+        )}
+        {hasDirection && view === "cumulative" && sinceEntry == null && average && (
           <span className="shrink-0 text-xs text-[var(--tg-text-secondary)] tabular-nums"
             title={`Фандинг пары за ${average.label}: получено на Short минус заплачено на Long, % от размера позиции. Без комиссий и разницы цен${average.partial ? ". История неполная" : ""}`}>
             итого за {average.label}:{" "}
@@ -60,7 +73,15 @@ export function HistoryToolbar({ hasDirection, view, onViewChange, average, time
         )}
       </div>
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
-        <div className="max-w-full overflow-x-auto">
+        {fromEntry && (
+          <button type="button" className="dashboard-control font-normal" aria-pressed={fromEntry.on}
+            onClick={() => fromEntry.onChange(!fromEntry.on)}
+            title="Показывать графики только с момента входа в позицию; выбор периода выключает">
+            С входа
+          </button>
+        )}
+        {/* While «с входа» is on the period is not used: dimmed, and choosing one turns the toggle off. */}
+        <div className={`max-w-full overflow-x-auto ${fromEntry?.on ? "opacity-50" : ""}`}>
           <SegmentedControl ariaLabel="Период истории" value={timeRange} onChange={onTimeRangeChange} options={PERIOD_OPTIONS} />
         </div>
       </div>

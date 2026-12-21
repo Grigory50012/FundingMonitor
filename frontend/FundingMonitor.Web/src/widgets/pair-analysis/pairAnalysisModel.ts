@@ -35,6 +35,8 @@ export type PeriodAverage = {
   total: number;
   label: string;
   partial: boolean;
+  /** Counted from the user's entry instead of a period: read «с входа», not «за …». */
+  fromEntry?: boolean;
 };
 
 export function sameName(a: string | null | undefined, b: string) {
@@ -206,6 +208,13 @@ export function periodAverage(stats: readonly HistoryAprStat[], periodLabel: str
     label: periodLabel,
     partial: short.partial || long.partial,
   };
+}
+
+/** APR spread since the user's entry, annualized as the APR table does a window: sum × 365 / days. */
+export function averageSince(total: number | null, entryAt: number, now: number): PeriodAverage | null {
+  const days = (now - entryAt) / 86_400_000;
+  if (total == null || !(days > 0)) return null;
+  return { value: total * 365 / days, total, label: "с входа", partial: false, fromEntry: true };
 }
 
 /**

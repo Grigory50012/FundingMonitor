@@ -130,9 +130,9 @@ function renderCumulativeHover(chart: HistoryChart, ts: number, plot: PlotSize):
   const signed = (value: number) => `${value > 0 ? "+" : ""}${formatHoverPercent(value, 4)}`;
   const payment = (value: number | undefined) => value != null && `выплата ${signed(value)}`;
   const color = signColor(point.total);
-  const atStart = point.ts === chart.from;
+  const title = point.ts === chart.entryAt ? "Вход" : point.ts === chart.from ? "Начало периода" : null;
   return {
-    title: atStart ? `Начало периода, ${formatDay(ts)} ${formatHour(ts)}` : `${formatDay(ts)}, ${formatHour(ts)}`,
+    title: title ? `${title}, ${formatDay(ts)} ${formatHour(ts)}` : `${formatDay(ts)}, ${formatHour(ts)}`,
     rows: [
       { key: "short", ...getHistorySeriesPresentation(exchanges[shortIndex], direction),
         cells: [signed(point.short), "", payment(point.shortPayment)] },

@@ -95,6 +95,17 @@ export function buildSpreadSeries(
   return result;
 }
 
+/**
+ * Funding accrued since `start` (the user's entry), drawn over a period that begins at `from`: an entry
+ * inside the period starts the line at 0; an earlier one starts it at `from` with what was accrued by then.
+ */
+export function buildCumulativeSince(short: readonly RatePoint[], long: readonly RatePoint[], start: number, from: number): CumulativePoint[] {
+  const all = buildCumulativeSeries(short, long, start);
+  if (start >= from) return all;
+  const before = all.filter(({ ts }) => ts <= from).at(-1)!;
+  return [{ ts: from, total: before.total, short: before.short, long: before.long }, ...all.filter(({ ts }) => ts > from)];
+}
+
 export type CumulativePoint = {
   ts: number;
   /** Funding earned by the pair since the period start, percent of position size. */

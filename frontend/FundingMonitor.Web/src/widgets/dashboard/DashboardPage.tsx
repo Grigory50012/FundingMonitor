@@ -1,5 +1,6 @@
 import { RefreshControl } from "../../features/arbitrage/RefreshControl";
 import { SegmentedControl } from "../../shared/ui/SegmentedControl";
+import { MainSwitch } from "./MainSwitch";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { FuturesPanel } from "../../features/arbitrage/FuturesPanel";
@@ -70,8 +71,9 @@ export function DashboardPage() {
         <Panel className="relative p-3 flex flex-col h-[clamp(480px,calc(100dvh-0.75rem),1400px)]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <h2 className="panel-title">Арбитраж</h2>
-  <SegmentedControl
+              <h1 className="sr-only">Арбитраж</h1>
+              <MainSwitch value="arbitrage" />
+              <SegmentedControl
                 ariaLabel="Вид арбитража"
                 value={mode}
                 onChange={setMode}

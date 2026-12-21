@@ -188,3 +188,13 @@ test("interval marks come from the legs, or from each exchange's payments withou
   assert.deepEqual(model.intervalMarks({ legs: [], history, exchanges: ["Binance", "Bybit"], periodStart: T0, now: T0 + 27 * HOUR }),
     [{ exchange: "Binance", ts: T0 + 24 * HOUR, fromHours: 8, toHours: 1 }]);
 });
+
+test("the average since the entry annualizes the funding earned over the days since it", () => {
+  const entry = Date.parse("2026-12-11T15:56:00Z");
+  const average = model.averageSince(1.7, entry, entry + 10 * 86_400_000);
+  assert.ok(Math.abs(average.value - 1.7 * 36.5) < 1e-9);
+  assert.equal(average.total, 1.7);
+  assert.equal(average.fromEntry, true);
+  assert.equal(model.averageSince(null, entry, entry + 1000), null);
+  assert.equal(model.averageSince(1, entry, entry), null);
+});

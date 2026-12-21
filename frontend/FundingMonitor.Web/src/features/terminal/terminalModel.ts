@@ -119,6 +119,8 @@ export type CalculatorResult = {
 };
 
 const DEFAULT_FEE_PERCENT = 0.05;
+/** Taker fees the terminals start with, % as typed in the fields; the user's own are saved in the browser. */
+export const DEFAULT_TAKER_FEES: Record<string, string> = { Binance: "0,05", Bybit: "0,055", OKX: "0,05" };
 
 function leg(row: CalculatorRow, side: "A" | "B") {
   return side === "A"

@@ -12,7 +12,11 @@ export const STORAGE_KEYS = {
   terminalFees: "fundingMonitor.terminalFees",
   terminalLeverage: "fundingMonitor.terminalLeverage",
   terminalRiskOpen: "fundingMonitor.terminalRiskOpen",
+  /** Exit terminal on the position page: open or collapsed. */
+  exitTerminalOpen: "fundingMonitor.exitTerminalOpen",
   historyViewMode: "fundingMonitor.historyViewMode",
+  /** Position page: the history chart starts at the entry instead of the chosen period. */
+  historyFromEntry: "fundingMonitor.historyFromEntry",
   timeRange: "fundingMonitor.timeRange",
   arbitrageSort: "fundingMonitor.arbitrageSort",
   arbitragePage: "fundingMonitor.arbitragePage",

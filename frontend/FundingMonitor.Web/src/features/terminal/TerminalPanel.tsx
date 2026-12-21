@@ -1,19 +1,20 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { formatNumber } from "../../shared/lib/format";
 import { Panel } from "../../shared/ui/Panel";
 import { SegmentedControl } from "../../shared/ui/SegmentedControl";
 import type { FundingArbitrageDto } from "../../types";
-import { calculateEntry, calculateProtection, coinName, formatLevel, formatPayback, formatPayments, parseAmount, paybackByPayments, type BookLevel, type CalculatorLeg, type OrderBook, type Payback, type PaymentPayback, type ProtectionPair } from "./terminalModel";
+import { DEFAULT_TAKER_FEES, calculateEntry, calculateProtection, coinName, formatLevel, formatPayback, formatPayments, parseAmount, paybackByPayments, type BookLevel, type CalculatorLeg, type OrderBook, type Payback, type PaymentPayback, type ProtectionPair } from "./terminalModel";
 import { useOrderBooks } from "./useOrderBooks";
+import type { PositionDraft } from "../positions/positionsModel";
 
 /** Slippage above this share is shown as a warning. */
 const SLIPPAGE_WARNING = 0.001;
 const BOOK_ROWS = 5;
 const compact = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
 
-const DEFAULT_FEES: Record<string, string> = { Binance: "0,05", Bybit: "0,055", OKX: "0,05" };
 
 const money = (value: number) => `${formatNumber(Math.abs(value), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
 const signedMoney = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${money(value)}`;
@@ -210,6 +211,22 @@ function paybackText(payback: Payback | null) {
   return payback?.hours == null ? "—" : formatPayback(payback.hours);
 }
 
+/** The calculated position for the positions page: size per leg and the entry price from the book. */
+function positionDraft(row: FundingArbitrageDto, legs: readonly CalculatorLeg[]): PositionDraft {
+  const [short, long] = [legs.find((item) => item.role === "Short"), legs.find((item) => item.role === "Long")];
+  // Six significant digits: the user corrects them to the fills anyway, and 3449,52482795 reads as noise.
+  const round = (value: number | undefined) => value === undefined ? undefined : Number(value.toPrecision(6));
+  return {
+    symbol: row.symbol,
+    shortExchange: row.shortExchange,
+    longExchange: row.longExchange,
+    shortQuantity: round(short?.quantity),
+    longQuantity: round(long?.quantity),
+    shortEntryPrice: round(short ? short.entryFill?.averagePrice ?? short.entryPrice : undefined),
+    longEntryPrice: round(long ? long.entryFill?.averagePrice ?? long.entryPrice : undefined),
+  };
+}
+
 /**
  * Entry calculator next to the chart: size → coins per leg, the cost of entering and exiting
  * and how fast funding pays it back. Nothing is saved but the size, the fees and whether it is open.
@@ -217,7 +234,7 @@ function paybackText(payback: Payback | null) {
 export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
   const [open, setOpen] = useLocalStorage(STORAGE_KEYS.terminalOpen, true, (value) => typeof value === "boolean");
   const [size, setSize] = useLocalStorage(STORAGE_KEYS.terminalSize, "1000", (value) => typeof value === "string");
-  const [fees, setFees] = useLocalStorage<Record<string, string>>(STORAGE_KEYS.terminalFees, DEFAULT_FEES,
+  const [fees, setFees] = useLocalStorage<Record<string, string>>(STORAGE_KEYS.terminalFees, DEFAULT_TAKER_FEES,
     (value) => !!value && typeof value === "object" && Object.values(value).every((item) => typeof item === "string"));
   const [leverage, setLeverage] = useLocalStorage(STORAGE_KEYS.terminalLeverage, "3", (value) => typeof value === "string");
   const [now, setNow] = useState(() => Date.now());
@@ -231,6 +248,7 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
   const [sizeUnit, setSizeUnit] = useState<"usd" | "coins">("usd");
   const [coinsText, setCoinsText] = useState("");
   const [riskOpen, setRiskOpen] = useLocalStorage(STORAGE_KEYS.terminalRiskOpen, true, (value) => typeof value === "boolean");
+  const navigate = useNavigate();
   const orderBooks = useOrderBooks(
     [{ exchange: row.exchangeA, symbol: row.symbolA }, { exchange: row.exchangeB, symbol: row.symbolB }], open);
 
@@ -244,7 +262,7 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
   }
 
   const exchanges = row.shortExchange === row.exchangeA ? [row.exchangeA, row.exchangeB] : [row.exchangeB, row.exchangeA];
-  const feeFor = (exchange: string) => fees[exchange] ?? DEFAULT_FEES[exchange] ?? "0,05";
+  const feeFor = (exchange: string) => fees[exchange] ?? DEFAULT_TAKER_FEES[exchange] ?? "0,05";
   const parseFee = (value: string) => value.trim() === "0" ? 0 : parseAmount(value);
   const shortSymbol = row.shortExchange === row.exchangeA ? [row.symbolA, row.multiplierA] as const : [row.symbolB, row.multiplierB] as const;
   const coin = coinName(...shortSymbol);
@@ -388,6 +406,17 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
             <PairLine label="Если цена падает" pair={protection.down} />
           </div>
         </Section>
+      )}
+
+      {/* Actions at the bottom of the terminal, as plain buttons. */}
+      {result && (
+        <div className="mt-auto flex pt-3">
+          <button type="button" className="dashboard-control font-normal"
+            title="Вошли в позицию? Запишите её в «Мои позиции» с этим размером; цены входа — по текущему стакану, поправьте их на фактические"
+            onClick={() => navigate("/positions", { state: { positionDraft: positionDraft(row, result.legs) } })}>
+            Отслеживать позицию
+          </button>
+        </div>
       )}
     </Panel>
   );

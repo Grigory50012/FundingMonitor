@@ -9,9 +9,12 @@
 | Слой | Путь | Назначение |
 | --- | --- | --- |
 | App | `src/app/providers` | Application-level provider boundary |
-| Widgets | `src/widgets/dashboard` | Dashboard page и orchestration hook |
+| Widgets | `src/widgets/dashboard` | Dashboard page, orchestration hook и переключатель «Найти арбитраж / Мои позиции» (`MainSwitch`) |
+| Widgets | `src/widgets/pair-analysis` | Страница анализа пары; общая с позицией история пары (`usePairHistory`, `PairHistorySection`) |
+| Widgets | `src/widgets/positions` | «Мои позиции» и страница позиции |
 | Features | `src/features/historical-rates` | History API, график и таблица APR |
 | Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для фильтра (`getArbitrageCoins`) |
+| Features | `src/features/positions` | Позиции: список, форма, терминал выхода, расчёт P&L |
 | Features | `src/features/filters` | Фильтры вкладок арбитража: `CompactFilter` (монета и биржи), `FilterBar` (с переключателем типа актива), `usePersistedFilters`, `NumericFilter`, `ResetButton` |
 | Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
 | Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `PriceValue` (полная запись числа в подсказке), `CopyText` (копирование по клику), `AnchoredTooltip` с хуком `useAnchoredTooltip`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
@@ -20,10 +23,12 @@
 
 ## Активные UI части
 
-Две страницы на React Router ([ADR 0017](../../adr/0017-frontend-pages-and-routing.md)), маршруты в `src/App.tsx`:
+Четыре страницы на React Router ([ADR 0017](../../adr/0017-frontend-pages-and-routing.md), [ADR 0018](../../adr/0018-manual-positions-module.md)), маршруты в `src/App.tsx`:
 
-- **Главная** `/` (`src/widgets/dashboard/DashboardPage.tsx`) — панель «Арбитраж» на всю высоту экрана с вкладками «Фандинг» ([ArbitrageTable](ArbitrageTable.md)) и «Фьючерсы» ([FuturesPanel](FuturesPanel.md)), у каждой своя строка фильтров. Вкладка — в адресе (`/?tab=futures`), поэтому «назад» возвращает на неё. Клик по строке открывает анализ пары.
+- **Главная** `/` (`src/widgets/dashboard/DashboardPage.tsx`) — в шапке переключатель «Найти арбитраж / Мои позиции» (`MainSwitch`); панель «Арбитраж» на всю высоту экрана с вкладками «Фандинг» ([ArbitrageTable](ArbitrageTable.md)) и «Фьючерсы» ([FuturesPanel](FuturesPanel.md)), у каждой своя строка фильтров. Вкладка — в адресе (`/?tab=futures`), поэтому «назад» возвращает на неё. Клик по строке открывает анализ пары.
 - **Анализ пары** `/pair/:symbol/:exchangeA/:exchangeB` (`src/widgets/pair-analysis/PairPage.tsx`), например `/pair/FIGHT-USDT/Binance/Bybit`, с `?tab=futures` — если пару открыли из фьючерсов. Две панели на высоту экрана, плотно, как в терминалах бирж: отступ страницы и промежуток между панелями 6 px (`p-1.5`, `mt-1.5`), внутри панелей 8–12 px, скругление `rounded-lg` (общее для `Panel`). Так же плотно устроена главная: `p-1.5`, панель арбитража `p-3`. Верхняя — живая ситуация, низкая панель (`px-3 py-2`): та же строка пары, что в таблице (`ArbitrageTable` с `standalone`, без колонки «APR 3д»); кнопка «← Арбитраж» стоит в заголовке колонки «Символ» (`symbolHeader`), а если строки нет — над сообщением. Нижняя — история пары: над графиком переключатели вида и периода, график ([HistoryPanel](HistoryPanel.md)) и таблица APR ([HistoryTable](HistoryTable.md)); переключатели отделены от строки пары, потому что её не меняют. Монета, ноги и интервалы видны в строке, поэтому отдельного заголовка истории нет. Справа от панели истории — сворачиваемый терминал входа ([TerminalPanel](TerminalPanel.md)) на вкладке «Фандинг».
+
+- **Мои позиции** `/positions` и **позиция** `/positions/:id` — [Positions](Positions.md): открытые позиции в их направлении с P&L по цене; страница позиции устроена как анализ пары, но сверху — строка позиции из списка, а справа вместо терминала входа — терминал выхода.
 
 Адрес задаёт монету и две биржи; направление Short/Long не входит в адрес, его берёт живая строка. Разбор и сборка адреса — `pairRoute.ts` (`parsePairParams`, `pairPath`; без runtime-импортов, тест `tests/pairRoute.test.mjs`).
 
@@ -32,9 +37,11 @@
 | Файл | Что делает |
 | --- | --- |
 | `PairPage.tsx` | Раскладка: панель пары, панель истории, терминал входа |
-| `usePairAnalysis.ts` | Данные страницы: пара из адреса, живая строка (обновление каждые 5 секунд), история, APR по периодам, сохранённые вид и период графика, «назад» |
+| `usePairAnalysis.ts` | Данные страницы: пара из адреса, живая строка (обновление каждые 5 секунд), «назад»; история — через `usePairHistory` |
+| `usePairHistory.ts` | История пары для графика и таблицы APR, сохранённые вид и период графика; общая со страницей позиции |
+| `PairHistorySection.tsx` | Панель истории: переключатели, график, таблица APR |
 | `pairAnalysisModel.ts` | Расчёты без runtime-импортов (тест `tests/pairAnalysisModel.test.mjs`): направление и символы бирж из живой строки или из состояния перехода, ноги истории со ссылками, текущим интервалом и его сменами (смена засчитывается, когда её подтверждают два интервала подряд, вторым считается промежуток до следующей выплаты, о которой сообщает биржа; смена, о которой биржа сообщила заранее, — `announced`, от подтверждённого интервала `confirmedInterval`; отметка стоит там, где начинается новое расписание: на последней выплате по старому интервалу или на переходной выплате), живые ставки для графика, средний спред и итог за период |
-| `HistoryToolbar.tsx` | Переключатели над графиком: вид, «ср. за …» / «итого за …», период |
+| `HistoryToolbar.tsx` | Переключатели над графиком: вид, «ср. за …» / «итого за …» (на странице позиции — «с входа: …»), тумблер «С входа» на странице позиции, период |
 | `HistoryLegs.tsx` | `HistoryLegs` — ноги со ссылками и интервалами, когда живой строки нет; смены интервала отмечены на графике (`intervalMarks`) |
 | `pairAnalysisFormat.ts` | Текст смен интервала: «5 дек 08:00: 8ч → 4ч» |
 
@@ -45,6 +52,7 @@
 | [ArbitrageTable](ArbitrageTable.md) | `src/features/arbitrage/ArbitrageTable.tsx`, части — в `src/features/arbitrage/table` | Таблица арбитража (фандинг и фьючерсы) |
 | [FuturesPanel](FuturesPanel.md) | `src/features/arbitrage/FuturesPanel.tsx`, `RefreshControl.tsx`, `src/features/filters` | Вкладка «Фьючерсы»; общие для обеих вкладок `FilterBar`, `usePersistedFilters`, `NumericFilter`, `ResetButton`, `RefreshControl` |
 | [TerminalPanel](TerminalPanel.md) | `src/features/terminal/TerminalPanel.tsx`, `terminalModel.ts` | Терминал входа на странице пары: калькулятор входа |
+| [Positions](Positions.md) | `src/widgets/positions`, `src/features/positions` | «Мои позиции», страница позиции, терминал выхода, форма позиции |
 | [CompactFilter](CompactFilter.md) | `src/features/filters/CompactFilter.tsx` | Поиск монеты и мультивыбор бирж в фильтрах арбитража |
 
 ## Удалённые legacy-компоненты
@@ -56,14 +64,16 @@
 ```text
 DashboardPage -> useDashboardData -> useArbitrageRates / getArbitrageCoins (список монет)
               -> FuturesPanel -> useFuturesArbitrage
-PairPage      -> usePairAnalysis -> useArbitrageRates (все пары монеты) / useFuturesArbitrage (вкладка «Фьючерсы») / useHistoryRates
+PairPage      -> usePairAnalysis -> useArbitrageRates (все пары монеты) / useFuturesArbitrage (вкладка «Фьючерсы») / usePairHistory -> useHistoryRates
+PositionsPage -> useOpenPositions / usePositionRows (строка пары в направлении позиции) / usePositionMutations
+PositionPage  -> usePosition / usePositionRows / usePairHistory -> useHistoryRates
 -> feature-owned endpoint functions
 -> /api/v1/*
 ```
 
 `useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. На главной таймер `useDashboardData` каждые 5 секунд обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) каждые 5 секунд обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключение в `features/arbitrage`: `FuturesPanel.tsx` импортирует фильтры (`FilterBar`, `usePersistedFilters`) из `features/filters`.
 
-Backend состоит из модулей `CurrentMarketData`, `HistoricalRates`, `Arbitrage` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
+Backend состоит из модулей `CurrentMarketData`, `HistoricalRates`, `Arbitrage`, `Positions` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
 
 ## State
 

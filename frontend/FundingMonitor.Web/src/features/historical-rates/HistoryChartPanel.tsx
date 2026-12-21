@@ -41,12 +41,20 @@ interface HistoryPanelProps {
   intervalMarks?: readonly IntervalMark[];
   /** One-off rates for corporate events (dividends), left out of the lines: a star on the line, details in the tooltip. */
   specialRates?: readonly SpecialRateMark[];
+  /** When the user entered the position (ms): a line marked «вход», or a note at the left edge when it is before the
+   *  period; the cumulative view counts from it. */
+  entryAt?: number | null;
+  /** Start of the chart instead of the period, e.g. the entry with «с входа» on. */
+  rangeStart?: number | null;
 }
 
 /** Right margin of the chart; the plot is the chart width minus the Y axis and this margin. */
 const RIGHT_MARGIN = 20;
 const AXIS_COLOR = "#9CA3AF";
 const zoneFormatter = new Intl.DateTimeFormat("en", { timeZoneName: "shortOffset" });
+const entryFormatter = new Intl.DateTimeFormat("ru", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const ENTRY_COLOR = "var(--accent)";
+const DAY_MS = 86_400_000;
 
 /** "UTC+3", or the zone name when the offset changes within the period. */
 function zoneLabel(from: number, to: number) {
@@ -67,6 +75,8 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   averageSpread,
   intervalMarks = [],
   specialRates = [],
+  entryAt = null,
+  rangeStart = null,
 }) => {
   const gradientId = React.useId().replace(/:/g, "");
   const [chartWidth, setChartWidth] = React.useState(0);
@@ -77,10 +87,15 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
     return () => window.clearInterval(id);
   }, []);
 
-  const periodDays = TIME_RANGES.find((range) => range.value === timeRange)?.days ?? 30;
+  const now = Date.now();
+  // A chart from `rangeStart` is as long as it lasts; its ticks are those of the shortest period that covers it.
+  const rangeDays = rangeStart != null && rangeStart < now ? (now - rangeStart) / DAY_MS : null;
+  const tickRange = rangeDays == null ? timeRange
+    : (TIME_RANGES.find((range) => range.days >= rangeDays) ?? TIME_RANGES[TIME_RANGES.length - 1]).value;
+  const periodDays = rangeDays ?? TIME_RANGES.find((range) => range.value === timeRange)?.days ?? 30;
   const chart = buildHistoryChart({
     data, selectedExchanges, direction, periodDays, intervalHoursByExchange,
-    currentRates, currentUpdatedAt, view, averageSpread, specialRates, now: Date.now(),
+    currentRates, currentUpdatedAt, view, averageSpread, specialRates, entryAt, now,
   });
   const { from, to, domainEnd, valueDomain, valueTicks } = chart;
 
@@ -92,7 +107,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
   const yAxisWidth = valueAxisWidth(valueTicks.map(formatValueTick));
   const plotWidth = Math.max(0, chartWidth - yAxisWidth - RIGHT_MARGIN);
   const shortPeriod = isShortPeriod(periodDays);
-  const ticks = getXTicks(timeRange, periodDays, from, domainEnd, plotWidth);
+  const ticks = getXTicks(tickRange, periodDays, from, domainEnd, plotWidth);
 
   if (chart.empty) {
     return (
@@ -153,7 +168,7 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
       <div className="flex-1 min-h-0">
         <ResponsiveContainer width="100%" height="100%" onResize={setChartWidth}>
           <ComposedChart
-            key={`${timeRange}-${chart.view}`}
+            key={`${rangeDays == null ? timeRange : "entry"}-${chart.view}`}
             margin={{ top: 10, right: RIGHT_MARGIN, bottom: 4, left: 0 }}
           >
             <CartesianGrid
@@ -205,6 +220,14 @@ export const HistoryChartPanel: React.FC<HistoryPanelProps> = ({
             />
             <ReferenceLine y={0} stroke="rgba(255, 255, 255, 0.25)" strokeDasharray="4 4" />
             <ReferenceLine x={to} stroke="rgba(255, 255, 255, 0.15)" />
+            {entryAt != null && entryAt <= domainEnd && (entryAt >= from ? (
+              <ReferenceLine x={entryAt} stroke={ENTRY_COLOR} strokeOpacity={0.8}
+                label={{ value: "вход", position: "insideBottomLeft", fill: ENTRY_COLOR, fontSize: "var(--panel-caption-size)" }} />
+            ) : (
+              // Entry before the period: only a note at the left edge, so a longer period is chosen to see it.
+              <ReferenceLine x={from} stroke="none"
+                label={{ value: `← вход ${entryFormatter.format(entryAt)}`, position: "insideBottomLeft", fill: ENTRY_COLOR, fontSize: "var(--panel-caption-size)" }} />
+            ))}
             {markGroups.map((group, index) => (
               <ReferenceLine key={`interval-${group.ts}`} x={group.ts} stroke={intervalMarkColor(group, colorOf)}
                 strokeDasharray="3 3" strokeOpacity={0.6}

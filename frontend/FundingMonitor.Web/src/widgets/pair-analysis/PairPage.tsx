@@ -1,13 +1,10 @@
 import { ArbitrageTable } from "../../features/arbitrage/ArbitrageTable";
-import { HistoryAprSummary } from "../../features/historical-rates/HistoryAprSummary";
-import { HistoryChartPanel } from "../../features/historical-rates/HistoryChartPanel";
 import { ErrorBanner } from "../../shared/ui/ErrorBanner";
 import { Panel } from "../../shared/ui/Panel";
 import { Spinner } from "../../shared/ui/Spinner";
 import { TerminalPanel } from "../../features/terminal/TerminalPanel";
 import type { FundingArbitrageDto } from "../../types";
-import { HistoryLegs } from "./HistoryLegs";
-import { HistoryToolbar } from "./HistoryToolbar";
+import { PairHistorySection } from "./PairHistorySection";
 import { usePairAnalysis } from "./usePairAnalysis";
 
 /** Analysis of one pair: its live row on top, then the funding history and APR of both legs. */
@@ -15,9 +12,7 @@ export function PairPage() {
   const {
     tab, validPair, coin, exchanges,
     panelRow, panelLoading, direction, goBack,
-    history, chartHistory, aprStats, historyLegs, specialRates, intervalMarks, intervalHoursByExchange, currentRates, currentUpdatedAt, average,
-    timeRange, setTimeRange, chartView, setChartView,
-    errorMessage,
+    pairHistory, errorMessage,
   } = usePairAnalysis();
 
   const backButton = (
@@ -59,54 +54,9 @@ export function PairPage() {
           )}
         </Panel>
 
-        {/* History panel: its switches sit over the chart, apart from the live row they do not change. */}
         {validPair && (
           <div className="mt-1.5 flex gap-1.5 min-h-[520px] lg:min-h-0 lg:flex-1">
-          <Panel className="p-3 flex flex-col min-w-0 flex-1">
-            <section aria-label={`История ставок финансирования — ${coin}`} className="flex flex-col min-w-0 flex-1 min-h-0">
-              <HistoryToolbar
-                hasDirection={direction != null}
-                view={chartView}
-                onViewChange={setChartView}
-                average={average}
-                timeRange={timeRange}
-                onTimeRangeChange={setTimeRange}
-              />
-              {!panelRow && historyLegs.length > 0 && <HistoryLegs legs={historyLegs} />}
-              <div className="mt-px h-[360px] shrink-0 overflow-hidden lg:h-auto lg:min-h-[360px] lg:flex-1">
-                {history.isLoading ? (
-                  <div className="flex items-center justify-center h-full">
-                    <div className="text-center">
-                      <Spinner className="w-12 h-12 mx-auto mb-4" />
-                      <p style={{ color: "var(--tg-text-secondary)" }}>Загрузка истории...</p>
-                    </div>
-                  </div>
-                ) : (
-                  <HistoryChartPanel
-                    data={chartHistory}
-                    selectedExchanges={exchanges}
-                    direction={direction}
-                    timeRange={timeRange}
-                    intervalHoursByExchange={intervalHoursByExchange}
-                    currentRates={currentRates}
-                    currentUpdatedAt={currentUpdatedAt}
-                    view={chartView}
-                    averageSpread={average}
-                    intervalMarks={intervalMarks}
-                    specialRates={specialRates}
-                  />
-                )}
-              </div>
-              <HistoryAprSummary
-                direction={direction}
-                exchanges={exchanges}
-                selectedPeriod={timeRange}
-                onPeriodChange={setTimeRange}
-                data={aprStats}
-                isLoading={history.isLoading}
-              />
-            </section>
-          </Panel>
+          <PairHistorySection coin={coin} exchanges={exchanges} direction={direction} showLegs={!panelRow} data={pairHistory} />
           {/* The terminal works with the funding row: its prices, rates and history APR. */}
           {tab === "funding" && panelRow && "fundingRateA" in panelRow && <TerminalPanel row={panelRow as FundingArbitrageDto} />}
           </div>
