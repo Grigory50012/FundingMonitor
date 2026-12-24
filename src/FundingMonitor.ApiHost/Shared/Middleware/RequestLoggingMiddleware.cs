@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.ApiHost.Shared.Middleware;
 
@@ -32,7 +33,9 @@ public sealed class RequestLoggingMiddleware(RequestDelegate next, ILogger<Reque
             var cancelled = context.RequestAborted.IsCancellationRequested || context.Items.ContainsKey(CancelledKey);
             var level = cancelled ? LogLevel.Information
                 : !completed || context.Response.StatusCode >= 500 ? LogLevel.Error
-                : context.Response.StatusCode >= 400 ? LogLevel.Warning : LogLevel.Information;
+                : context.Response.StatusCode >= 400 && !context.Items.ContainsKey(RequestLogging.ExpectedClientErrorItem)
+                    ? LogLevel.Warning
+                    : LogLevel.Information;
             logger.Log(level, cancelled ? null : context.Items[ExceptionKey] as Exception,
                 "HTTP {Method} {Path} returned {StatusCode} in {DurationMs} ms; outcome {Outcome}",
                 context.Request.Method, context.Request.Path.Value, context.Response.StatusCode,

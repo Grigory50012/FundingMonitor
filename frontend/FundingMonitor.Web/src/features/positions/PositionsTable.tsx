@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CoinIcon } from "../../entities/coin/CoinIcon";
 import { ExchangeLink } from "../../entities/exchange/ExchangeLink";
 import { formatNumber } from "../../shared/lib/format";
 import { cellBorder, innerBorder, type CellBorder } from "../arbitrage/table/tableStyles";
@@ -133,7 +134,10 @@ export function PositionsTable({ positions, rows, onOpen, symbolHeader }: {
             onClick={open} onKeyDown={open && ((event) => { if (event.key === "Enter") open(); })}>
             <tr>
               <td className="px-2 py-2 text-center align-middle" rowSpan={2} style={cellBorder}>
-                <div className="panel-value">{unitOf(position.symbol)}</div>
+                <div className="panel-value inline-flex items-center gap-1">
+                  <CoinIcon coin={unitOf(position.symbol)} assetType={rows[position.id]?.assetType} />
+                  {unitOf(position.symbol)}
+                </div>
                 <div className={caption} title={position.note ?? "Когда позиция открыта"}>
                   с {Number.isFinite(opened) ? formatDateTime(opened) : "—"}{position.note ? " · ✎" : ""}
                 </div>

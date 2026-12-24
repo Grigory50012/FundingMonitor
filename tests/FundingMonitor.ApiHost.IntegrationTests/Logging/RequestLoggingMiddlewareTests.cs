@@ -1,5 +1,7 @@
 using FundingMonitor.ApiHost.Shared.Middleware;
+using FundingMonitor.SharedKernel;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -34,5 +36,23 @@ public sealed class RequestLoggingMiddlewareTests
         Assert.Equal(status, entry["StatusCode"]);
         Assert.Equal("/test", entry["Path"]);
         Assert.True((double)entry["DurationMs"]! >= 0);
+    }
+
+    [Theory]
+    [InlineData(false, LogLevel.Warning)]
+    [InlineData(true, LogLevel.Information)]
+    public async Task Expected_client_error_is_logged_as_information(bool expected, LogLevel level)
+    {
+        var context = new DefaultHttpContext { TraceIdentifier = "request-test" };
+        context.Request.Path = "/api/v1/Coins/PFE/icon";
+        var logger = new RecordingLogger<RequestLoggingMiddleware>();
+        await new RequestLoggingMiddleware(httpContext =>
+        {
+            if (expected)
+                httpContext.Items[RequestLogging.ExpectedClientErrorItem] = true;
+            httpContext.Response.StatusCode = 404;
+            return Task.CompletedTask;
+        }, logger).InvokeAsync(context);
+        Assert.Equal(level, Assert.Single(logger.Levels));
     }
 }

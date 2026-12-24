@@ -11,6 +11,8 @@ internal static class ExpectedRoutes
         // Without quotes the pair is NotFound by design; an invalid request still shows the route is mapped.
         "/api/v1/Arbitrage/funding/pair?symbol=BTC",
         "/api/v1/Positions",
+        // An invalid coin answers 400 without asking CoinMarketCap; it still shows the route is mapped.
+        "/api/v1/Coins/BTC-USDT/icon",
         "/health",
         "/openapi/v1.json"
     ];

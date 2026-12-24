@@ -1,6 +1,6 @@
 # Архитектура FundingMonitor
 
-FundingMonitor — модульный монолит. Один `FundingMonitor.ApiHost` собирает четыре изолированных бизнес-модуля. Межмодульные зависимости проходят через `Contracts`. Каждый модуль группирует реализацию по сценариям внутри своего проекта.
+FundingMonitor — модульный монолит. Один `FundingMonitor.ApiHost` собирает шесть изолированных модулей. Межмодульные зависимости проходят через `Contracts`. Каждый модуль группирует реализацию по сценариям внутри своего проекта.
 
 ## Общая карта
 
@@ -11,6 +11,8 @@ flowchart LR
     Host --> CR[CurrentMarketData]
     Host --> HR[HistoricalRates]
     Host --> AR[Arbitrage]
+    Host --> PO[Positions]
+    Host --> CI[CoinIcons]
     CR[CurrentMarketData] -->|sync via Contracts| EI[ExchangeIntegration]
     HR[HistoricalRates] -->|sync via Contracts| EI
     AR[Arbitrage] -->|sync via Contracts| CR
@@ -19,6 +21,8 @@ flowchart LR
     CR --> CRM[(котировки в памяти)]
     HR --> HRS[(historical_rates schema)]
     EI --> EX[Binance / Bybit / OKX]
+    PO --> POS[(positions schema)]
+    CI --> CMC[CoinMarketCap]
     Migrator[DatabaseMigrator] --> HRS
 ```
 
@@ -28,12 +32,14 @@ flowchart LR
 | `CurrentMarketData` | Сбор, актуальность и выдача текущих ставок | В памяти ([ADR 0015](../adr/0015-current-market-data-in-memory.md)) |
 | `HistoricalRates` | Исторический сбор с повторами, выдача выплат | schema `historical_rates`, расписание сбора в памяти |
 | `Arbitrage` | Расчёт арбитражных возможностей | Без persistence, снимок пар и кэш истории выплат в памяти |
+| `Positions` | Позиции, внесённые пользователем ([ADR 0018](../adr/0018-manual-positions-module.md)) | schema `positions` |
+| `CoinIcons` | Иконки монет для таблиц с CoinMarketCap | Файлы на диске |
 
 Подробная карта и статус проверки: [модули](modules/index.md). Межмодульные потоки: [сквозные сценарии](scenarios.md).
 
 ## Проекты реализации и контракты
 
-`ExchangeIntegration`, `CurrentMarketData` и `HistoricalRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами и DTO для других модулей. `Arbitrage` содержит один проект реализации и читает `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`; `HistoricalRates` читает `CurrentMarketData.Contracts`.
+`ExchangeIntegration`, `CurrentMarketData` и `HistoricalRates` содержат один проект реализации и отдельный проект `Contracts` с C#-интерфейсами и DTO для других модулей. `Arbitrage` содержит один проект реализации и читает `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`; `HistoricalRates` читает `CurrentMarketData.Contracts`. `Positions` и `CoinIcons` не ссылаются на другие модули: их данные с рыночными соединяет фронтенд.
 
 `FundingMonitor.SharedKernel` содержит общие примитивы и каталог бирж. Каталог задаёт поддерживаемые биржи, форматы символов и торговые ссылки. Архитектурные тесты проверяют ссылки между проектами, зависимости сборок, публичные контракты и изоляцию схем базы данных.
 

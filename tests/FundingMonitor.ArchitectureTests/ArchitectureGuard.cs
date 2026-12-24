@@ -15,6 +15,7 @@ internal static class ArchitectureGuard
     private const string CurrentMarketDataAssembly = "FundingMonitor.CurrentMarketData";
     private const string HistoricalRatesAssembly = "FundingMonitor.HistoricalRates";
     private const string PositionsAssembly = "FundingMonitor.Positions";
+    private const string CoinIconsAssembly = "FundingMonitor.CoinIcons";
     private const string ExchangeIntegrationAssembly = "FundingMonitor.ExchangeIntegration";
     private const string ExchangeIntegrationContracts = "FundingMonitor.ExchangeIntegration.Contracts";
     // The host surface is deliberately closed. New types require review.
@@ -108,6 +109,12 @@ internal static class ArchitectureGuard
         if (target == PositionsAssembly)
             return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
                 ? null : "foreign module dependency on Positions implementation";
+        if (owner == CoinIconsAssembly)
+            return target == "FundingMonitor.SharedKernel"
+                ? null : "foreign module dependency outside the approved matrix";
+        if (target == CoinIconsAssembly)
+            return owner == "FundingMonitor.ApiHost"
+                ? null : "foreign module dependency on CoinIcons implementation";
         return owner == "FundingMonitor.ApiHost" ? "host surface may only use module composition roots" : null;
     }
 

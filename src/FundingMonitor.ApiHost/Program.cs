@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.ResponseCompression;
 using FundingMonitor.ApiHost.Shared.Health;
 using FundingMonitor.ApiHost.Shared.Middleware;
 using FundingMonitor.Arbitrage;
+using FundingMonitor.CoinIcons;
 using FundingMonitor.CurrentMarketData;
 using FundingMonitor.ExchangeIntegration;
 using FundingMonitor.HistoricalRates;
@@ -30,6 +31,7 @@ try
     builder.Services.AddHistoricalRatesModule(builder.Configuration);
     builder.Services.AddArbitrageModule(builder.Configuration);
     builder.Services.AddPositionsModule(builder.Configuration);
+    builder.Services.AddCoinIconsModule(builder.Configuration);
     builder.Services.AddCors(options => options.AddPolicy("AllowAll", policy =>
         policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
     // The arbitrage table polls about 1 MB of JSON every 5 seconds; Brotli or gzip cut it about 8 times.

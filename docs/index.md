@@ -45,6 +45,7 @@
 | GET, PUT, DELETE | `/api/v1/Positions/{id}` | none |
 | POST | `/api/v1/Positions` | none |
 | POST | `/api/v1/Positions/{id}/close` | none |
+| GET | `/api/v1/Coins/{coin}/icon` | `assetType?` (`crypto` по умолчанию, `stock`, `commodity`, `other`) |
 | GET | `/health` | none |
 
 ## Когда обновлять документацию

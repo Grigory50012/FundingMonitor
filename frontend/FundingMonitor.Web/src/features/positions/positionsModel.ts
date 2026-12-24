@@ -10,7 +10,7 @@ export type PositionRow = Pick<FundingArbitrageDto,
   | "exchangeA" | "exchangeB" | "symbolA" | "symbolB" | "multiplierA" | "multiplierB"
   | "bidPriceA" | "askPriceA" | "bidPriceB" | "askPriceB" | "markPriceA" | "markPriceB"
   | "fundingRateA" | "fundingRateB" | "fundingIntervalHoursA" | "fundingIntervalHoursB"
-  | "nextFundingTimeA" | "nextFundingTimeB" | "exchangeAUrl" | "exchangeBUrl" | "aprSpread">;
+  | "nextFundingTimeA" | "nextFundingTimeB" | "exchangeAUrl" | "exchangeBUrl" | "aprSpread" | "assetType">;
 
 export type PositionRole = "Short" | "Long";
 

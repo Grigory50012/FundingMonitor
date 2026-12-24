@@ -1,3 +1,4 @@
+import { CoinIcon } from "../../../entities/coin/CoinIcon";
 import { CopyText } from "../../../shared/ui/CopyText";
 import { morePairsLabel } from "../arbitrageTableModel";
 import { coinOf } from "../coinListsModel";
@@ -14,7 +15,7 @@ function FavoriteStar({ coin }: { coin: string }) {
         e.stopPropagation();
         toggleFavoriteCoin(coin);
       }}
-      className={`panel-caption justify-self-end rounded px-0.5 leading-none transition-opacity ${starred
+      className={`panel-caption rounded px-0.5 leading-none transition-opacity ${starred
         ? "text-[var(--accent)]"
         : "text-[var(--tg-text-tertiary)] opacity-0 hover:text-[var(--tg-text)] group-hover:opacity-100 focus-visible:opacity-100"}`}
       aria-pressed={starred}
@@ -35,7 +36,7 @@ function HideButton({ coin }: { coin: string }) {
         e.stopPropagation();
         toggleHiddenCoin(coin);
       }}
-      className="justify-self-start rounded p-0.5 text-[var(--tg-text-tertiary)] opacity-0 transition-opacity hover:text-[var(--tg-text)] group-hover:opacity-100 focus-visible:opacity-100"
+      className="rounded p-0.5 text-[var(--tg-text-tertiary)] opacity-0 transition-opacity hover:text-[var(--tg-text)] group-hover:opacity-100 focus-visible:opacity-100"
       aria-label={`Скрыть ${coin}`}
       title="Скрыть монету из таблиц (на всех биржах). Вернуть — «Скрыто N» в строке фильтров"
     >
@@ -48,11 +49,12 @@ function HideButton({ coin }: { coin: string }) {
 }
 
 /**
- * Coin name (click copies it) between its favorite star and hide button, and a quiet "+N пары" toggle when the coin
- * has other exchange pairs. The buttons sit in their own columns, so the name stays centred.
+ * Coin icon and name (click copies it) between its favorite star and hide button, and a quiet "+N пары" toggle when
+ * the coin has other exchange pairs. The buttons sit outside the centred name, in the cell padding.
  */
-export function SymbolCell({ symbol, otherPairs, expanded, onToggle }: {
+export function SymbolCell({ symbol, assetType, otherPairs, expanded, onToggle }: {
   symbol: string;
+  assetType?: string | null;
   otherPairs: number;
   expanded: boolean;
   onToggle: () => void;
@@ -60,12 +62,19 @@ export function SymbolCell({ symbol, otherPairs, expanded, onToggle }: {
   const coin = coinOf(symbol);
   return (
     <div className="flex flex-col items-center justify-center gap-0.5">
-      <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-1">
-        <FavoriteStar coin={coin} />
-        <CopyText text={coin} className="panel-value" style={{ color: "var(--tg-text)" }}>
-          {coin}
-        </CopyText>
-        <HideButton coin={coin} />
+      {/*
+        The star and the hide button hang in the cell's side padding, so the icon and name get the whole column width.
+        A ticker longer than the column (CSOPSAMSUNG2L) ends in "…"; the copy tooltip names it in full.
+      */}
+      <div className="relative flex w-full items-center justify-center">
+        <span className="absolute right-full top-1/2 flex -translate-y-1/2"><FavoriteStar coin={coin} /></span>
+        <span className="flex min-w-0 items-center gap-1">
+          <CoinIcon coin={coin} assetType={assetType} />
+          <CopyText text={coin} className="panel-value min-w-0 truncate" style={{ color: "var(--tg-text)" }}>
+            {coin}
+          </CopyText>
+        </span>
+        <span className="absolute left-full top-1/2 flex -translate-y-1/2"><HideButton coin={coin} /></span>
       </div>
       {otherPairs > 0 && (
         <button
@@ -90,8 +99,8 @@ export function SymbolCell({ symbol, otherPairs, expanded, onToggle }: {
 export function GroupMemberSymbol({ symbol }: { symbol: string }) {
   const coin = coinOf(symbol);
   return (
-    <div className="flex flex-col items-center justify-center">
-      <CopyText text={coin} className="panel-caption" style={{ color: "var(--tg-text-tertiary)" }}>
+    <div className="flex min-w-0 flex-col items-center justify-center">
+      <CopyText text={coin} className="panel-caption max-w-full truncate" style={{ color: "var(--tg-text-tertiary)" }}>
         {coin}
       </CopyText>
     </div>

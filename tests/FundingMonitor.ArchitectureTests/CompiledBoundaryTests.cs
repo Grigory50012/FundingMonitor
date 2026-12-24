@@ -29,6 +29,8 @@ public sealed class CompiledBoundaryTests
     [InlineData("FundingMonitor.Positions", CurrentMarketDataModuleReference, "foreign module")]
     [InlineData("FundingMonitor.Arbitrage", "public class Leak { public FundingMonitor.Positions.Persistence.PositionsDbContext Value = null!; }", "foreign module")]
     [InlineData("FundingMonitor.DatabaseMigrator", CurrentMarketDataModuleReference, "foreign module")]
+    [InlineData("FundingMonitor.CoinIcons", CurrentMarketDataModuleReference, "foreign module")]
+    [InlineData("FundingMonitor.Arbitrage", "public class Leak { public System.Type Module => typeof(FundingMonitor.CoinIcons.CoinIconsModule); }", "CoinIcons")]
     [InlineData("FundingMonitor.ExchangeIntegration", "public class Leak { public FundingMonitor.CurrentMarketData.Contracts.ICurrentMarketDataModule Value = null!; }", "foreign module")]
     [InlineData("FundingMonitor.CurrentMarketData", "public class Leak { public System.Type Module => typeof(FundingMonitor.ExchangeIntegration.ExchangeIntegrationModule); }", "only the host")]
     public void Guard_RejectsCompiledViolationWithoutProjectReference(string assemblyName, string source, string expected)

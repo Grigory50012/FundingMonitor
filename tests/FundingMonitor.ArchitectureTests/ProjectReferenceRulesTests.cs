@@ -19,7 +19,8 @@ public sealed class ProjectReferenceRulesTests
                 "FundingMonitor.CurrentMarketData",
                 "FundingMonitor.HistoricalRates",
                 "FundingMonitor.Arbitrage",
-                "FundingMonitor.Positions"
+                "FundingMonitor.Positions",
+                "FundingMonitor.CoinIcons"
             ],
             ["FundingMonitor.DatabaseMigrator"] =
             [
@@ -56,6 +57,7 @@ public sealed class ProjectReferenceRulesTests
 
         // Positions joins its positions with market data in the frontend, not through other modules (ADR 0018).
         allowed["FundingMonitor.Positions"] = ["FundingMonitor.SharedKernel"];
+        allowed["FundingMonitor.CoinIcons"] = ["FundingMonitor.SharedKernel"];
 
         foreach (var (project, expected) in allowed)
         {

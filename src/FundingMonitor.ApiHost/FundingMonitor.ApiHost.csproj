@@ -22,6 +22,7 @@
         <ProjectReference Include="..\Modules\HistoricalRates\FundingMonitor.HistoricalRates.csproj"/>
         <ProjectReference Include="..\Modules\Arbitrage\FundingMonitor.Arbitrage.csproj"/>
         <ProjectReference Include="..\Modules\Positions\FundingMonitor.Positions.csproj"/>
+        <ProjectReference Include="..\Modules\CoinIcons\FundingMonitor.CoinIcons.csproj"/>
     </ItemGroup>
     <ItemGroup>
         <Compile Include="../Logging/LocalLogging.cs" Link="Logging/LocalLogging.cs" />

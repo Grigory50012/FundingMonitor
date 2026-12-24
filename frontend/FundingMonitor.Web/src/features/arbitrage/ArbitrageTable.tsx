@@ -103,7 +103,7 @@ export const ArbitrageTable: React.FC<ArbitrageTableProps> = ({
                   showHistoryApr={!standalone}
                   group={isExpanded && group.others.length > 0 ? "first" : undefined}
                   symbolCell={
-                    <SymbolCell symbol={group.best.symbol} otherPairs={group.others.length} expanded={isExpanded}
+                    <SymbolCell symbol={group.best.symbol} assetType={group.best.assetType} otherPairs={group.others.length} expanded={isExpanded}
                       onToggle={() => toggleExpand(group.symbol)} />
                   }
                 />

@@ -44,20 +44,20 @@ function StaleMark({ leg, now }: { leg: Leg; now: number }) {
 /** Role, exchange badge and the leg's marks. */
 export function ExchangeCell({ leg, coin, now, border = cellBorder }: { leg: Leg; coin: string; now: number; border?: CellBorder }) {
   return (
-    <td className="px-4 py-2" style={border}>
+    <td className="px-2 py-2" style={border}>
       {/* Fixed-width group centred under the header; the badge has a fixed width so Short/Long line up. */}
-      <div className="mx-auto flex w-fit items-center gap-2">
+      <div className="mx-auto flex w-fit items-center gap-1.5">
         <span
           className="w-9 shrink-0 text-left panel-text font-semibold"
           style={{ color: leg.role === "long" ? "var(--tg-positive)" : leg.role === "short" ? "var(--tg-negative)" : undefined }}
         >
           {leg.role === "long" ? "Long" : leg.role === "short" ? "Short" : "—"}
         </span>
-        <ExchangeLink exchange={leg.exchange} url={leg.url} className="w-[5.5rem]" />
+        <ExchangeLink exchange={leg.exchange} url={leg.url} className="w-[4.75rem]" />
         {/* A fixed-width slot in every row, so marks take their own room instead of running into the
             price column, and badges stay aligned whether a row has marks or not. The exchange ticker
             and the stale warning are stacked. */}
-        <span className="flex w-[3.25rem] shrink-0 flex-col items-start leading-tight">
+        <span className="flex w-[2.75rem] shrink-0 flex-col items-start leading-tight">
           <LegMark leg={leg} coin={coin} />
           <StaleMark leg={leg} now={now} />
         </span>

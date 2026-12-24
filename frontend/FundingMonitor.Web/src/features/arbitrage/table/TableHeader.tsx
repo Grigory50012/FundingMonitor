@@ -6,8 +6,8 @@ import { zoneLabel } from "../arbitrageTableModel";
 const COLUMN_WIDTHS = {
   futures: [16, 29, 21, 21, 13],
   /** The pair panel: funding without «APR 3д». */
-  standalone: [10, 19, 12, 13, 14, 10, 10, 12],
-  funding: [9, 17, 11, 12, 12, 9, 9, 10, 11],
+  standalone: [12, 17, 12, 13, 14, 10, 10, 12],
+  funding: [11, 15, 11, 12, 12, 9, 9, 10, 11],
 };
 
 const headerClass = "px-4 py-3 text-center font-medium border-b sticky top-0 z-20";
