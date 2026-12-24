@@ -6,7 +6,8 @@ namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
 /// exchange; PriceSpread and PriceSpreadPercent compare the prices of one coin. DelistingOnUtcA/B is the
 /// settlement time of an announced delisting of the leg, null when none is announced. AssetType is what
 /// the pair tracks: crypto, stock, commodity or other. MarkPriceA/B is the mark price of the leg, as on the
-/// exchange: exchanges value positions and their unrealized P&amp;L by it.
+/// exchange: exchanges value positions and their unrealized P&amp;L by it. FundingRateHeldA/B: the exchange has
+/// no forecast for the new interval yet (Bybit, about a minute after a payment), so the rate is the last one.
 /// </summary>
 public sealed record FundingArbitrageDto(
     string Symbol,
@@ -57,4 +58,6 @@ public sealed record FundingArbitrageDto(
     DateTimeOffset? DelistingOnUtcB = null,
     string AssetType = "crypto",
     decimal? MarkPriceA = null,
-    decimal? MarkPriceB = null);
+    decimal? MarkPriceB = null,
+    bool FundingRateHeldA = false,
+    bool FundingRateHeldB = false);

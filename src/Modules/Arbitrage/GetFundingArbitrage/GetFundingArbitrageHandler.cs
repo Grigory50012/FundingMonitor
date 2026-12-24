@@ -141,7 +141,9 @@ public sealed class GetFundingArbitrageHandler
             b.DelistingOnUtc,
             opportunity.Pair.AssetType.ToApiName(),
             a.MarkPrice,
-            b.MarkPrice);
+            b.MarkPrice,
+            a.FundingRateHeld,
+            b.FundingRateHeld);
     }
 
     private static decimal? Round(decimal? value) => value is { } number ? Math.Round(number, 4) : null;

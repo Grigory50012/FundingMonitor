@@ -44,8 +44,26 @@ internal sealed record FundingArbitrageOpportunity
     /// <summary>APR of the short leg minus the long one: negative when the given direction pays.</summary>
     public decimal AprSpread => Short.Apr - Long.Apr;
 
-    /// <summary>Both payments are still ahead: after a payment the leg waits for its next quote.</summary>
-    internal bool IsOpen(DateTimeOffset now) => Short.NextFundingTime > now && Long.NextFundingTime > now;
+    /// <summary>
+    /// For this long after a payment the exchange may still report it as the next one: on 24.12 Binance
+    /// switched to the following payment 3 s after the hour, Bybit 8 s. Within it the leg counts as on its
+    /// following payment, so the tables do not empty at the hour; after it the leg waits for a fresh quote.
+    /// </summary>
+    internal static readonly TimeSpan SettlementGrace = TimeSpan.FromMinutes(1);
+
+    /// <summary>Both payments are still ahead, or have passed within <see cref="SettlementGrace"/>.</summary>
+    internal bool IsOpen(DateTimeOffset now) =>
+        Short.NextFundingTime > now - SettlementGrace && Long.NextFundingTime > now - SettlementGrace;
+
+    /// <summary>
+    /// The leg whose payment passed within <see cref="SettlementGrace"/>, moved to the payment after it,
+    /// which the exchange reports a few seconds later; any other leg as it is.
+    /// </summary>
+    internal static CurrentMarketDataView OnUpcomingPayment(CurrentMarketDataView rate, DateTimeOffset now) =>
+        rate is { NextFundingTime: { } next, FundingIntervalHours: > 0 and int hours } &&
+        next <= now && now - next < SettlementGrace
+            ? rate with { NextFundingTime = next.AddHours(hours) }
+            : rate;
 
     /// <summary>Returns null when a leg lacks a funding rate, an interval or a future payment time.</summary>
     internal static FundingArbitrageOpportunity? TryCreate(ArbitragePair pair, DateTimeOffset now) =>
@@ -69,5 +87,5 @@ internal sealed record FundingArbitrageOpportunity
 
     private static bool HasFunding(CurrentMarketDataView rate, DateTimeOffset now) =>
         rate is { FundingRate: not null, FundingIntervalHours: > 0, BidPrice: not null, AskPrice: not null } &&
-        rate.NextFundingTime > now;
+        rate.NextFundingTime > now - SettlementGrace;
 }

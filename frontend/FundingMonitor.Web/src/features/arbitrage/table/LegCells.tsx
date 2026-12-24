@@ -103,6 +103,7 @@ export function FundingCells({ leg, now, border = cellBorder }: { leg: Leg; now:
     effect == null || effect === 0 ? null
       : `${leg.role === "short" ? "Short" : "Long"} ${effect > 0 ? "получает" : "платит"} ${formatFundingRate(Math.abs(percent))} за выплату`,
     limit && `Лимит ставки на ${leg.exchange}: ${limit} за выплату${atRateLimit(leg.funding.rate, leg.funding.cap, leg.funding.floor) ? " — ставка у лимита" : ""}`,
+    leg.funding.held && `${leg.exchange} ещё не дала прогноз на новый интервал: показана ставка перед выплатой`,
   ].filter(Boolean).join("\n") || undefined;
   const nextPayment = Date.parse(leg.funding.nextFundingTime);
   return (

@@ -9,16 +9,19 @@ internal sealed partial class BybitExchangeGateway : BaseExchangeGateway
 {
     private readonly BybitRestClient _client;
     private readonly InstrumentCatalogCache _instruments;
+    private readonly BybitForecastHold _forecasts;
 
     public BybitExchangeGateway(
         BybitRestClient client,
         InstrumentCatalogCache instruments,
+        BybitForecastHold forecasts,
         TimeProvider timeProvider,
         ILogger<BybitExchangeGateway> logger)
         : base(timeProvider, logger)
     {
         _client = client;
         _instruments = instruments;
+        _forecasts = forecasts;
     }
 
     public override ExchangeId Exchange { get; } = ExchangeId.Parse("Bybit");

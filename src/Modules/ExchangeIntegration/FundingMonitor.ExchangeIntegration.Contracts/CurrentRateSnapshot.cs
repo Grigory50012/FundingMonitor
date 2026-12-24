@@ -5,7 +5,8 @@ namespace FundingMonitor.ExchangeIntegration.Contracts;
 /// <summary>
 /// The latest quote of one exchange symbol. DelistingOnUtc is the settlement time of an announced
 /// delisting: until then the exchange usually accepts only orders that close positions. AssetType is
-/// what the contract tracks, as the exchange labels it (crypto when unknown).
+/// what the contract tracks, as the exchange labels it (crypto when unknown). FundingRateHeld: the exchange
+/// has no forecast for the new interval yet, so FundingRate is the last forecast before the payment.
 /// </summary>
 public sealed record CurrentRateSnapshot(
     ExchangeId Exchange,
@@ -22,4 +23,5 @@ public sealed record CurrentRateSnapshot(
     decimal? FundingRateCap = null,
     decimal? FundingRateFloor = null,
     DateTimeOffset? DelistingOnUtc = null,
-    AssetType AssetType = AssetType.Crypto);
+    AssetType AssetType = AssetType.Crypto,
+    bool FundingRateHeld = false);

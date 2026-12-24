@@ -248,6 +248,7 @@ public sealed class BybitExchangeGatewayTests
         return new BybitExchangeGateway(
             client,
             new InstrumentCatalogCache(TimeProvider.System, new TestLogger<InstrumentCatalogCache>()),
+            new BybitForecastHold(),
             new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? new TestLogger<BybitExchangeGateway>());
     }

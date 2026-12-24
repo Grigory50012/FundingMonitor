@@ -36,6 +36,7 @@ public static class ExchangeIntegrationModule
 
         services.AddSingleton<BinanceMarketDataCache>();
         services.AddSingleton<InstrumentCatalogCache>();
+        services.AddSingleton<BybitForecastHold>();
         services.AddScoped<IExchangeGateway, BinanceExchangeGateway>();
         services.AddScoped<IExchangeGateway, BybitExchangeGateway>();
         services.AddScoped<IExchangeGateway, OkxExchangeGateway>();

@@ -28,7 +28,7 @@ internal sealed partial class BybitExchangeGateway
                         continue;
                     if (!IsTrading(instruments, item.Symbol, out var instrument))
                         continue;
-                    rates.Add(CreateCurrentRate(
+                    var rate = CreateCurrentRate(
                         item.Symbol,
                         item.MarkPrice,
                         item.FundingRate,
@@ -43,7 +43,10 @@ internal sealed partial class BybitExchangeGateway
                         // Bybit gives one cap for both directions.
                         item.FundingCap,
                         -item.FundingCap,
-                        instrument));
+                        instrument);
+                    var (forecast, held) = _forecasts.Apply(
+                        item.Symbol, rate.FundingRate, rate.NextFundingTime, rate.FundingIntervalHours, rate.ObservedOnUtc);
+                    rates.Add(held ? rate with { FundingRate = forecast, FundingRateHeld = true } : rate);
                 }
 
                 return rates;

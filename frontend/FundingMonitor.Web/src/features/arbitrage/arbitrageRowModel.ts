@@ -27,7 +27,7 @@ export type Leg = {
   volume24hUsd?: number | null;
   openInterestUsd?: number | null;
   funding: { rate: number; intervalHours: number | null; payments: number; nextFundingTime: string;
-    cap?: number | null; floor?: number | null } | null;
+    cap?: number | null; floor?: number | null; held?: boolean } | null;
 };
 
 export function getLeg(row: ArbitrageRow, leg: "A" | "B"): Leg {
@@ -51,6 +51,7 @@ export function getLeg(row: ArbitrageRow, leg: "A" | "B"): Leg {
       nextFundingTime: leg === "A" ? row.nextFundingTimeA : row.nextFundingTimeB,
       cap: leg === "A" ? row.fundingRateCapA : row.fundingRateCapB,
       floor: leg === "A" ? row.fundingRateFloorA : row.fundingRateFloorB,
+      held: leg === "A" ? row.fundingRateHeldA : row.fundingRateHeldB,
     } : null,
   };
 }

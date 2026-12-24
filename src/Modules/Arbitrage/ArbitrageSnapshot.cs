@@ -73,7 +73,9 @@ internal sealed class ArbitrageSnapshotCache(
         ArbitrageSnapshotVersion version,
         DateTimeOffset now)
     {
-        var pairs = BuildPairs(quotes, options.Value.MaxPriceRatio);
+        // A payment that has just passed is shown as the next one until the exchange catches up.
+        var upcoming = quotes.Select(quote => FundingArbitrageOpportunity.OnUpcomingPayment(quote, now)).ToArray();
+        var pairs = BuildPairs(upcoming, options.Value.MaxPriceRatio);
         return new ArbitrageSnapshot(
             version,
             pairs,

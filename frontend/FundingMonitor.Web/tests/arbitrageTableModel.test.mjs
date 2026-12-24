@@ -230,11 +230,12 @@ test("MAX sign: green when the receiving leg is at the limit, red when a paying 
   assert.deepEqual(keys({ ...signalRow, ...limits, fundingRateA: 0.02, fundingRateB: -0.01 }), ["=:good", "▲:good", "7д+:good", "MAX:good", "⇄:good"]);
 });
 
-test("short-first orientation swaps liquidity and limits with the leg", () => {
-  const withLimits = { ...row, fundingRateCapA: 0.02, fundingRateCapB: 0.03, volume24hUsdA: 1, volume24hUsdB: 2 };
+test("short-first orientation swaps liquidity, limits and a held rate with the leg", () => {
+  const withLimits = { ...row, fundingRateCapA: 0.02, fundingRateCapB: 0.03, volume24hUsdA: 1, volume24hUsdB: 2, fundingRateHeldA: false, fundingRateHeldB: true };
   const oriented = orientShortFirst(withLimits);
   assert.equal(oriented.fundingRateCapA, 0.03);
   assert.equal(oriented.volume24hUsdA, 2);
+  assert.deepEqual([oriented.fundingRateHeldA, oriented.fundingRateHeldB], [true, false]);
 });
 
 test("short-first swaps each leg's exchange symbol and multiplier", () => {

@@ -20,7 +20,7 @@ frontend/FundingMonitor.Web/src/features/arbitrage/ArbitrageTable.tsx
 | `table/useTableState.ts` | Хуки: сохранённая сортировка (`useTableSort`), страница и размер (`usePageSettings`, `usePagination`), прокрутка (`useSavedScroll`) |
 | `table/TableHeader.tsx` | Ширины колонок и шапка с сортировкой |
 | `table/PairRows.tsx` | Две строки пары (Short, Long), подсказка с разбором APR |
-| `table/LegCells.tsx` | Ячейки ноги: биржа с пометками, цена с ликвидностью, ставка и время выплаты |
+| `table/LegCells.tsx` | Ячейки ноги: биржа с пометками, цена с ликвидностью, ставка и время выплаты. В подсказке ставки — кто получает или платит, лимит биржи и, если `fundingRateHeld`, что биржа ещё не дала прогноз на новый интервал и показана ставка перед выплатой (Bybit, около минуты после выплаты) |
 | `table/PairCells.tsx` | Ячейки пары: спред цены, доход в сутки, APR, APR 3д |
 | `table/PairSignals.tsx` | Знаки под символом |
 | `table/SymbolCell.tsx` | Иконка и монета со звёздочкой избранного и кнопкой скрытия, переключатель «+N пары»; `GroupMemberSymbol` — тикер у раскрытых пар (без иконки) |

@@ -90,15 +90,17 @@ test("legs read A or B of a funding row with role and funding", () => {
     lastSeenOnUtcA: "t1", lastSeenOnUtcB: "t2", volume24hUsdA: 10, volume24hUsdB: 20, openInterestUsdA: 30, openInterestUsdB: 40,
     fundingRateA: 0.01, fundingRateB: 0.02, fundingIntervalHoursA: 8, fundingIntervalHoursB: 4, paymentsA: 3, paymentsB: 6,
     nextFundingTimeA: "n1", nextFundingTimeB: "n2", fundingRateCapA: 0.02, fundingRateCapB: null, fundingRateFloorA: -0.02, fundingRateFloorB: null,
+    fundingRateHeldA: false, fundingRateHeldB: true,
   };
   assert.equal(rowModel.isFundingRow(funding), true);
   assert.deepEqual(rowModel.getLeg(funding, "A"), {
     exchange: "Binance", symbol: "1000PEPE-USDT", multiplier: 1000, url: "a", bid: 1, ask: 2, role: "long",
     lastSeenOnUtc: "t1", volume24hUsd: 10, openInterestUsd: 30,
-    funding: { rate: 0.01, intervalHours: 8, payments: 3, nextFundingTime: "n1", cap: 0.02, floor: -0.02 },
+    funding: { rate: 0.01, intervalHours: 8, payments: 3, nextFundingTime: "n1", cap: 0.02, floor: -0.02, held: false },
   });
   assert.equal(rowModel.getLeg(funding, "B").role, "short");
   assert.equal(rowModel.getLeg(funding, "B").funding.payments, 6);
+  assert.equal(rowModel.getLeg(funding, "B").funding.held, true);
 });
 
 test("futures legs have no funding and no last-seen time", () => {

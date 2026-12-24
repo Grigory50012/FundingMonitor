@@ -705,6 +705,10 @@ export interface components {
             markPriceA?: null | number;
             /** Format: double */
             markPriceB?: null | number;
+            /** @default false */
+            fundingRateHeldA: boolean;
+            /** @default false */
+            fundingRateHeldB: boolean;
         };
         FuturesArbitrageDto: {
             symbol: string;

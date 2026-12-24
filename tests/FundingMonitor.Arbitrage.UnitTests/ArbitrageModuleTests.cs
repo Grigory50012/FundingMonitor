@@ -135,7 +135,7 @@ public sealed class ArbitrageModuleTests
     }
 
     [Fact]
-    public async Task HandleAsync_ExcludesOnlyIncompleteLegsAndExpiresAtPayment()
+    public async Task HandleAsync_ExcludesOnlyIncompleteLegsAndExpiresAfterPaymentGrace()
     {
         var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
         var payment = time.Now.AddSeconds(10);
@@ -154,8 +154,29 @@ public sealed class ArbitrageModuleTests
         Assert.Equal("Bybit", pair.LongExchange);
 
         // The quotes have not changed, so the snapshot is the same: the payment is checked on every request.
+        // Exchanges report the passed payment for a few seconds, so the pair stays for the grace period.
         time.Now = payment;
+        Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token));
+        time.Now = payment + FundingArbitrageOpportunity.SettlementGrace;
         Assert.Empty(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), token));
+    }
+
+    [Fact]
+    public async Task HandleAsync_JustPaidLeg_ShowsItsFollowingPayment()
+    {
+        // Bybit INIT 24.12: 8 s after the 19:00 payment the exchange still reported 19:00 as the next one.
+        var time = new MutableTimeProvider { Now = DateTimeOffset.UtcNow };
+        var paid = time.Now.AddSeconds(-8);
+        var current = new StubCurrentMarketDataModule([
+            TestCurrentRate.Create("Binance", "BTC-USDT", 100m, 0.001m, 109.5m, time.Now),
+            TestCurrentRate.Create("Bybit", "BTC-USDT", 99m, -0.001m, -876m, time.Now, intervalHours: 1)
+                with { NextFundingTime = paid }
+        ]);
+        var handler = new GetFundingArbitrageHandler(Quotes(current, time: time), time);
+
+        var pair = Assert.Single(await handler.HandleAsync(new GetFundingArbitrageQuery(null, null), TestContext.Current.CancellationToken));
+        Assert.Equal("Bybit", pair.ExchangeB);
+        Assert.Equal(paid.AddHours(1), pair.NextFundingTimeB);
     }
 
     private sealed class MutableTimeProvider : TimeProvider

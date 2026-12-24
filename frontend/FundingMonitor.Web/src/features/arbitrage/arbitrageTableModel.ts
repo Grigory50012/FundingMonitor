@@ -1,7 +1,7 @@
 const SWAPPED_FIELDS = [
   "exchange", "exchangeUrl", "symbol", "multiplier", "bidPrice", "askPrice", "fundingRate", "apr",
   "fundingIntervalHours", "payments", "nextFundingTime", "lastSeenOnUtc",
-  "volume24hUsd", "openInterestUsd", "fundingRateCap", "fundingRateFloor", "delistingOnUtc",
+  "volume24hUsd", "openInterestUsd", "fundingRateCap", "fundingRateFloor", "delistingOnUtc", "fundingRateHeld",
 ] as const;
 
 function legKey(field: (typeof SWAPPED_FIELDS)[number], leg: "A" | "B") {
@@ -173,6 +173,9 @@ type SignalRow = {
   fundingRateFloorA?: number | null;
   fundingRateCapB?: number | null;
   fundingRateFloorB?: number | null;
+  /** The exchange has no forecast for the new interval yet: the rate is the last one before the payment. */
+  fundingRateHeldA?: boolean;
+  fundingRateHeldB?: boolean;
 } & DelistingRow;
 
 /** Legs of a funding or futures row with the settlement time of an announced delisting, if any. */
