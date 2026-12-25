@@ -10,7 +10,9 @@ type ProblemDetailsLike = {
 
 type ApiErrorLike = {
   message?: unknown;
-  response?: { data?: ProblemDetailsLike };
+  /** Set by axios: ERR_NETWORK, ECONNABORTED and so on. */
+  code?: unknown;
+  response?: { status?: number; data?: ProblemDetailsLike };
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -30,10 +32,16 @@ function firstValidationMessage(errors: unknown): string | null {
   return null;
 }
 
+/** The server failed or did not answer: its text is generic English and says nothing the user can act on. */
+const isServerFailure = ({ code, response }: ApiErrorLike) =>
+  response ? (response.status ?? 0) >= 500 : typeof code === "string";
+
+/** The server's own text for a rejected request (4xx); `fallback`, in Russian, when the server failed or is unreachable. */
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   if (!isObject(error)) return fallback;
 
   const candidate = error as ApiErrorLike;
+  if (isServerFailure(candidate)) return fallback;
   const problem = isObject(candidate.response?.data) ? candidate.response.data : undefined;
   return firstValidationMessage(problem?.errors)
     ?? text(problem?.detail)

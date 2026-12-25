@@ -21,7 +21,7 @@
 | Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
 | Entities | `src/entities/coin` | `CoinIcon` — иконка монеты с кругом-заглушкой, адрес и состояние иконок в `coinIconModel.ts` |
 | Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `SelectMenu` (выпадающий выбор одного значения), `PriceValue` (полная запись числа в подсказке), `CopyText` (копирование по клику), `AnchoredTooltip` с хуком `useAnchoredTooltip`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
-| Shared API | `src/shared/api` | Axios client и API error helper |
+| Shared API | `src/shared/api` | Axios client и текст ошибки (`getApiErrorMessage`): при отказе запроса (4xx) — пояснение сервера, при сбое сервера (5xx) или связи — русский текст страницы |
 | Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Форматирование, разбор ввода (`parsePercent`, `parseUsdAmount`), `sessionStore` (sessionStorage без ошибок при отключённом хранилище), `useLocalStorage`, `useNow` (текущее время с заданным шагом для отсчётов) |
 
 ## Активные UI части
