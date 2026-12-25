@@ -76,6 +76,15 @@ test("an empty chart says why", () => {
   assert.equal(chart({ view: "cumulative", rangeStart: at("10T07:00") }).empty, null);
 });
 
+test("right after the entry the chart says there were no payments yet", () => {
+  const entry = at("10T10:00");
+  const sinceEntry = { view: "cumulative", rangeStart: entry, entryAt: entry };
+  assert.equal(chart(sinceEntry).empty, "С входа ещё не было выплат");
+  assert.equal(chart({ ...sinceEntry, rangeStart: at("10T07:00"), entryAt: at("10T07:00") }).empty, null);
+  // A pair without any history is a different problem.
+  assert.equal(chart({ ...sinceEntry, data: [] }).empty, "Нет исторических данных для отображения");
+});
+
 test("special rates sit on the line's point of their minute; other exchanges and periods are left out", () => {
   const mark = (exchange, ts) => ({ exchange, ts, rate: -11.57 });
   const specialRates = [mark("Bybit", at("10T00:00")), mark("OKX", at("10T00:00")), mark("Bybit", at("08T00:00"))];

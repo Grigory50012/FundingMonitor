@@ -126,8 +126,11 @@ export function buildHistoryChart(input: HistoryChartInput) {
   const noHistory = series.every((points) => points.length === 0);
   const noPairData = (view === "spread" && spreadPoints.length === 0 && !currentSpread) ||
     (view === "cumulative" && cumulativePoints.length <= 1);
-  const empty = noHistory ? "Нет исторических данных для отображения"
-    : noPairData && view === "cumulative" && entryAt === from ? "С входа ещё не было выплат"
+  // Right after the entry the period has no payments yet, though the pair has history before it.
+  const nothingSinceEntry = view === "cumulative" && entryAt === from && cumulativePoints.length <= 1 &&
+    fullSeries.some((points) => points.length > 0);
+  const empty = nothingSinceEntry ? "С входа ещё не было выплат"
+    : noHistory ? "Нет исторических данных для отображения"
     : noPairData ? "Нет данных по обеим биржам за этот период" : null;
 
   return {
