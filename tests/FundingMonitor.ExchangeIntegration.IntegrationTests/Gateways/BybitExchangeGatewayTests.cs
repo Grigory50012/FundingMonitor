@@ -181,6 +181,8 @@ public sealed class BybitExchangeGatewayTests
     [InlineData(403, "Access denied", "Exchange.AccessDenied")]
     [InlineData(403, "access too frequent", "Exchange.RateLimited")]
     [InlineData(200, "{\"retCode\":10006,\"retMsg\":\"Limit reached\",\"result\":{}}", "Exchange.RateLimited")]
+    [InlineData(403, "{\"retCode\":10006,\"retMsg\":\"Limit reached\",\"result\":{}}", "Exchange.RateLimited")]
+    [InlineData(200, "{\"retCode\":10001,\"retMsg\":\"params error: Symbol Invalid\",\"result\":{}}", "Exchange.InvalidRequest")]
     [InlineData(200, "not-json-private-body", "Exchange.InvalidResponse")]
     [InlineData(503, "Service unavailable", "Exchange.UpstreamUnavailable")]
     public async Task GetCurrentRatesAsync_Failure_ReturnsStableCodeWithoutExposingResponseBody(int status, string body, string expected)

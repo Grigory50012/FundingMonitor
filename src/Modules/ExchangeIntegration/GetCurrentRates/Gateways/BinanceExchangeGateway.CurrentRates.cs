@@ -89,10 +89,11 @@ internal sealed partial class BinanceExchangeGateway
                 .ToDictionary(group => group.Key, group => group.First().QuoteVolume, StringComparer.OrdinalIgnoreCase);
         }, cancellationToken), cancellationToken);
 
-    private async Task<decimal?> FetchOpenInterestAsync(string symbol, CancellationToken cancellationToken)
+    private async Task<decimal> FetchOpenInterestAsync(string symbol, CancellationToken cancellationToken)
     {
         var response = await _client.UsdFuturesApi.ExchangeData.GetOpenInterestAsync(symbol, cancellationToken);
-        return response.Success ? response.Data?.OpenInterest : null;
+        EnsureSuccess(response);
+        return response.Data?.OpenInterest ?? throw new InvalidOperationException("Binance returned no open interest.");
     }
 
     /// <summary>

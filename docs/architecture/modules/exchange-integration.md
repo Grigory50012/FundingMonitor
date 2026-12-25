@@ -25,7 +25,7 @@ flowchart LR
 | `GetCurrentRates` | Получение текущих ставок и нормализация котировок |
 | `GetHistoricalRates` | Получение истории финансирования |
 | `GetOrderBook` | Стакан заявок одного символа по запросу |
-| `Gateways` | Общие части шлюзов и диагностика |
+| `Gateways` | Общие части шлюзов; классификация сбоев и причина для журнала — `ExchangeFailure` |
 
 Три среза находятся в проекте `FundingMonitor.ExchangeIntegration`. `ApiHost` подключает этот проект через `AddExchangeIntegrationModule`. `CurrentMarketData` и `HistoricalRates` ссылаются на отдельный `FundingMonitor.ExchangeIntegration.Contracts`. Шлюзы и клиенты SDK регистрируются в проекте реализации. Для неподдерживаемой биржи маршрутизация возвращает ошибку `Exchange.NotSupported`.
 
@@ -67,7 +67,7 @@ sequenceDiagram
 
 Binance параллельно получает mark prices, интервалы funding, bid/ask и объёмы за 24 ч (через `BinanceMarketDataCache`). Метод `GetBookQuotesAsync` загружает bid/ask одним пакетным запросом book ticker. При сбое загрузки интервалов шлюз записывает предупреждение `GetFundingIntervals` и берёт последние успешно полученные интервалы из `BinanceMarketDataCache`, если им не больше часа: интервалы меняются редко, а без них из цикла выпали бы все пары. Если сохранённых интервалов нет или они старше часа, пары без корректного интервала исключаются. Bybit получает ставки, интервалы и bid/ask одним запросом linear tickers. OKX параллельно получает список swap-инструментов, mark prices, funding rates и bid/ask из swap tickers. Индексную цену модуль не собирает: её никто не читал, а отдельный обязательный запрос OKX при сбое исключал биржу из цикла (поле удалено 2026-12-07).
 
-Шлюз OKX строит множество допустимых swap-символов и фильтрует по нему ставки без учёта регистра. `GetBookQuotesAsync` собирает bid/ask из одного пакетного запроса swap-тикеров.
+Шлюз OKX строит множество допустимых swap-символов и фильтрует по нему ставки без учёта регистра. `GetTickersAsync` берёт bid/ask и объём из одного пакетного запроса swap-тикеров.
 
 Снимок также содержит ликвидность ноги в USD: `Volume24hUsd` и `OpenInterestUsd`.
 
@@ -75,7 +75,7 @@ Binance параллельно получает mark prices, интервалы 
 |---|---|---|
 | Bybit | `turnover24h` из тех же linear tickers | `singleOpenInterestValue` оттуда же — одна сторона, как на сайте Bybit и у других бирж (`openInterestValue` считает лонги и шорты вместе и вдвое больше). Если `singleOpenInterestValue` нет, берётся `openInterestValue / 2` |
 | OKX | `volCcy24h` swap-тикеров (в монетах; в SDK это `QuoteVolume`) × последняя цена | один пакетный запрос `public/open-interest`, поле `oiUsd` |
-| Binance | `quoteVolume` одного пакетного запроса `ticker/24hr` (вес 40), кэшируется в `BinanceMarketDataCache` на минуту | `openInterest` отдаётся только по одному символу, поэтому его читает фоновый `BinanceMarketDataCache` (singleton): за цикл 20 давно не обновлявшихся символов, 4 запроса параллельно, вес 1. Значение в монетах умножается на mark price. После старта API полный обход занимает около 2,5 минуты, до этого OI у Binance пустой |
+| Binance | `quoteVolume` одного пакетного запроса `ticker/24hr` (вес 40), кэшируется в `BinanceMarketDataCache` на минуту | `openInterest` отдаётся только по одному символу, поэтому его читает фоновый `BinanceMarketDataCache` (singleton): за цикл 20 давно не обновлявшихся символов, 4 запроса параллельно, вес 1. Значение в монетах умножается на mark price. После старта API полный обход (776 символов на 26.12) занимает около 2 минут, до этого OI у Binance пустой. Символ, запрос по которому не удался, сохраняет прошлое значение и уходит в конец очереди, а в журнал пишется одно предупреждение на пакет |
 
 Лимиты ставки за выплату (`FundingRateCap`, `FundingRateFloor`, доли) берутся из уже выполняемых запросов: Binance — `adjustedFundingRateCap/Floor` из `fundingInfo`, Bybit — `fundingCap` из linear tickers (одно значение на обе стороны, нижний лимит = −cap), OKX — `maxFundingRate`/`minFundingRate` из `funding-rate`. Лишнего веса запросов нет.
 
@@ -146,15 +146,15 @@ Binance и OKX используют прямые методы SDK с обеим�
 
 `IExchangeOrderBookModule.GetOrderBookAsync(exchange, symbol)` читает стакан одного символа с биржи в момент вызова: фонового опроса нет. Символ — как биржа его листит, в нормализованном виде (`1000PEPE-USDT` у Binance). Глубина на сторону: Binance `GET /fapi/v1/depth` — 500 уровней, Bybit `GET /v5/market/orderbook` (`linear`) — 1000, OKX `GET /api/v5/market/books` — 400. Если уровней меньше, биржа отдаёт сколько есть. Bybit и OKX берут одинаковую плату при любой глубине, поэтому у них — максимум метода (OKX на больше 400 отвечает ошибкой; до 5000 даёт только `books-full` со строгим лимитом). Binance принимает только 5, 10, 20, 50, 100, 500, 1000, и вес растёт с глубиной: 500 уровней — 10, 1000 — 20 из 2400 в минуту на IP, общих со сбором ставок (он тратит около 760). Страница пары спрашивает раз в 2 секунды, то есть 300 в минуту при 500 уровнях против 600 при 1000. 50 уровней не хватало: у FIGHT на Bybit это около $4 тыс., меньше обычной ноги.
 
-`OrderBookSnapshot` отдаёт bids от лучшей цены вниз и asks от лучшей вверх; уровни с нулевой ценой или количеством отбрасываются. Количество — в единицах символа биржи, как и цены в котировках. OKX указывает количество в контрактах (у `BTC-USDT-SWAP` контракт — 0,01 BTC), поэтому шлюз умножает его на размер контракта `ctVal` из `GET /api/v5/public/instruments`; размер запоминается до перезапуска, потому что у листинга он не меняется.
+`OrderBookSnapshot` отдаёт bids от лучшей цены вниз и asks от лучшей вверх; уровни с нулевой ценой или количеством отбрасываются. Количество — в единицах символа биржи, как и цены в котировках. OKX указывает количество в контрактах (у `BTC-USDT-SWAP` контракт — 0,01 BTC), поэтому шлюз умножает его на размер контракта `ctVal` из `GET /api/v5/public/instruments`; размер обновляется при каждом чтении списка инструментов (раз в цикл сбора), потому что перерасчёт (`rebase`) может его изменить. Отдельный запрос нужен, только если список ещё не прочитан.
 
 Модуль вызывает `CurrentMarketData` из среза `GetOrderBook` для терминалов на страницах пары и позиции.
 
 ## Ошибки и гарантии
 
-`BaseExchangeGateway` переводит большинство сбоев в `Result.Failure` с кодами `Exchange.Timeout`, `Exchange.RateLimited`, `Exchange.GeoRestricted`, `Exchange.Authentication`, `Exchange.InvalidRequest`, `Exchange.AccessDenied`, `Exchange.InvalidResponse`, `Exchange.Network` или `Exchange.UpstreamUnavailable`. Шлюз использует типы ошибок SDK для лимитов и десериализации. HTTP-статус и текст ответа помогают различить неоднозначные сбои, например геоблокировку и обычный `403`.
+`BaseExchangeGateway` переводит большинство сбоев в `Result.Failure` с кодами `Exchange.Timeout`, `Exchange.RateLimited`, `Exchange.GeoRestricted`, `Exchange.Authentication`, `Exchange.InvalidRequest`, `Exchange.AccessDenied`, `Exchange.InvalidResponse`, `Exchange.Network` или `Exchange.UpstreamUnavailable`. Код и причину определяет `ExchangeFailure`. Он использует типы ошибок SDK для лимитов, десериализации и неверных параметров: на неизвестный символ Bybit и OKX отвечают HTTP 200, и только тип SDK показывает, что это `Exchange.InvalidRequest`. HTTP-статус и текст ответа помогают различить неоднозначные сбои, например геоблокировку и обычный `403`.
 
-Запрошенная вызывающей стороной отмена (`CancellationToken`), например при остановке приложения, пробрасывается как `OperationCanceledException`. SDK сообщает об оборванном запросе неудачным результатом, а не исключением, поэтому любой сбой при уже отменённом токене тоже считается отменой: он не логируется как ошибка биржи и не попадает в метрики ошибок. Шлюз регистрирует длительность и ошибки запросов в метриках. В SDK включён собственный rate limiter. Решение о повторе исторической задачи принимает `HistoricalRates`.
+Запрошенная вызывающей стороной отмена (`CancellationToken`), например при остановке приложения, пробрасывается как `OperationCanceledException`. SDK сообщает об оборванном запросе неудачным результатом, а не исключением, поэтому любой сбой при уже отменённом токене тоже считается отменой: он не логируется как ошибка биржи. Ошибки запросов шлюз пишет в журнал как Warning, длительность успешных — на Debug. В SDK включён собственный rate limiter. Решение о повторе исторической задачи принимает `HistoricalRates`.
 
 Для текущих и исторических ставок и стакана выбирается только gateway запрошенной биржи.
 
@@ -166,7 +166,7 @@ Binance и OKX используют прямые методы SDK с обеим�
 - Запросы текущих ставок по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/BinanceExchangeGateway.CurrentRates.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/BybitExchangeGateway.CurrentRates.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetCurrentRates/Gateways/OkxExchangeGateway.CurrentRates.cs).
 - Запросы истории по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/BinanceExchangeGateway.HistoricalRates.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/BybitExchangeGateway.HistoricalRates.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetHistoricalRates/Gateways/OkxExchangeGateway.HistoricalRates.cs).
 - Запросы стакана по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetOrderBook/Gateways/BinanceExchangeGateway.OrderBook.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetOrderBook/Gateways/BybitExchangeGateway.OrderBook.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetOrderBook/Gateways/OkxExchangeGateway.OrderBook.cs) (перевод контрактов в монеты).
-- [Шлюз и классификация ошибок](../../../src/Modules/ExchangeIntegration/Gateways/BaseExchangeGateway.cs)
+- [Общая часть шлюзов](../../../src/Modules/ExchangeIntegration/Gateways/BaseExchangeGateway.cs) и [классификация ошибок](../../../src/Modules/ExchangeIntegration/Gateways/ExchangeFailure.cs)
 - [Каталог бирж, форматы символов и торговые ссылки](../../../src/FundingMonitor.SharedKernel/ExchangeCatalog.cs)
 - [Unit tests](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/ExchangeMarketDataModuleTests.cs) и [gateway integration tests](../../../tests/FundingMonitor.ExchangeIntegration.IntegrationTests/Gateways)
 

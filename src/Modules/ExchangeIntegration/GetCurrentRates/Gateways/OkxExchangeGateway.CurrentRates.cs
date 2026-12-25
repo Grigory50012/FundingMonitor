@@ -92,6 +92,9 @@ internal sealed partial class OkxExchangeGateway
         EnsureSuccess(result);
         var data = result.Data
                    ?? throw new InvalidOperationException("OKX returned no instruments.");
+        foreach (var item in data)
+            if (item.ContractValue is > 0m and var contractValue)
+                ContractValues[item.Symbol] = contractValue;
         return data
             .Where(item => ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
             .GroupBy(item => item.Symbol, StringComparer.OrdinalIgnoreCase)

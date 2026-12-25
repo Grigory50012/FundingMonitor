@@ -3,7 +3,7 @@ using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.ExchangeIntegration.Gateways;
 
-public interface IExchangeGateway
+internal interface IExchangeGateway
 {
     ExchangeId Exchange { get; }
 

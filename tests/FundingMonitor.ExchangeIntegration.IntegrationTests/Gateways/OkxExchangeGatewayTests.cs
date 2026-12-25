@@ -183,6 +183,32 @@ public sealed class OkxExchangeGatewayTests
         Assert.Equal(new OrderBookLevel(100.1m, 3m), Assert.Single(result.Value!.Asks));
     }
 
+    [Fact]
+    public async Task GetOrderBookAsync_ContractSizeChanged_UsesTheSizeOfTheLastInstrumentList()
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        server.Respond("/api/v5/market/books", """
+            {"code":"0","msg":"","data":[{"asks":[["100.1","300","0","2"]],"bids":[["99.9","150","0","1"]],"ts":"1788782400000"}]}
+            """);
+        var gateway = CreateGateway(server);
+        var token = TestContext.Current.CancellationToken;
+        // A symbol of its own: contract sizes are shared by all gateways of the process.
+        var symbol = Symbol.Create("REBASED-USDT");
+
+        server.Respond("/api/v5/public/instruments", Instrument("1"));
+        await gateway.GetCurrentRatesAsync(token);
+        Assert.Equal(150m, Assert.Single((await gateway.GetOrderBookAsync(symbol, token)).Value!.Bids).Quantity);
+
+        server.Respond("/api/v5/public/instruments", Instrument("0.1"));
+        await gateway.GetCurrentRatesAsync(token);
+        Assert.Equal(15m, Assert.Single((await gateway.GetOrderBookAsync(symbol, token)).Value!.Bids).Quantity);
+        Assert.Equal(2, server.CountRequests("/api/v5/public/instruments"));
+
+        static string Instrument(string contractValue) =>
+            $"{{\"code\":\"0\",\"msg\":\"\",\"data\":[{{\"instType\":\"SWAP\",\"instId\":\"REBASED-USDT-SWAP\",\"settleCcy\":\"USDT\",\"ctVal\":\"{contractValue}\",\"ctType\":\"linear\",\"expTime\":\"\",\"state\":\"live\"}}]}}";
+    }
+
     private static StubHttpServer CreateServer()
     {
         var server = new StubHttpServer();

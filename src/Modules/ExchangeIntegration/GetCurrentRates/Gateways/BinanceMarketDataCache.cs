@@ -7,7 +7,7 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 internal readonly record struct BinanceFundingInfo(int IntervalHours, decimal? Cap, decimal? Floor);
 
 /// <summary>
-/// Binance data kept between 5-second cycles; the gateway itself is created per cycle.
+/// Binance data kept between collection cycles; the gateway itself is created per cycle.
 /// <list type="bullet">
 /// <item>Liquidity is too heavy to read every cycle (request weight limit 2400 a minute per IP).
 /// Open interest comes one symbol per request: a batch of the oldest symbols is refreshed in the
@@ -20,13 +20,13 @@ internal readonly record struct BinanceFundingInfo(int IntervalHours, decimal? C
 /// </summary>
 internal sealed class BinanceMarketDataCache(TimeProvider timeProvider, ILogger<BinanceMarketDataCache> logger)
 {
-    /// <summary>Symbols refreshed per cycle: weight 20, about 240 a minute with 5-second cycles.</summary>
+    /// <summary>Symbols refreshed per cycle: weight 20, about 400 a minute with 3-second cycles.</summary>
     internal const int BatchSize = 20;
     internal static readonly TimeSpan VolumeMaxAge = TimeSpan.FromMinutes(1);
     internal static readonly TimeSpan FundingInfoMaxAge = TimeSpan.FromHours(1);
     private const int Parallelism = 4;
 
-    private readonly ConcurrentDictionary<string, (decimal Coins, DateTimeOffset UpdatedOnUtc)> _values =
+    private readonly ConcurrentDictionary<string, (decimal? Coins, DateTimeOffset TriedOnUtc)> _values =
         new(StringComparer.OrdinalIgnoreCase);
     private int _refreshing;
     private readonly SemaphoreSlim _volumeLock = new(1, 1);
@@ -38,27 +38,41 @@ internal sealed class BinanceMarketDataCache(TimeProvider timeProvider, ILogger<
 
     /// <summary>
     /// Starts refreshing the symbols never read or read longest ago, unless a refresh is already running.
-    /// Does not wait for it: the values appear in later cycles.
+    /// Does not wait for it: the values appear in later cycles. A symbol that failed keeps its last value and
+    /// goes to the end of the queue like the others, so failing symbols do not hold up the rest.
     /// </summary>
-    public void StartRefresh(IEnumerable<string> symbols, Func<string, CancellationToken, Task<decimal?>> fetch)
+    public void StartRefresh(IEnumerable<string> symbols, Func<string, CancellationToken, Task<decimal>> fetch)
     {
         if (Interlocked.CompareExchange(ref _refreshing, 1, 0) != 0)
             return;
 
-        var batch = SelectBatch(symbols);
         _ = Task.Run(async () =>
         {
+            var failures = new ConcurrentQueue<Exception>();
             try
             {
+                var batch = SelectBatch(symbols);
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
                 await Parallel.ForEachAsync(
                     batch,
                     new ParallelOptions { MaxDegreeOfParallelism = Parallelism, CancellationToken = timeout.Token },
                     async (symbol, token) =>
                     {
-                        if (await fetch(symbol, token) is { } coins)
-                            _values[symbol] = (coins, timeProvider.GetUtcNow());
+                        var coins = Get(symbol);
+                        try
+                        {
+                            coins = await fetch(symbol, token);
+                        }
+                        catch (Exception exception) when (!token.IsCancellationRequested)
+                        {
+                            failures.Enqueue(exception);
+                        }
+                        _values[symbol] = (coins, timeProvider.GetUtcNow());
                     });
+                if (failures.TryPeek(out var first))
+                    logger.LogWarning(
+                        "Binance open interest failed for {Failed} of {Symbols} symbols: {Reason}",
+                        failures.Count, batch.Count, ExchangeFailure.From(first, _ => false).Reason);
             }
             catch (Exception exception)
             {
@@ -122,7 +136,7 @@ internal sealed class BinanceMarketDataCache(TimeProvider timeProvider, ILogger<
     internal IReadOnlyList<string> SelectBatch(IEnumerable<string> symbols) =>
         symbols
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(symbol => _values.TryGetValue(symbol, out var value) ? value.UpdatedOnUtc : DateTimeOffset.MinValue)
+            .OrderBy(symbol => _values.TryGetValue(symbol, out var value) ? value.TriedOnUtc : DateTimeOffset.MinValue)
             .ThenBy(symbol => symbol, StringComparer.OrdinalIgnoreCase)
             .Take(BatchSize)
             .ToArray();

@@ -7,7 +7,10 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal sealed partial class OkxExchangeGateway
 {
-    /// <summary>Coins per contract by instrument; a contract's size does not change while it is listed.</summary>
+    /// <summary>
+    /// Coins per contract by instrument, updated by every read of the swap list: a rebase may change the size
+    /// of a listed contract. Asked for separately only when the list has not been read yet.
+    /// </summary>
     private static readonly ConcurrentDictionary<string, decimal> ContractValues = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The most OKX gives in one request.</summary>

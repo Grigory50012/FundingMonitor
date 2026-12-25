@@ -16,7 +16,7 @@ internal readonly record struct InstrumentStatus(
     AssetType AssetType = AssetType.Crypto);
 
 /// <summary>
-/// Instrument lists kept between 5-second cycles; the gateways themselves are created per cycle.
+/// Instrument lists kept between collection cycles; the gateways themselves are created per cycle.
 /// A list is large (Binance about 1 MB) and changes rarely, so it is read again only after
 /// <see cref="RefreshInterval"/>. When a read fails, the last list is reused for up to
 /// <see cref="MaxAge"/>; after that the catalog is unknown and no symbol is dropped or marked.

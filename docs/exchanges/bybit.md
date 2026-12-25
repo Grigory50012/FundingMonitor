@@ -35,6 +35,7 @@ V5 API, категория `linear`, SDK Bybit.Net 7.8.0. Как это испо
 ## Стакан
 
 - `GET /v5/market/orderbook` для `linear` — до 1000 уровней на сторону; цена запроса не зависит от глубины.
+- На неизвестный символ стакан и история отвечают HTTP 200 и кодом 10001 `params error: Symbol Invalid` (проверено 26.12, NOPEXUSDT).
 
 ## Цены TradFi
 
