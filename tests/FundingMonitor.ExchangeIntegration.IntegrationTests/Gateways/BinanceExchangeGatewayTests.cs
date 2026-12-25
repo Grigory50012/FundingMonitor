@@ -5,9 +5,11 @@ using Binance.Net.Clients;
 using Binance.Net.Objects.Options;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.ExchangeIntegration.Gateways;
+using FundingMonitor.ExchangeIntegration.IntegrationTests.Infrastructure;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace FundingMonitor.ExchangeIntegration.IntegrationTests.Gateways;
@@ -56,7 +58,7 @@ public sealed class BinanceExchangeGatewayTests
     {
         await using var server = CreateServer();
         ConfigureCurrent(server);
-        var cache = new BinanceMarketDataCache(new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
+        var cache = new BinanceMarketDataCache(new FakeTimeProvider(GatewayAssertions.ObservedOnUtc),
             NullLogger<BinanceMarketDataCache>.Instance);
         var gateway = CreateGateway(server, cache: cache);
 
@@ -66,18 +68,6 @@ public sealed class BinanceExchangeGatewayTests
         // ticker/24hr costs weight 40 of Binance's 2400 a minute; the second cycle uses the cached volume.
         Assert.Single(server.Requests, path => path.StartsWith("/fapi/v1/ticker/24hr", StringComparison.Ordinal));
         Assert.Equal(5000m, Assert.Single(second.Value!).Volume24hUsd);
-    }
-
-    [Fact]
-    public void OpenInterestCache_RefreshesNeverReadSymbolsFirst_InBatches()
-    {
-        var cache = new BinanceMarketDataCache(TimeProvider.System, NullLogger<BinanceMarketDataCache>.Instance);
-        var symbols = Enumerable.Range(0, BinanceMarketDataCache.BatchSize + 5).Select(index => $"S{index:D3}USDT").ToArray();
-
-        var batch = cache.SelectBatch(symbols.Concat(symbols));
-
-        Assert.Equal(BinanceMarketDataCache.BatchSize, batch.Count);
-        Assert.Equal(symbols.Take(BinanceMarketDataCache.BatchSize), batch);
     }
 
     [Fact]
@@ -139,7 +129,7 @@ public sealed class BinanceExchangeGatewayTests
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, "{\"code\":-2015,\"msg\":\"Invalid API-key\"}", "Exchange.Authentication")]
     [InlineData(HttpStatusCode.Forbidden, "{\"code\":0,\"msg\":\"Service unavailable from a restricted location\"}", "Exchange.GeoRestricted")]
-    public async Task GetHistoricalRatesAsync_StableHttpFailure_PreservesCodeAndUnavailableType(
+    public async Task GetHistoricalRatesAsync_HttpFailure_ReturnsStableCode(
         HttpStatusCode status, string payload, string expectedCode)
     {
         await using var server = CreateServer();
@@ -160,19 +150,19 @@ public sealed class BinanceExchangeGatewayTests
     {
         await using var server = CreateServer();
         ConfigureCurrent(server);
-        var time = new MutableTimeProvider(GatewayAssertions.ObservedOnUtc);
+        var time = new FakeTimeProvider(GatewayAssertions.ObservedOnUtc);
         var cache = new BinanceMarketDataCache(time, NullLogger<BinanceMarketDataCache>.Instance);
         var gateway = CreateGateway(server, cache: cache);
         var token = TestContext.Current.CancellationToken;
         Assert.Single((await gateway.GetCurrentRatesAsync(token)).Value!);
 
         server.Respond("/fapi/v1/fundingInfo", "[]", HttpStatusCode.ServiceUnavailable);
-        time.Now += TimeSpan.FromMinutes(30);
+        time.Advance(TimeSpan.FromMinutes(30));
         var rate = Assert.Single((await gateway.GetCurrentRatesAsync(token)).Value!);
         Assert.Equal(8, rate.FundingIntervalHours);
         Assert.Equal(0.01m, rate.FundingRateCap);
 
-        time.Now += BinanceMarketDataCache.FundingInfoMaxAge;
+        time.Advance(BinanceMarketDataCache.FundingInfoMaxAge);
         Assert.Empty((await gateway.GetCurrentRatesAsync(token)).Value!);
     }
 
@@ -255,7 +245,7 @@ public sealed class BinanceExchangeGatewayTests
     {
         await using var server = CreateServer();
         ConfigureCurrent(server);
-        var time = new MutableTimeProvider(GatewayAssertions.ObservedOnUtc);
+        var time = new FakeTimeProvider(GatewayAssertions.ObservedOnUtc);
         var instruments = new InstrumentCatalogCache(time, NullLogger<InstrumentCatalogCache>.Instance);
         var token = TestContext.Current.CancellationToken;
 
@@ -263,7 +253,7 @@ public sealed class BinanceExchangeGatewayTests
         await CreateGateway(server, instruments: instruments).GetCurrentRatesAsync(token);
         Assert.Equal(1, server.CountRequests("/fapi/v1/exchangeInfo"));
 
-        time.Now += InstrumentCatalogCache.RefreshInterval;
+        time.Advance(InstrumentCatalogCache.RefreshInterval);
         await CreateGateway(server, instruments: instruments).GetCurrentRatesAsync(token);
         Assert.Equal(2, server.CountRequests("/fapi/v1/exchangeInfo"));
     }
@@ -282,14 +272,8 @@ public sealed class BinanceExchangeGatewayTests
         Assert.DoesNotContain(LogLevel.Warning, logger.Levels);
     }
 
-    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     [Fact]
-    public async Task Partial_current_failure_emits_one_warning()
+    public async Task GetCurrentRatesAsync_FundingInfoFails_LogsOneWarning()
     {
         await using var server = CreateServer();
         ConfigureCurrent(server);
@@ -298,6 +282,7 @@ public sealed class BinanceExchangeGatewayTests
         await CreateGateway(server, logger).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
         Assert.Single(logger.Levels, level => level == LogLevel.Warning);
     }
+
     [Fact]
     public async Task GetOrderBookAsync_ValidPayload_SortsFromBestPriceAndDropsEmptyLevels()
     {
@@ -372,7 +357,7 @@ public sealed class BinanceExchangeGatewayTests
             client,
             cache ?? new BinanceMarketDataCache(TimeProvider.System, NullLogger<BinanceMarketDataCache>.Instance),
             instruments ?? new InstrumentCatalogCache(TimeProvider.System, NullLogger<InstrumentCatalogCache>.Instance),
-            new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
+            new FakeTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? NullLogger<BinanceExchangeGateway>.Instance);
     }
 }

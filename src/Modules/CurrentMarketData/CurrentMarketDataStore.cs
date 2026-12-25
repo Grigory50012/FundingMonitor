@@ -62,9 +62,6 @@ internal sealed class CurrentMarketDataStore(
             .ToHashSet();
     }
 
-    /// <summary>Forgets every quote; integration tests start each test from an empty store.</summary>
-    internal void Clear() => _exchanges.Clear();
-
     private DateTimeOffset Cutoff() =>
         timeProvider.GetUtcNow().AddMinutes(-options.Value.DeactivateMissingAfterMinutes);
 }

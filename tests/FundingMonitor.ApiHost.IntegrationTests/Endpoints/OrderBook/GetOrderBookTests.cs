@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using FundingMonitor.ApiHost.IntegrationTests.Infrastructure;
 using FundingMonitor.CurrentMarketData.GetOrderBook;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.SharedKernel;

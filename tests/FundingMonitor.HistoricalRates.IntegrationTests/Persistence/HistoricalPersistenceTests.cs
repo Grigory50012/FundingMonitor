@@ -11,12 +11,15 @@ using Xunit;
 namespace FundingMonitor.HistoricalRates.IntegrationTests.Persistence;
 
 [Collection("HistoricalRatesPostgreSql")]
-public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture fixture)
+public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture fixture) : IAsyncLifetime
 {
+    public async ValueTask InitializeAsync() => await fixture.ResetAsync();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
     [Fact]
     public async Task RepeatedFundingPoint_UpsertsOneRow()
     {
-        await fixture.ResetAsync();
         var fundingPoint = TestHistory.BtcPoint;
         var market = new CountingExchangeMarketDataModule([fundingPoint]);
         await using var scope = await fixture.CreateScopeAsync(market);
@@ -34,7 +37,6 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     [Fact]
     public async Task LatestPayments_ReturnTheNewestPaymentOfEachContract()
     {
-        await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
         var repository = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -64,7 +66,6 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     [Fact]
     public async Task ConcurrentCollections_UpsertOneRow()
     {
-        await fixture.ResetAsync();
         var fundingPoint = TestHistory.BtcPoint;
         await using var first = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([fundingPoint]));
         await using var second = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([fundingPoint]));
@@ -82,7 +83,6 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     [Fact]
     public async Task InvalidPointInBatch_RollsBackOtherPointUpdates()
     {
-        await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([TestHistory.BtcPoint]));
         var repository = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
         var point = TestHistory.BtcPoint;
@@ -101,7 +101,6 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     [Fact]
     public async Task ChangedFundingPoint_UpdatesExistingRow()
     {
-        await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
         var store = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
         var point = TestHistory.BtcPoint;
@@ -117,7 +116,6 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     [Fact]
     public async Task SpecialFlagOfStoredPoint_IsUpdatedAndRead()
     {
-        await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
         var store = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
         var point = TestHistory.BtcPoint;
@@ -133,7 +131,6 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     [Fact]
     public async Task UnchangedFundingPoint_KeepsStoredRowUntouched()
     {
-        await fixture.ResetAsync();
         await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
         var store = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
         var point = TestHistory.BtcPoint;
@@ -145,10 +142,10 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
         var stored = Assert.Single(await verification.HistoricalFundingRates.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal(point.CollectedOnUtc, stored.CollectedOnUtc);
     }
+
     [Fact]
     public async Task Payments_AreReadInClosedWindowAcrossContracts()
     {
-        await fixture.ResetAsync();
         var since = new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero);
         var until = since.AddDays(1);
         await using (var seed = await fixture.CreateDbContextAsync())

@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using FundingMonitor.ApiHost.IntegrationTests.Infrastructure;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.HistoricalRates.GetHistory;
 using Microsoft.Extensions.DependencyInjection;

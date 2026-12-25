@@ -83,3 +83,4 @@ flowchart LR
 - [Спред по прошлым выплатам](../../../src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs) · [кэш истории](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryCache.cs) · [фоновая загрузка](../../../src/Modules/Arbitrage/FundingHistory/FundingHistoryRefreshService.cs)
 - [Расчёт фьючерсов](../../../src/Modules/Arbitrage/GetFuturesArbitrage/GetFuturesArbitrageHandler.cs)
 - [Список монет](../../../src/Modules/Arbitrage/GetArbitrageCoins/GetArbitrageCoinsHandler.cs)
+- [Тесты модуля](../../../tests/FundingMonitor.Arbitrage.UnitTests) (папки повторяют срезы) · [тесты эндпоинтов](../../../tests/FundingMonitor.ApiHost.IntegrationTests/Endpoints/Arbitrage/GetArbitrageTests.cs)

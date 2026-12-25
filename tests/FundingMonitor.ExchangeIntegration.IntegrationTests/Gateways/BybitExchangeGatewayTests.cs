@@ -5,8 +5,10 @@ using Bybit.Net.Clients;
 using Bybit.Net.Objects.Options;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.ExchangeIntegration.Gateways;
+using FundingMonitor.ExchangeIntegration.IntegrationTests.Infrastructure;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace FundingMonitor.ExchangeIntegration.IntegrationTests.Gateways;
@@ -181,7 +183,7 @@ public sealed class BybitExchangeGatewayTests
     [InlineData(200, "{\"retCode\":10006,\"retMsg\":\"Limit reached\",\"result\":{}}", "Exchange.RateLimited")]
     [InlineData(200, "not-json-private-body", "Exchange.InvalidResponse")]
     [InlineData(503, "Service unavailable", "Exchange.UpstreamUnavailable")]
-    public async Task Failure_preserves_diagnostics_without_exposing_response_body(int status, string body, string expected)
+    public async Task GetCurrentRatesAsync_Failure_ReturnsStableCodeWithoutExposingResponseBody(int status, string body, string expected)
     {
         await using var server = CreateServer();
         server.Respond("/v5/market/tickers", body, (HttpStatusCode)status);
@@ -249,7 +251,7 @@ public sealed class BybitExchangeGatewayTests
             client,
             new InstrumentCatalogCache(TimeProvider.System, new TestLogger<InstrumentCatalogCache>()),
             new BybitForecastHold(),
-            new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
+            new FakeTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? new TestLogger<BybitExchangeGateway>());
     }
 }

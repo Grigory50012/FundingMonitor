@@ -2,8 +2,10 @@ using Microsoft.Extensions.Logging;
 using System.Net;
 using FundingMonitor.ExchangeIntegration.Contracts;
 using FundingMonitor.ExchangeIntegration.Gateways;
+using FundingMonitor.ExchangeIntegration.IntegrationTests.Infrastructure;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using OKX.Net;
 using OKX.Net.Clients;
 using OKX.Net.Objects.Options;
@@ -222,7 +224,7 @@ public sealed class OkxExchangeGatewayTests
 
         return new OkxExchangeGateway(
             client,
-            new FixedTimeProvider(GatewayAssertions.ObservedOnUtc),
+            new FakeTimeProvider(GatewayAssertions.ObservedOnUtc),
             logger ?? new TestLogger<OkxExchangeGateway>());
     }
 }

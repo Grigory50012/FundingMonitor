@@ -1,9 +1,7 @@
-using FundingMonitor.CurrentMarketData;
-using FundingMonitor.ExchangeIntegration.Contracts;
-using Microsoft.Extensions.DependencyInjection;
 using FundingMonitor.DatabaseMigrator;
 using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.Positions.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -45,22 +43,5 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         await _container.DisposeAsync();
     }
 
-    public Task ResetAsync()
-    {
-        Factory.Services.GetRequiredService<CurrentMarketDataStore>().Clear();
-        return _resetter.ResetAsync();
-    }
-
-    internal Task SeedAsync(params CurrentRateSnapshot[] rates)
-    {
-        Seed(Factory.Services, rates);
-        return Task.CompletedTask;
-    }
-
-    internal static void Seed(IServiceProvider services, params CurrentRateSnapshot[] rates)
-    {
-        var store = services.GetRequiredService<CurrentMarketDataStore>();
-        foreach (var exchange in rates.GroupBy(rate => rate.Exchange))
-            store.Store(exchange.Key, exchange.ToArray());
-    }
+    public Task ResetAsync() => _resetter.ResetAsync();
 }

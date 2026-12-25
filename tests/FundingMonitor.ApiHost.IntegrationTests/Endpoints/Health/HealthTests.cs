@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using FundingMonitor.ApiHost.IntegrationTests.Infrastructure;
 using Xunit;
 
 namespace FundingMonitor.ApiHost.IntegrationTests.Endpoints.Health;

@@ -11,13 +11,6 @@ namespace FundingMonitor.ArchitectureTests;
 
 internal static class ArchitectureGuard
 {
-    private const string ArbitrageAssembly = "FundingMonitor.Arbitrage";
-    private const string CurrentMarketDataAssembly = "FundingMonitor.CurrentMarketData";
-    private const string HistoricalRatesAssembly = "FundingMonitor.HistoricalRates";
-    private const string PositionsAssembly = "FundingMonitor.Positions";
-    private const string CoinIconsAssembly = "FundingMonitor.CoinIcons";
-    private const string ExchangeIntegrationAssembly = "FundingMonitor.ExchangeIntegration";
-    private const string ExchangeIntegrationContracts = "FundingMonitor.ExchangeIntegration.Contracts";
     // The host surface is deliberately closed. New types require review.
     private static readonly HashSet<string> HostTypes =
     [
@@ -27,6 +20,9 @@ internal static class ArchitectureGuard
         "Program", "FundingMonitor.ApiHost.Shared.Middleware.ExceptionHandlingMiddleware",
         "FundingMonitor.ApiHost.Shared.Health.HealthResponseWriter"
     ];
+
+    // current_rates was dropped (ADR 0015); no query may bring it back.
+    private static readonly string[] KnownSchemas = [.. ModuleRules.OwnedSchemas.Values, "current_rates"];
 
     public static IReadOnlyList<string> CheckAssembly(byte[] assembly)
     {
@@ -47,7 +43,7 @@ internal static class ArchitectureGuard
             var name = metadata.GetString(type.Name);
             if (name.StartsWith('<')) continue; // Compiler-generated closures and async state machines.
             var fullName = FullName(metadata, handle);
-            if (owner == "FundingMonitor.ApiHost" && !HostTypes.Contains(fullName))
+            if (owner == ModuleRules.ApiHost && !HostTypes.Contains(fullName))
                 failures.Add($"{fullName}: host surface contains business or unreviewed types");
         }
         return failures;
@@ -64,58 +60,13 @@ internal static class ArchitectureGuard
 
     private static string? ReferenceViolation(string owner, string target)
     {
-        var isContracts = owner.EndsWith(".Contracts", StringComparison.Ordinal);
-        if (isContracts && target.StartsWith("FundingMonitor.", StringComparison.Ordinal) &&
-            target != "FundingMonitor.SharedKernel")
-            return "foreign module dependency outside the approved matrix";
-        if (isContracts || owner == "FundingMonitor.SharedKernel")
-        {
-            if (target != "FundingMonitor.SharedKernel" && target != "netstandard" && target != "mscorlib"
-                && !target.StartsWith("System.", StringComparison.Ordinal) && target != "System")
-                return "framework or external dependency in contracts/kernel";
-        }
-        if (!target.StartsWith("FundingMonitor.", StringComparison.Ordinal)) return null;
-        if (owner == ExchangeIntegrationAssembly)
-            return target is ExchangeIntegrationContracts or "FundingMonitor.SharedKernel"
-                ? null : "foreign module dependency outside the approved matrix";
-        if (target == ExchangeIntegrationAssembly)
-            return owner == "FundingMonitor.ApiHost"
-                ? null : "only the host may reference the ExchangeIntegration module";
-        if (owner == ArbitrageAssembly)
-            return target is "FundingMonitor.SharedKernel" or "FundingMonitor.CurrentMarketData.Contracts"
-                or "FundingMonitor.HistoricalRates.Contracts"
-                ? null : "foreign module dependency outside the approved matrix";
-        if (target == ArbitrageAssembly)
-            return owner == "FundingMonitor.ApiHost"
-                ? null : "only the host may reference the Arbitrage module";
-        if (owner == CurrentMarketDataAssembly)
-            return target is "FundingMonitor.CurrentMarketData.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
-                or "FundingMonitor.SharedKernel"
-                ? null : "foreign module dependency outside the approved matrix";
-        if (target == CurrentMarketDataAssembly)
-            return owner == "FundingMonitor.ApiHost"
-                ? null : "foreign module dependency on CurrentMarketData implementation";
-        if (owner == HistoricalRatesAssembly)
-            return target is "FundingMonitor.CurrentMarketData.Contracts" or "FundingMonitor.ExchangeIntegration.Contracts"
-                or "FundingMonitor.HistoricalRates.Contracts"
-                or "FundingMonitor.SharedKernel"
-                ? null : "foreign module dependency outside the approved matrix";
-        if (target == HistoricalRatesAssembly)
-            return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
-                ? null : "foreign module dependency on HistoricalRates implementation";
-        if (owner == PositionsAssembly)
-            return target == "FundingMonitor.SharedKernel"
-                ? null : "foreign module dependency outside the approved matrix";
-        if (target == PositionsAssembly)
-            return owner is "FundingMonitor.ApiHost" or "FundingMonitor.DatabaseMigrator"
-                ? null : "foreign module dependency on Positions implementation";
-        if (owner == CoinIconsAssembly)
-            return target == "FundingMonitor.SharedKernel"
-                ? null : "foreign module dependency outside the approved matrix";
-        if (target == CoinIconsAssembly)
-            return owner == "FundingMonitor.ApiHost"
-                ? null : "foreign module dependency on CoinIcons implementation";
-        return owner == "FundingMonitor.ApiHost" ? "host surface may only use module composition roots" : null;
+        if (target.StartsWith("FundingMonitor.", StringComparison.Ordinal))
+            return ModuleRules.AllowedReferences.TryGetValue(owner, out var allowed) && allowed.Contains(target)
+                ? null : "dependency outside the approved matrix";
+        if (!owner.EndsWith(".Contracts", StringComparison.Ordinal) && owner != ModuleRules.SharedKernel)
+            return null;
+        return target is "netstandard" or "mscorlib" or "System" || target.StartsWith("System.", StringComparison.Ordinal)
+            ? null : "framework or external dependency in contracts/kernel";
     }
 
     public static IReadOnlyList<string> CheckSql(string source, string ownedSchema)
@@ -135,7 +86,7 @@ internal static class ArchitectureGuard
                          "\\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\\s+(?:\"(?<schema>[^\"]+)\"|(?<schema>\\w+))\\s*\\.", RegexOptions.IgnoreCase))
                 if (!string.Equals(match.Groups["schema"].Value, ownedSchema, StringComparison.Ordinal))
                     failures.Add($"SQL accesses foreign schema {match.Groups["schema"].Value}");
-            foreach (var knownSchema in new[] { "current_rates", "historical_rates", "positions", "exchange_integration", "arbitrage" })
+            foreach (var knownSchema in KnownSchemas)
                 if (knownSchema != ownedSchema && Regex.IsMatch(sql, $@"\b{knownSchema}\b"))
                     failures.Add($"Literal references foreign schema {knownSchema}");
         }

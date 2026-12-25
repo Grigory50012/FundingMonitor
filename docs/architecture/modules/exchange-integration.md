@@ -168,7 +168,7 @@ Binance и OKX используют прямые методы SDK с обеим�
 - Запросы стакана по биржам — [Binance](../../../src/Modules/ExchangeIntegration/GetOrderBook/Gateways/BinanceExchangeGateway.OrderBook.cs), [Bybit](../../../src/Modules/ExchangeIntegration/GetOrderBook/Gateways/BybitExchangeGateway.OrderBook.cs), [OKX](../../../src/Modules/ExchangeIntegration/GetOrderBook/Gateways/OkxExchangeGateway.OrderBook.cs) (перевод контрактов в монеты).
 - [Шлюз и классификация ошибок](../../../src/Modules/ExchangeIntegration/Gateways/BaseExchangeGateway.cs)
 - [Каталог бирж, форматы символов и торговые ссылки](../../../src/FundingMonitor.SharedKernel/ExchangeCatalog.cs)
-- [Unit tests](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/ExchangeMarketDataModuleTests.cs) и [gateway integration tests](../../../tests/FundingMonitor.ExchangeIntegration.IntegrationTests/Gateways/GatewayAssertions.cs)
+- [Unit tests](../../../tests/FundingMonitor.ExchangeIntegration.UnitTests/ExchangeMarketDataModuleTests.cs) и [gateway integration tests](../../../tests/FundingMonitor.ExchangeIntegration.IntegrationTests/Gateways)
 
 Особенности API каждой биржи, проверенные на живых данных, собраны в [Особенностях бирж](../../exchanges/index.md).
 

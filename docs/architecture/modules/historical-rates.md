@@ -113,7 +113,7 @@ Backend не рассчитывает исторический APR. Frontend п�
 - [Repository и upsert](../../../src/Modules/HistoricalRates/Persistence/HistoricalRatesRepository.cs)
 - [Выдача истории](../../../src/Modules/HistoricalRates/GetHistory/HistoryController.cs)
 - [Проверка `/health` по базе](../../../src/Modules/HistoricalRates/CheckHealth/HistoryDatabaseHealthCheck.cs) (`history-database`): `Unhealthy`, если база истории не отвечает
-- [Очистка истории](../../../src/Modules/HistoricalRates/CleanupHistoricalRates/HistoricalRatesCleanupService.cs) и [тесты расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoricalRatesCleanupTests.cs)
-- Unit tests [расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoryCollectionScheduleTests.cs) и [цикла](../../../tests/FundingMonitor.HistoricalRates.UnitTests/HistoryCollectionBackgroundServiceTests.cs) и [integration tests](../../../tests/FundingMonitor.HistoricalRates.IntegrationTests/Persistence/HistoricalPersistenceTests.cs)
+- [Очистка истории](../../../src/Modules/HistoricalRates/CleanupHistoricalRates/HistoricalRatesCleanupService.cs) · тесты [расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/CleanupHistoricalRates/HistoricalRatesCleanupServiceTests.cs) и [удаления](../../../tests/FundingMonitor.HistoricalRates.IntegrationTests/CleanupHistoricalRates/HistoricalRatesCleanupServiceTests.cs)
+- Unit tests [расписания](../../../tests/FundingMonitor.HistoricalRates.UnitTests/CollectHistoricalRates/HistoryCollectionScheduleTests.cs) и [цикла](../../../tests/FundingMonitor.HistoricalRates.UnitTests/CollectHistoricalRates/HistoryCollectionBackgroundServiceTests.cs) и [integration tests](../../../tests/FundingMonitor.HistoricalRates.IntegrationTests/Persistence/HistoricalPersistenceTests.cs)
 
 См. также [сквозные сценарии](../scenarios.md), [схему БД](../../database-schema.md), [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).

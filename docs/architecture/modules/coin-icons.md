@@ -42,4 +42,4 @@
 ## Где смотреть код
 
 - [HTTP-вход](../../../src/Modules/CoinIcons/CoinIconsController.cs) · [выбор актива](../../../src/Modules/CoinIcons/CoinIconResolver.cs) · [кеш](../../../src/Modules/CoinIcons/CoinIconStore.cs) · [клиент CoinMarketCap](../../../src/Modules/CoinIcons/CoinMarketCap/CoinMarketCapClient.cs)
-- [Тесты](../../../tests/FundingMonitor.CoinIcons.UnitTests)
+- [Тесты модуля](../../../tests/FundingMonitor.CoinIcons.UnitTests) · [тесты эндпоинта](../../../tests/FundingMonitor.ApiHost.IntegrationTests/Endpoints/CoinIcons/GetCoinIconTests.cs)

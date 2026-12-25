@@ -89,7 +89,7 @@ sequenceDiagram
 - [Проверка `/health` по котировкам](../../../src/Modules/CurrentMarketData/CheckHealth/CurrentQuotesHealthCheck.cs) (`current-quotes`): `Degraded`, пока нет первых котировок или у одной из бирж нет свежих; `Unhealthy`, когда свежих нет ни у одной
 - [Формула APR](../../../src/FundingMonitor.SharedKernel/FundingApr.cs)
 - [Реализация межмодульного контракта](../../../src/Modules/CurrentMarketData/GetCurrentMarketData/CurrentMarketDataReader.cs)
-- [Эндпоинт стакана](../../../src/Modules/CurrentMarketData/GetOrderBook/OrderBookController.cs) и [кэш на секунду](../../../src/Modules/CurrentMarketData/GetOrderBook/OrderBookCache.cs), [проверки кэша](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/OrderBookCacheTests.cs)
-- [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentFundingRateCollectorTests.cs) и [чтения из хранилища](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CurrentMarketDataReaderTests.cs): сортировка, устаревание, пропавшие пары
+- [Эндпоинт стакана](../../../src/Modules/CurrentMarketData/GetOrderBook/OrderBookController.cs) и [кэш на секунду](../../../src/Modules/CurrentMarketData/GetOrderBook/OrderBookCache.cs), [проверки кэша](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/GetOrderBook/OrderBookCacheTests.cs)
+- [Проверки независимости циклов](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/CollectCurrentMarketData/CurrentFundingRateCollectorTests.cs) и [чтения из хранилища](../../../tests/FundingMonitor.CurrentMarketData.UnitTests/GetCurrentMarketData/CurrentMarketDataReaderTests.cs): сортировка, устаревание, пропавшие пары
 
 См. также [ADR 0015](../../adr/0015-current-market-data-in-memory.md) и [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).
