@@ -104,7 +104,7 @@ dotnet format                      # Автоисправление
 - **Скрипты**:
   ```bash
   npm run lint      # Проверка
-  npm test          # Тесты *Model.ts через node --test
+  npm test          # Тесты логики через node --test
   npm run build     # Сборка + проверка типов
   ```
 - **TypeScript**: `strict: true`, избегайте `any`
@@ -155,6 +155,8 @@ Backend использует отдельные модульные unit/integrat
 - Общие настройки тестовых проектов — в `tests/Directory.Build.props`.
 
 Во frontend обязательны `npm run lint`, `npm test` и `npm run build`. Добавляйте релевантные тесты вместе с изменением поведения.
+
+Тесты фронтенда (`frontend/FundingMonitor.Web/tests`) лежат так же, как файлы в `src`: `src/features/terminal/terminalModel.ts` проверяет `tests/features/terminal/terminalModel.test.mjs`. Исходники импортируются напрямую (`import … from "../../../src/….ts"`), в том числе файлы, которые импортируют другие: TypeScript для Node подключает `tests/support/typescript.mjs`. Один файл запускается так: `node --import ./tests/support/typescript.mjs --test tests/features/terminal/terminalModel.test.mjs`. Компоненты и хуки React тестами не покрыты.
 
 ---
 

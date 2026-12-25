@@ -12,7 +12,7 @@
 | `src/features/positions/PositionsTable.tsx` | Таблица открытых позиций в стиле таблицы арбитража: две строки на позицию |
 | `src/features/positions/ExitTerminal.tsx` | Терминал выхода: закрытие сейчас по стакану с комиссиями выхода, заметка, кнопки «Изменить», «Закрыть позицию», «Удалить» внизу |
 | `src/features/positions/PositionForm.tsx` | Форма добавления и правки; в терминале — в одну колонку (`compact`) |
-| `src/features/positions/positionsModel.ts` | Расчёты без runtime-импортов (тест `tests/positionsModel.test.mjs`): стоимость ног, P&L, спреды, неровный хедж, выплаты, закрытие по стакану (`exitPlan`); форма ↔ запрос; черновик из терминала входа |
+| `src/features/positions/positionsModel.ts` | Расчёты без runtime-импортов (тест `tests/features/positions/positionsModel.test.mjs`): стоимость ног, P&L, спреды, неровный хедж, выплаты, закрытие по стакану (`exitPlan`); форма ↔ запрос; черновик из терминала входа |
 | `src/features/positions/usePositions.ts`, `api/positionsApi.ts` | Позиции (`/Positions`), строки пар в направлении позиции (`/Arbitrage/funding/pair`), сохранение, закрытие, удаление |
 
 Страница позиции использует ту же историю, что анализ пары: `usePairHistory` и `PairHistorySection` из `src/widgets/pair-analysis` (вид и период графика — общие настройки). Момент входа (`entryAt` из `openedAtUtc`, вход в `usePairHistory`) отмечен на графике линией «вход»; тумблер «С входа» у периода показывает все виды графика только с момента входа (см. [HistoryPanel](HistoryPanel.md)).

@@ -14,7 +14,7 @@ frontend/FundingMonitor.Web/src/features/historical-rates/HistoryChartPanel.tsx
 | --- | --- |
 | `HistoryChartPanel.tsx` | Разметка графика Recharts: оси, линии и области вида, живые отрезки, подпись часового пояса |
 | `historyChartData.ts` | `buildHistoryChart` — всё, что график рисует в момент `now`: период и домен, ряды бирж и их интервалы, живые точки, спред, накопленное, средний спред, домен и тики оси Y, сообщение вместо пустого графика. Здесь же типы `HistoryChartView`, `CurrentFundingRate` |
-| `historyChartModel.ts` | Чистые функции без runtime-импортов (тест `tests/historyChartModel.test.mjs`): ряд ставок биржи, поиск выплаты и ближайшей точки под курсором, тики оси X, границы и знаки оси Y, ширина оси Y, время до выплаты, текст выплаты в подсказке (`paymentNote`); `filterHistoryByExchange` |
+| `historyChartModel.ts` | Чистые функции без runtime-импортов (тест `tests/features/historical-rates/historyChartModel.test.mjs`): ряд ставок биржи, поиск выплаты и ближайшей точки под курсором, тики оси X, границы и знаки оси Y, ширина оси Y, время до выплаты, текст выплаты в подсказке (`paymentNote`); `filterHistoryByExchange` |
 | `historyChartHover.tsx` | Точка, к которой прилипает курсор, и подсказка каждого вида |
 | `ChartHover.tsx` | Слежение за курсором, вертикальная линия и положение подсказки — общие для всех видов |
 | `ZeroSplitGradients.tsx` | Градиенты обводки и заливки, переходящие из зелёного в красный на нуле |
