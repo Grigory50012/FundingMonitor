@@ -70,6 +70,18 @@ public sealed class CurrentFundingRateCollectorTests
         Assert.True(Stored(store, "OKX"));
     }
 
+    [Fact]
+    public async Task CollectAsync_NoRates_CountsAsFailureAndStoresNothing()
+    {
+        var store = CreateStore();
+        var collector = new CurrentFundingRateCollector(
+            new StubMarketDataModule { Empty = true }, store, NullLogger<CurrentFundingRateCollector>.Instance);
+
+        Assert.Equal(0, await collector.CollectAsync(ExchangeId.Parse("OKX"), TestContext.Current.CancellationToken));
+
+        Assert.False(store.HasReceivedQuotes);
+    }
+
     private static CurrentMarketDataStore CreateStore() =>
         new(TimeProvider.System, Options.Create(new CurrentDataCollectionOptions()));
 
@@ -79,6 +91,7 @@ public sealed class CurrentFundingRateCollectorTests
     private sealed class StubMarketDataModule(bool holdOkx = false, Func<bool>? binanceStored = null) : IExchangeMarketDataModule
     {
         private int _binancePolls;
+        public bool Empty { get; init; }
         public TaskCompletionSource OkxWaiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<bool> SecondBinancePoll { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -98,6 +111,9 @@ public sealed class CurrentFundingRateCollectorTests
             if (exchange == ExchangeId.Parse("Bybit"))
                 return Result<IReadOnlyList<CurrentRateSnapshot>>.Failure(
                     new Error("Exchange.Timeout", "Exchange request timed out."));
+
+            if (Empty)
+                return Result<IReadOnlyList<CurrentRateSnapshot>>.Success([]);
 
             IReadOnlyList<CurrentRateSnapshot> result =
             [

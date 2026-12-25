@@ -10,7 +10,11 @@ internal sealed class CurrentFundingRateCollector(
     CurrentMarketDataStore store,
     ILogger<CurrentFundingRateCollector> logger)
 {
-    public async Task CollectAsync(ExchangeId exchange, CancellationToken cancellationToken)
+    /// <summary>
+    /// Stores the exchange's quotes and returns how many there are; 0 when the poll failed. An answer without
+    /// quotes is a failure too: storing it would look like the exchange had been working.
+    /// </summary>
+    public async Task<int> CollectAsync(ExchangeId exchange, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
         var response = await exchangeMarketData.GetCurrentRatesAsync(exchange, cancellationToken);
@@ -18,13 +22,19 @@ internal sealed class CurrentFundingRateCollector(
         {
             logger.LogDebug("[{Exchange}] Current-rate collection failed: {ErrorCode}",
                 exchange.Value, response.Error?.Code);
-            return;
+            return 0;
+        }
+        if (response.Value.Count == 0)
+        {
+            logger.LogWarning("[{Exchange}] The exchange returned no usable rates", exchange.Value);
+            return 0;
         }
 
         store.Store(exchange, response.Value);
-        logger.LogInformation(
+        logger.LogDebug(
             "[{Exchange}] Current-rate cycle completed: {Rates} rates in {DurationMs} ms",
             exchange.Value, response.Value.Count,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        return response.Value.Count;
     }
 }
