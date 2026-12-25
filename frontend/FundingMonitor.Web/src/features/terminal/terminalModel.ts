@@ -1,6 +1,6 @@
 /**
  * Entry calculator of the terminal: what a pair costs to enter and exit and how fast funding pays it back.
- * Pure functions without runtime imports (tested with node --test).
+ * Pure functions (tested with node --test).
  */
 
 /** The fields of a funding arbitrage row the calculator needs. */

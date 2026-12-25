@@ -110,7 +110,7 @@ dotnet format                      # Автоисправление
 - **TypeScript**: `strict: true`, избегайте `any`
 - **Компоненты**: Functional + Hooks, именуйте `PascalCase`
 - **Структура**: `app`, `widgets`, `features`, `entities`, `shared`; хуки с префиксом `use` лежат рядом с фичей или виджетом, которые их используют
-- **Логика**: выносите в `*Model.ts` без runtime-импортов (допустим `import type`), чтобы `node --test` мог транспилировать файл напрямую
+- **Логика**: выносите из компонентов и хуков в `*Model.ts`: тестами покрыта только она
 - **API типы**: `npm run generate:api-types` обновляет `src/types/generated/api.ts` из работающего `https://localhost:5001/openapi/v1.json`; Axios client остаётся ручным
 
 ---
