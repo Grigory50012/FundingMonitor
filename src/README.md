@@ -37,8 +37,10 @@ API использует встроенный `Microsoft.AspNetCore.OpenApi`; и
 - `Modules/CurrentMarketData` — текущие ставки и их актуальность, котировки хранятся в памяти.
 - `Modules/HistoricalRates` — история выплат, схема `historical_rates`, цикл сбора с идемпотентным upsert и `HistoricalRates.Contracts` для других модулей.
 - `Modules/Arbitrage` — расчёт арбитража через `CurrentMarketData.Contracts` и `HistoricalRates.Contracts`, без persistence.
+- `Modules/Positions` — позиции, занесённые пользователем, схема `positions`; на другие модули не ссылается.
+- `Modules/CoinIcons` — иконки монет с CoinMarketCap, кеш на диске; на другие модули не ссылается.
 
-[`ExchangeIntegration`](../docs/architecture/modules/exchange-integration.md) и [`CurrentMarketData`](../docs/architecture/modules/current-market-data.md) содержат срезы в одном проекте реализации и отдельный проект контрактов. [`HistoricalRates`](../docs/architecture/modules/historical-rates.md) содержит четыре среза в одном проекте реализации и отдельный проект контрактов. [`Arbitrage`](../docs/architecture/modules/arbitrage.md) содержит один проект со срезами `GetFundingArbitrage` и `GetFuturesArbitrage`. Архитектурные тесты проверяют межмодульные зависимости.
+[`ExchangeIntegration`](../docs/architecture/modules/exchange-integration.md) и [`CurrentMarketData`](../docs/architecture/modules/current-market-data.md) содержат срезы в одном проекте реализации и отдельный проект контрактов. [`HistoricalRates`](../docs/architecture/modules/historical-rates.md) содержит срезы сбора, очистки, выдачи истории и проверки состояния в одном проекте реализации и отдельный проект контрактов. [`Arbitrage`](../docs/architecture/modules/arbitrage.md) содержит один проект со срезами `GetFundingArbitrage`, `GetFuturesArbitrage` и `GetArbitrageCoins`. [`Positions`](../docs/architecture/modules/positions.md) и [`CoinIcons`](../docs/architecture/modules/coin-icons.md) — по одному проекту без контрактов. Архитектурные тесты проверяют межмодульные зависимости.
 
 Подробнее: [ADR 0012](../docs/adr/0012-strict-modular-monolith.md).
 

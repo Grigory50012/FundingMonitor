@@ -9,7 +9,7 @@ Usage:
 Stdlib only. Ports of:
   backend  src/Modules/Arbitrage/FundingHistory/HistoricalSpreadCalculator.cs
   frontend src/features/historical-rates/aprStats.ts (calculateAprStats)
-           src/widgets/dashboard/DashboardPage.tsx (averageSpread)
+           src/widgets/pair-analysis/pairAnalysisModel.ts (periodAverage)
            src/features/arbitrage/arbitrageTableModel.ts (pairSignals: streak, spike, NEW)
 Exit code: 0 all match, 1 mismatch found, 2 cannot run (API/DB unavailable, pair not found).
 """
@@ -57,9 +57,9 @@ def fetch_json(base: str, path: str, params: dict) -> object:
         return json.loads(response.read().decode())
 
 
-def db_payments(container: str, exchange: str, symbol: str, days: int) -> list[tuple[datetime, Decimal]]:
+def db_payments(container: str, exchange: str, symbol: str, days: int) -> list[tuple[datetime, Decimal, bool]]:
     sql = (
-        'SELECT to_char("FundingTime" AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.US\'), "FundingRate" '
+        'SELECT to_char("FundingTime" AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.US\'), "FundingRate", "IsSpecial" '
         'FROM historical_rates."HistoricalFundingRates" '
         f"WHERE \"Exchange\" = '{exchange.replace(chr(39), '')}' AND \"NormalizedSymbol\" = '{symbol.replace(chr(39), '')}' "
         f"AND \"FundingTime\" > now() - interval '{int(days)} days' ORDER BY \"FundingTime\""
@@ -70,8 +70,8 @@ def db_payments(container: str, exchange: str, symbol: str, days: int) -> list[t
     ).stdout
     rows = []
     for line in out.splitlines():
-        ts, rate = line.split("|")
-        rows.append((datetime.fromisoformat(ts).replace(tzinfo=timezone.utc), Decimal(rate)))
+        ts, rate, special = line.split("|")
+        rows.append((datetime.fromisoformat(ts).replace(tzinfo=timezone.utc), Decimal(rate), special == "t"))
     return rows
 
 
@@ -180,10 +180,10 @@ def backend_stats(short, long, now, short_interval, long_interval):
     }
 
 
-# ---------- frontend port: calculateAprStats + averageSpread + signals ----------
+# ---------- frontend port: calculateAprStats + periodAverage + signals ----------
 
 def apr_stats(payments, now):
-    """calculateAprStats for one exchange; now is floored to the minute like DashboardPage."""
+    """calculateAprStats for one exchange; now is floored to the minute like usePairHistory."""
     payments = [p for p in payments if p[0] <= now]
     if not payments:
         return {}
@@ -268,7 +268,7 @@ def legs(row):
 def verify(args, row, fetched_at):
     short_leg, long_leg = legs(row)
     report = {"pair": f"{row['symbol']} Short {short_leg['exchange']} ({short_leg['symbol']}) / Long {long_leg['exchange']} ({long_leg['symbol']})",
-              "checks": [], "mismatches": 0}
+              "checks": [], "mismatches": 0, "specialRates": []}
 
     def check(layer, name, expected, actual, tol=Decimal(0)):
         if expected is None or actual is None:
@@ -286,19 +286,21 @@ def verify(args, row, fetched_at):
     api_history = {}
     for leg in (short_leg, long_leg):
         db_rows = db_payments(args.container, leg["exchange"], leg["symbol"], 31)
-        payments[leg["exchange"]] = db_rows
+        # One-off rates for corporate events are not funding: FundingHistoryCache and usePairHistory drop them.
+        payments[leg["exchange"]] = [(t, r) for t, r, special in db_rows if not special]
+        report["specialRates"] += [f"{leg['exchange']} {t:%Y-%m-%d %H:%M} UTC {fmt(r * 100, 3)}%" for t, r, special in db_rows if special]
         frm = (fetched_at - 31 * DAY).strftime("%Y-%m-%dT%H:%M:%S")
         api_rows = fetch_json(args.api, "/api/v1/History", {"symbol": leg["symbol"], "exchanges": leg["exchange"], "from": frm})
         api_history[leg["exchange"]] = api_rows
-        api_set = {(parse_time(r["fundingTime"]).replace(microsecond=0), Decimal(str(r["fundingRate"]))) for r in api_rows}
-        db_set = {(t.replace(microsecond=0), r.normalize()) for t, r in db_rows if t > fetched_at - 31 * DAY}
-        api_set = {(t, r.normalize()) for t, r in api_set}
+        api_set = {(parse_time(r["fundingTime"]).replace(microsecond=0), Decimal(str(r["fundingRate"])), bool(r["isSpecial"])) for r in api_rows}
+        db_set = {(t.replace(microsecond=0), r.normalize(), s) for t, r, s in db_rows if t > fetched_at - 31 * DAY}
+        api_set = {(t, r.normalize(), s) for t, r, s in api_set}
         check("БД→API History", f"{leg['exchange']} {leg['symbol']}: выплат за 31 д", len(db_set), len(api_set))
         diff = db_set ^ api_set
         if diff:
             sample = sorted(diff)[:3]
             report["checks"].append({"layer": "БД→API History", "name": f"{leg['exchange']}: расходятся выплаты (пример)",
-                                     "db": str([(t.isoformat(), str(r)) for t, r in sample]), "other": f"{len(diff)} шт.", "ok": False})
+                                     "db": str([(t.isoformat(), str(r), "разовая" if s else "обычная") for t, r, s in sample]), "other": f"{len(diff)} шт.", "ok": False})
             report["mismatches"] += 1
 
     short_p, long_p = payments[short_leg["exchange"]], payments[long_leg["exchange"]]
@@ -383,6 +385,8 @@ def print_report(report, verbose=False):
         if verbose or not c["ok"]:
             mark = "OK " if c["ok"] else "XX "
             print(f"    {mark}[{c['layer']}] {c['name']}: БД={show(c['db'])}  другой слой={show(c['other'])}")
+    if report["specialRates"]:
+        print(f"\n  Разовые ставки, исключены из расчётов: {'; '.join(report['specialRates'])}")
     print("\n  Ожидается на экране (таблица APR под графиком; * — неполная история):")
     print(f"  {'период':9} {'Short':>12} {'Long':>12} {'Спред APR':>12} {'итого %':>10}")
     for r in report["ui"]["aprTable"]:

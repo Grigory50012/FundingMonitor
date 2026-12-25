@@ -8,6 +8,7 @@ import { join } from "node:path";
 const [repoRoot, inputPath] = process.argv.slice(2);
 const web = join(repoRoot, "frontend/FundingMonitor.Web/src/features");
 const { calculateAprStats } = await import(pathToFileURL(join(web, "historical-rates/aprStats.ts")).href);
+const { splitSpecialRates } = await import(pathToFileURL(join(web, "historical-rates/historyChartModel.ts")).href);
 const { orientShortFirst, pairSignals } = await import(pathToFileURL(join(web, "arbitrage/arbitrageTableModel.ts")).href);
 
 const PERIODS = [
@@ -16,8 +17,9 @@ const PERIODS = [
 ];
 
 const { row, history, nowMs } = JSON.parse(readFileSync(inputPath, "utf8"));
-const rows = Object.values(history).flat();
-// DashboardPage floors now to the minute before calling calculateAprStats.
+// usePairHistory leaves one-off special rates out of APR.
+const rows = splitSpecialRates(Object.values(history).flat()).regular;
+// usePairHistory floors now to the minute before calling calculateAprStats.
 const aprStats = calculateAprStats(rows, PERIODS, Math.floor(nowMs / 60_000) * 60_000);
 const signals = pairSignals(orientShortFirst(row)).map(({ key, text, tone }) => ({ key, text, tone }));
 console.log(JSON.stringify({ aprStats, signals }));

@@ -6,7 +6,7 @@ Docker Compose поднимает инфраструктуру; backend и front
 
 | Сервис | Порты | Назначение |
 | --- | --- | --- |
-| PostgreSQL 17 | `5432` | История выплат (schema `historical_rates`) |
+| PostgreSQL 17 | `5432` | История выплат (schema `historical_rates`) и позиции (schema `positions`) |
 
 ## Запуск
 
@@ -35,10 +35,11 @@ docker exec -it funding_monitor_db psql -U postgres -d funding_monitor
 
 ```sql
 \dt historical_rates.*
+\dt positions.*
 SELECT * FROM historical_rates."__EFMigrationsHistory" ORDER BY "MigrationId" DESC;
 ```
 
-В базе одна схема модуля — `historical_rates`; текущие котировки хранятся в памяти ApiHost. Миграции применяет только `DatabaseMigrator`; ApiHost не изменяет схему при старте.
+В базе две схемы модулей — `historical_rates` и `positions`, у каждой своя таблица `__EFMigrationsHistory`; текущие котировки хранятся в памяти ApiHost. Миграции применяет только `DatabaseMigrator`; ApiHost не изменяет схему при старте.
 
 ## Запуск backend и проверка
 

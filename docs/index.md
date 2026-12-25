@@ -37,8 +37,8 @@
 | --- | --- | --- |
 | GET | `/api/v1/History` | `symbol`, `exchanges?`, `from?` |
 | GET | `/api/v1/OrderBook` | `exchange`, `symbol` |
-| GET | `/api/v1/Arbitrage/funding` | `symbol?`, `exchanges?`, `minAprPercent?`, `maxAdversePriceSpreadPercent?`, `sameFundingIntervalOnly?`, `minVolume24hUsd?` |
-| GET | `/api/v1/Arbitrage/futures` | `symbol?`, `exchanges?`, `minPriceSpreadPercent?`, `maxAdverseAprPercent?`, `minVolume24hUsd?` |
+| GET | `/api/v1/Arbitrage/funding` | `symbol?`, `exchanges?`, `minAprPercent?`, `maxAdversePriceSpreadPercent?`, `sameFundingIntervalOnly?`, `minVolume24hUsd?`, `assetType?` |
+| GET | `/api/v1/Arbitrage/futures` | `symbol?`, `exchanges?`, `minPriceSpreadPercent?`, `maxAdverseAprPercent?`, `minVolume24hUsd?`, `assetType?` |
 | GET | `/api/v1/Arbitrage/coins` | none |
 | GET | `/api/v1/Arbitrage/funding/pair` | `symbol`, `shortExchange`, `longExchange`, `shortSymbol?`, `longSymbol?` |
 | GET | `/api/v1/Positions` | `status?` (`open` или `closed`) |

@@ -17,6 +17,8 @@ interface Props {
   /** Auto-refresh on and the cursor not over the table. */
   autoRefresh: boolean;
   onSelect: (row: ArbitrageRow) => void;
+  /** Last opened pair; its rows are highlighted. */
+  selected?: { symbol: string; short: string; long: string } | null;
   onUpdatedAt: (updatedAt: number) => void;
   onHoverChange: (hovered: boolean) => void;
 }

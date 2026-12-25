@@ -24,6 +24,7 @@ flowchart LR
     PO --> POS[(positions schema)]
     CI --> CMC[CoinMarketCap]
     Migrator[DatabaseMigrator] --> HRS
+    Migrator --> POS
 ```
 
 | Модуль | Ответственность | Состояние |
@@ -45,7 +46,7 @@ flowchart LR
 
 ## Данные и сбор истории
 
-В PostgreSQL хранится только история выплат: schema `historical_rates` принадлежит `HistoricalRates`. Текущие котировки `CurrentMarketData` держит в памяти процесса и восстанавливает за секунды после перезапуска ([ADR 0015](../adr/0015-current-market-data-in-memory.md)). Cross-schema queries, foreign keys и EF navigation properties между модулями запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; он же удаляет schema удалённых модулей. `ApiHost` не изменяет schema при запуске.
+В PostgreSQL хранятся история выплат и позиции: schema `historical_rates` принадлежит `HistoricalRates`, `positions` — `Positions`. Текущие котировки `CurrentMarketData` держит в памяти процесса и восстанавливает за секунды после перезапуска ([ADR 0015](../adr/0015-current-market-data-in-memory.md)). Cross-schema queries, foreign keys и EF navigation properties между модулями запрещены. Миграции применяет отдельный `FundingMonitor.DatabaseMigrator`; он же удаляет schema удалённых модулей. `ApiHost` не изменяет schema при запуске.
 
 Модули не обмениваются событиями и брокер не используется. `HistoricalRates` каждые 10 секунд читает активные контракты через `ICurrentMarketDataModule`, сравнивает последнюю наступившую выплату с последней сохранённой и собирает историю отставших контрактов; upsert по `(Exchange, NormalizedSymbol, FundingTime)` делает повторный сбор безопасным. Состояние сбора хранится в памяти и восстанавливается из истории при старте, поэтому запускается один экземпляр backend ([ADR 0014](../adr/0014-history-collection-loop-without-broker.md)).
 
@@ -58,6 +59,11 @@ flowchart LR
 | GET | `/api/v1/Arbitrage/funding` | Arbitrage |
 | GET | `/api/v1/Arbitrage/futures` | Arbitrage |
 | GET | `/api/v1/Arbitrage/coins` | Arbitrage |
+| GET | `/api/v1/Arbitrage/funding/pair` | Arbitrage |
+| GET, POST | `/api/v1/Positions` | Positions |
+| GET, PUT, DELETE | `/api/v1/Positions/{id}` | Positions |
+| POST | `/api/v1/Positions/{id}/close` | Positions |
+| GET | `/api/v1/Coins/{coin}/icon` | CoinIcons |
 | GET | `/health` | ApiHost; проверки HistoricalRates (база) и CurrentMarketData (котировки) |
 
 В Development доступны `/openapi/v1.json` и `/scalar`. Frontend отображает рассчитанные backend значения текущего APR, spread и freshness, а также выполняет клиентские фильтрацию и сортировку. `/api/v1/History` отдаёт сырые выплаты; APR истории за окна считает frontend.
