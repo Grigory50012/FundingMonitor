@@ -7,7 +7,7 @@ internal abstract partial class BaseExchangeGateway
 {
     protected CurrentRateSnapshot CreateCurrentRate(
         string exchangeSymbol,
-        decimal markPrice,
+        decimal? markPrice,
         decimal? fundingRate,
         DateTime? nextFundingTime,
         int? fundingIntervalHours,
@@ -23,7 +23,7 @@ internal abstract partial class BaseExchangeGateway
         return new(
             Exchange,
             ExchangeCatalog.NormalizeSymbol(Exchange, exchangeSymbol),
-            markPrice,
+            markPrice is > 0m ? markPrice : null,
             fundingRate,
             fundingIntervalHours,
             nextFundingTime is null ? null : AsUtc(nextFundingTime.Value),

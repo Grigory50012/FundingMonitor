@@ -46,16 +46,36 @@ public sealed class OrderBookCacheTests
         Assert.Equal(3, _module.Calls);
     }
 
+    [Fact]
+    public async Task SlowExchange_IsAnExchangeTimeout_NotACancellation()
+    {
+        var token = TestContext.Current.CancellationToken;
+        _module.Hangs = true;
+        var request = _cache.GetAsync(Bybit, Fight, token);
+        await _module.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+
+        _clock.Advance(OrderBookCache.RequestTimeout);
+        var result = await request.WaitAsync(TimeSpan.FromSeconds(5), token);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("Exchange.Timeout", result.Error!.Code);
+    }
+
     private sealed class CountingModule : IExchangeOrderBookModule
     {
         private int _calls;
         public int Calls => _calls;
+        public bool Hangs { get; set; }
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async Task<Result<OrderBookSnapshot>> GetOrderBookAsync(
             ExchangeId exchange, Symbol symbol, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _calls);
             await Task.Yield();
+            Started.TrySetResult();
+            if (Hangs)
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return Result<OrderBookSnapshot>.Success(new OrderBookSnapshot(exchange, symbol, [], [], DateTimeOffset.UnixEpoch));
         }
     }

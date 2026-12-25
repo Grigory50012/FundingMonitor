@@ -181,6 +181,11 @@ test("levels stay in contract units of each exchange", () => {
   close(result.up.takeProfit.price, 0.01 * (1 + 0.09 * 0.8 + 0.01), 9);
 });
 
+test("leverage outside 1–125 is marked invalid; an empty field is not", () => {
+  for (const value of ["0", "0,5", "126", "200", "abc", "-3"]) assert.equal(model.isLeverageInvalid(value), true, value);
+  for (const value of ["", " ", "1", "2,5", "125"]) assert.equal(model.isLeverageInvalid(value), false, value);
+});
+
 test("leverage outside 1–125 gives no protection; at 1x a short is liquidated only near a doubling", () => {
   assert.equal(model.calculateProtection(entry(), { leverage: 0.5 }), null);
   assert.equal(model.calculateProtection(entry(), { leverage: 200 }), null);

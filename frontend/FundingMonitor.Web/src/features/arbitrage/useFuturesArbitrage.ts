@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "../../shared/api/client";
+import { futuresRefreshOptions } from "./arbitrageRefreshOptions";
 import { useRefreshInterval } from "../refresh/useRefreshInterval";
 import type { components } from "../../types/generated/api";
 
@@ -11,5 +12,5 @@ export function useFuturesArbitrage(params: FuturesParams, enabled: boolean, aut
   const intervalMs = useRefreshInterval();
   return useQuery({ queryKey: ["arbitrage", "futures", params], enabled,
     queryFn: async ({ signal }) => (await apiClient.get<Row[]>("/Arbitrage/futures", { params, signal })).data,
-    refetchInterval: autoRefresh ? intervalMs : false, refetchOnWindowFocus: false });
+    ...futuresRefreshOptions(autoRefresh, intervalMs) });
 }

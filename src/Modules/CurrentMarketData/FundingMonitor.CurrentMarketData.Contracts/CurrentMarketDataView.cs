@@ -5,7 +5,7 @@ namespace FundingMonitor.CurrentMarketData.Contracts;
 public sealed record CurrentMarketDataView(
     ExchangeId Exchange,
     Symbol Symbol,
-    decimal MarkPrice,
+    decimal? MarkPrice,
     decimal? FundingRate,
     int? FundingIntervalHours,
     DateTimeOffset? NextFundingTime,

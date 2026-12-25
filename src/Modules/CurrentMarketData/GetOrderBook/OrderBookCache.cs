@@ -12,6 +12,7 @@ namespace FundingMonitor.CurrentMarketData.GetOrderBook;
 public sealed class OrderBookCache(IServiceScopeFactory scopeFactory, TimeProvider timeProvider)
 {
     internal static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentDictionary<(ExchangeId Exchange, Symbol Symbol), Entry> _entries = new();
 
@@ -34,8 +35,17 @@ public sealed class OrderBookCache(IServiceScopeFactory scopeFactory, TimeProvid
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var module = scope.ServiceProvider.GetRequiredService<IExchangeOrderBookModule>();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        return await module.GetOrderBookAsync(exchange, symbol, timeout.Token);
+        using var timeout = new CancellationTokenSource(RequestTimeout, timeProvider);
+        try
+        {
+            return await module.GetOrderBookAsync(exchange, symbol, timeout.Token);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            // The gateway sees our timeout as its caller giving up; for the page it is an exchange failure.
+            return Result<OrderBookSnapshot>.Failure(
+                new Error("Exchange.Timeout", "The exchange did not answer in time."));
+        }
     }
 
     private void RemoveExpired(DateTimeOffset now)

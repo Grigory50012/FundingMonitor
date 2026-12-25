@@ -304,6 +304,14 @@ export function parseAmount(value: string): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+/** Leverage the exchanges offer: 1–125. */
+const isLeverageAllowed = (leverage: number) => leverage >= 1 && leverage <= 125;
+
+/** The typed leverage is a mistake; an empty field is not, it is just not filled in yet. */
+export function isLeverageInvalid(value: string): boolean {
+  return value.trim() !== "" && !isLeverageAllowed(parseAmount(value) ?? 0);
+}
+
 /** «11 ч», «2,5 д»; null — «не окупается». */
 export function formatPayback(hours: number | null): string {
   if (hours == null) return "не окупается";
@@ -352,7 +360,7 @@ export type ProtectionResult = {
  */
 export function calculateProtection(entry: CalculatorResult, options: ProtectionOptions): ProtectionResult | null {
   const { leverage, maintenanceRate = 0.01, stopShare = 0.8, takeProfitGap = 0.01 } = options;
-  if (!(leverage >= 1) || leverage > 125) return null;
+  if (!isLeverageAllowed(leverage)) return null;
   const [short, long] = entry.legs;
   const liquidationMove = (role: "Short" | "Long") => {
     const move = Math.max(1 / leverage - maintenanceRate, 0);

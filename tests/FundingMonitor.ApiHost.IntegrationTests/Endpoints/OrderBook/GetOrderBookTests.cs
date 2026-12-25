@@ -42,6 +42,17 @@ public sealed class GetOrderBookTests(PostgreSqlFixture database) : IntegrationT
         Assert.Equal(expected, response.StatusCode);
     }
 
+    [Fact]
+    public async Task GetOrderBook_ExchangeTimeout_ReturnsBadGatewayWithTheCode()
+    {
+        using var client = CreateClient(Result<OrderBookSnapshot>.Failure(new Error("Exchange.Timeout", "Too slow")));
+
+        var response = await client.GetAsync("/api/v1/OrderBook?exchange=Bybit&symbol=FIGHT-USDT", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("Exchange.Timeout", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
     private HttpClient CreateClient(Result<OrderBookSnapshot> result) =>
         Fixture.Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {

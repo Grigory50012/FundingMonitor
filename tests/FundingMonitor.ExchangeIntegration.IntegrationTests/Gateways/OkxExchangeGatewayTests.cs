@@ -146,6 +146,25 @@ public sealed class OkxExchangeGatewayTests
         Assert.Equal(1000m, rate.OpenInterestUsd);
         Assert.Single(logger.Levels, level => level == LogLevel.Warning);
     }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[{\"instType\":\"SWAP\",\"instId\":\"BTC-USDT-SWAP\",\"markPx\":\"\",\"ts\":\"0\"}]")]
+    [InlineData("[{\"instType\":\"SWAP\",\"instId\":\"BTC-USDT-SWAP\",\"markPx\":\"0\",\"ts\":\"0\"}]")]
+    public async Task GetCurrentRatesAsync_NoMarkPrice_IsNullNotZero(string markPrices)
+    {
+        await using var server = CreateServer();
+        ConfigureCurrent(server);
+        server.Respond("/api/v5/public/mark-price", $"{{\"code\":\"0\",\"msg\":\"\",\"data\":{markPrices}}}");
+
+        var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.Error?.Code);
+        var rate = Assert.Single(result.Value!);
+        Assert.Null(rate.MarkPrice);
+        Assert.Equal(0.001m, rate.FundingRate);
+    }
+
     [Fact]
     public async Task GetOrderBookAsync_QuantityInContracts_IsConvertedToCoins()
     {

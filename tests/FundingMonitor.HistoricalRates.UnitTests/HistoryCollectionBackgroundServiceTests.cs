@@ -6,6 +6,7 @@ using FundingMonitor.HistoricalRates.Persistence;
 using FundingMonitor.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
@@ -83,6 +84,27 @@ public sealed class HistoryCollectionBackgroundServiceTests
         Assert.Equal(failing, Assert.Single(schedule.SelectDue(failing.Exchange, [failing, other])));
     }
 
+    [Theory]
+    [InlineData("Exchange.AccessDenied")]
+    [InlineData("Exchange.InvalidRequest")]
+    public async Task ContractFailingForOverAnHour_IsAWarning(string errorCode)
+    {
+        var failing = Contract("BTC-USDT", next: LastPayment.AddHours(8));
+        var other = Contract("ETH-USDT", next: LastPayment.AddHours(8));
+        var market = new Market { FailBinanceWith = errorCode, FailSymbol = failing.Symbol };
+        var store = new Store([]);
+        var logger = new LevelLogger();
+
+        await RunFirstPassAsync([failing, other], market, store, until: () => store.Writes.Count == 1, logger: logger,
+            prepare: (schedule, clock) =>
+            {
+                while (schedule.RecordFailure(failing) < HistoryCollectionSchedule.MaxRetryDelay) { }
+                clock.Advance(HistoryCollectionSchedule.MaxRetryDelay);
+            });
+
+        Assert.Contains("BTC-USDT", Assert.Single(logger.Warnings));
+    }
+
     [Fact]
     public async Task FailedStart_IsRetriedAtTheNextCheck()
     {
@@ -101,11 +123,15 @@ public sealed class HistoryCollectionBackgroundServiceTests
         Market market,
         Store store,
         Func<bool> until,
-        TimeSpan? advanceAfterStart = null)
+        TimeSpan? advanceAfterStart = null,
+        LevelLogger? logger = null,
+        Action<HistoryCollectionSchedule, FakeTimeProvider>? prepare = null)
     {
         var clock = new FakeTimeProvider(Now);
         var services = new ServiceCollection();
         services.AddLogging();
+        if (logger is not null)
+            services.AddSingleton<ILogger<HistoryCollectionBackgroundService>>(logger);
         services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton<IExchangeMarketDataModule>(market);
         services.AddSingleton<IHistoricalRatesRepository>(store);
@@ -115,6 +141,7 @@ public sealed class HistoryCollectionBackgroundServiceTests
         services.AddSingleton<HistoryCollectionSchedule>();
         services.AddSingleton<IHostedService, HistoryCollectionBackgroundService>();
         await using var provider = services.BuildServiceProvider();
+        prepare?.Invoke(provider.GetRequiredService<HistoryCollectionSchedule>(), clock);
         var service = provider.GetRequiredService<IHostedService>();
         var cancellationToken = TestContext.Current.CancellationToken;
 
@@ -133,6 +160,19 @@ public sealed class HistoryCollectionBackgroundServiceTests
         await service.StopAsync(cancellationToken);
         Assert.True(until(), "the first pass did not finish");
         return (provider.GetRequiredService<HistoryCollectionSchedule>(), clock);
+    }
+
+    private sealed class LevelLogger : ILogger<HistoryCollectionBackgroundService>
+    {
+        public ConcurrentQueue<string> Warnings { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+                Warnings.Enqueue(formatter(state, exception));
+        }
     }
 
     private sealed class CurrentMarketData(IReadOnlyList<CurrentMarketDataView> contracts) : ICurrentMarketDataModule

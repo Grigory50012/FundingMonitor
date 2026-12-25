@@ -135,9 +135,7 @@ internal sealed class HistoryCollectionBackgroundService(
                         var delay = schedule.RecordFailure(contract);
                         if (Interlocked.Increment(ref exchangeWideErrors) == 1)
                         {
-                            logger.LogDebug(
-                                "History for {Exchange} {Symbol} failed with {ErrorCode}; retrying in {RetryMinutes} min unless another contract confirms it",
-                                exchange.Value, contract.Symbol.Value, exception.Error.Code, delay.TotalMinutes);
+                            LogContractFailure(exception, contract, delay);
                             return;
                         }
                         // Only the confirming error pauses the exchange; the rest arrive while the pass stops.
@@ -157,14 +155,7 @@ internal sealed class HistoryCollectionBackgroundService(
                     {
                         Interlocked.Increment(ref failed);
                         var delay = schedule.RecordFailure(contract);
-                        if (delay >= HistoryCollectionSchedule.MaxRetryDelay)
-                            logger.LogWarning(exception,
-                                "History for {Exchange} {Symbol} has not been collected for over an hour",
-                                exchange.Value, contract.Symbol.Value);
-                        else
-                            logger.LogDebug(exception,
-                                "History for {Exchange} {Symbol} failed; retrying in {RetryMinutes} min",
-                                exchange.Value, contract.Symbol.Value, delay.TotalMinutes);
+                        LogContractFailure(exception, contract, delay);
                     }
                 });
         }
@@ -178,5 +169,18 @@ internal sealed class HistoryCollectionBackgroundService(
             "History pass for {Exchange}: {Due} due, {Collected} collected, {Unpublished} not yet published, {Failed} failed in {DurationMs} ms",
             exchange.Value, due.Count, collected, unpublished, failed,
             (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+
+    /// <summary>One failure is retried quietly; a contract whose delay has grown to the longest one needs attention.</summary>
+    private void LogContractFailure(Exception exception, CurrentMarketDataView contract, TimeSpan delay)
+    {
+        if (delay >= HistoryCollectionSchedule.MaxRetryDelay)
+            logger.LogWarning(exception,
+                "History for {Exchange} {Symbol} has not been collected for over an hour",
+                contract.Exchange.Value, contract.Symbol.Value);
+        else
+            logger.LogDebug(exception,
+                "History for {Exchange} {Symbol} failed; retrying in {RetryMinutes} min",
+                contract.Exchange.Value, contract.Symbol.Value, delay.TotalMinutes);
     }
 }

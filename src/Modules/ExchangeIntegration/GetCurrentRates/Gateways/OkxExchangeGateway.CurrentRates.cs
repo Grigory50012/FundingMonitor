@@ -37,7 +37,7 @@ internal sealed partial class OkxExchangeGateway
                     if (!swapSymbols.TryGetValue(rate.Symbol, out var instrument) || !instrument.Trading)
                         continue;
                     var ticker = tickers.GetValueOrDefault(rate.Symbol);
-                    var markPrice = markPrices.GetValueOrDefault(rate.Symbol);
+                    decimal? markPrice = markPrices.TryGetValue(rate.Symbol, out var mark) ? mark : null;
                     rates.Add(CreateCurrentRate(
                         rate.Symbol,
                         markPrice,
@@ -128,10 +128,10 @@ internal sealed partial class OkxExchangeGateway
         var data = result.Data
                    ?? throw new InvalidOperationException("OKX returned no mark prices.");
         return data
-            .Where(item => ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
+            .Where(item => item.MarkPrice is > 0m && ExchangeCatalog.IsValidSymbol(Exchange, item.Symbol))
             .ToDictionary(
                 item => item.Symbol,
-                item => item.MarkPrice ?? 0,
+                item => item.MarkPrice!.Value,
                 StringComparer.OrdinalIgnoreCase);
     }
 

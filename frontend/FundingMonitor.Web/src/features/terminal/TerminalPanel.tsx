@@ -6,7 +6,7 @@ import { formatNumber } from "../../shared/lib/format";
 import { Panel } from "../../shared/ui/Panel";
 import { SegmentedControl } from "../../shared/ui/SegmentedControl";
 import type { FundingArbitrageDto } from "../../types";
-import { DEFAULT_TAKER_FEES, calculateEntry, withBookPrices, calculateProtection, coinName, formatLevel, formatPayback, formatPayments, parseAmount, paybackByPayments, type BookLevel, type CalculatorLeg, type OrderBook, type Payback, type PaymentPayback, type ProtectionPair } from "./terminalModel";
+import { DEFAULT_TAKER_FEES, calculateEntry, withBookPrices, calculateProtection, coinName, formatLevel, formatPayback, formatPayments, isLeverageInvalid, parseAmount, paybackByPayments, type BookLevel, type CalculatorLeg, type OrderBook, type Payback, type PaymentPayback, type ProtectionPair } from "./terminalModel";
 import { useOrderBooks } from "./useOrderBooks";
 import type { PositionDraft } from "../positions/positionsModel";
 
@@ -21,10 +21,13 @@ const signedMoney = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : 
 const tone = (value: number) => value > 0 ? "var(--tg-positive)" : value < 0 ? "var(--tg-negative)" : undefined;
 const time = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
-function Field({ label, title, value, onChange, unit, width, className = "" }: {
+const isAmountInvalid = (value: string) => value.trim() !== "" && parseAmount(value) === undefined && value.trim() !== "0";
+
+function Field({ label, title, value, onChange, unit, width, className = "", isInvalid = isAmountInvalid }: {
   label: string; title: string; value: string; onChange: (value: string) => void; unit: string; width: string; className?: string;
+  isInvalid?: (value: string) => boolean;
 }) {
-  const invalid = value.trim() !== "" && parseAmount(value) === undefined && value.trim() !== "0";
+  const invalid = isInvalid(value);
   return (
     <label className={`dashboard-control cursor-text justify-between gap-1 ${className}`} title={title} data-invalid={invalid}>
       <span className="text-[var(--tg-text-secondary)]">{label}</span>
@@ -312,7 +315,8 @@ export function TerminalPanel({ row }: { row: FundingArbitrageDto }) {
               ≈ {money(result.sizeUsd)} на ногу
             </div>
           )}
-          <Field label="Плечо" title="Плечо обеих ног, от 1 до 125" value={leverage} onChange={setLeverage} unit="×" width="4ch" />
+          <Field label="Плечо" title="Плечо обеих ног, от 1 до 125" value={leverage} onChange={setLeverage} unit="×" width="4ch"
+            isInvalid={isLeverageInvalid} />
         </div>
         {!result ? (
           <p className="mt-2 text-[var(--tg-text-secondary)]">{sizeUnit === "usd" ? "Введите размер ноги в USDT." : `Введите число монет ${coin}.`}</p>

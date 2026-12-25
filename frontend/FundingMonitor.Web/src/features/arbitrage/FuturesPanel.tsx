@@ -8,6 +8,9 @@ import { ArbitrageTable } from "./ArbitrageTable";
 import { FavoritesToggle } from "./FavoritesToggle";
 import { HiddenCoinsMenu } from "./HiddenCoinsMenu";
 import { useVisibleRows } from "./useCoinLists";
+import { tableVisibility } from "./arbitrageRefreshOptions";
+import { getApiErrorMessage } from "../../shared/api/apiErrorModel";
+import { ErrorBanner } from "../../shared/ui/ErrorBanner";
 import type { ArbitrageRow } from "./arbitrageRowModel";
 import { useFuturesArbitrage } from "./useFuturesArbitrage";
 
@@ -46,6 +49,7 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, selected
   const query = useFuturesArbitrage(params, valid, autoRefresh);
   const rows = useVisibleRows(query.data ?? NO_ROWS, filters.favoritesOnly);
   useEffect(() => onUpdatedAt(query.dataUpdatedAt), [query.dataUpdatedAt, onUpdatedAt]);
+  const show = tableVisibility(query);
   return <>
     <FilterBar filters={filters} defaults={DEFAULT_FILTERS} numeric={NUMERIC_FILTERS} update={update} reset={reset}
       availableSymbols={availableSymbols}
@@ -53,8 +57,8 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, selected
         <FavoritesToggle value={filters.favoritesOnly} onChange={(value) => update("favoritesOnly", value)} />
         <HiddenCoinsMenu />
       </>} />
-    {!valid ? <p>Введите число от 0</p> : query.isError ? <p role="alert">Не удалось загрузить арбитраж фьючерсов</p>
-      : <div className="flex-1 min-h-0" onMouseEnter={() => onHoverChange(true)} onMouseLeave={() => onHoverChange(false)}><ArbitrageTable futures data={rows}
+    {valid && show.error && <div role="alert"><ErrorBanner message={getApiErrorMessage(query.error, "Не удалось загрузить арбитраж фьючерсов")} /></div>}
+    {!valid ? <p>Введите число от 0</p> : show.table && <div className="flex-1 min-h-0" onMouseEnter={() => onHoverChange(true)} onMouseLeave={() => onHoverChange(false)}><ArbitrageTable futures data={rows}
           filtersKey={JSON.stringify({ ...params, favoritesOnly: filters.favoritesOnly })}
           emptyMessage={filters.favoritesOnly ? "Нет возможностей по избранным монетам" : undefined} isLoading={query.isPending}
           onArbitrageClick={onSelect} selected={selected} /></div>}
