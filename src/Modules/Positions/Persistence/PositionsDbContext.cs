@@ -17,16 +17,16 @@ public sealed class PositionsDbContext(DbContextOptions<PositionsDbContext> opti
             entity.HasKey(item => item.Id);
             // The page lists open positions: those without a closing time.
             entity.HasIndex(item => item.ClosedAtUtc);
-            entity.Property(item => item.Symbol).HasMaxLength(64);
+            entity.Property(item => item.Symbol).HasMaxLength(PositionDb.MaxSymbolLength);
             entity.Property(item => item.ShortExchange).HasMaxLength(32);
-            entity.Property(item => item.ShortSymbol).HasMaxLength(64);
+            entity.Property(item => item.ShortSymbol).HasMaxLength(PositionDb.MaxSymbolLength);
             entity.Property(item => item.LongExchange).HasMaxLength(32);
-            entity.Property(item => item.LongSymbol).HasMaxLength(64);
+            entity.Property(item => item.LongSymbol).HasMaxLength(PositionDb.MaxSymbolLength);
             entity.Property(item => item.ShortQuantity).HasPrecision(28, 12);
             entity.Property(item => item.LongQuantity).HasPrecision(28, 12);
             entity.Property(item => item.ShortEntryPrice).HasPrecision(28, 12);
             entity.Property(item => item.LongEntryPrice).HasPrecision(28, 12);
-            entity.Property(item => item.Note).HasMaxLength(500);
+            entity.Property(item => item.Note).HasMaxLength(PositionDb.MaxNoteLength);
         });
     }
 }

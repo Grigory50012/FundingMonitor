@@ -12,7 +12,8 @@ namespace FundingMonitor.Positions;
 [Produces("application/json")]
 public sealed class PositionsController : ControllerBase
 {
-    private const int MaxNoteLength = 500;
+    /// <summary>The clock of the client may run ahead of the server.</summary>
+    private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
     private readonly PositionsRepository _repository;
     private readonly TimeProvider _timeProvider;
 
@@ -113,25 +114,24 @@ public sealed class PositionsController : ControllerBase
     /// <summary>Checks the request and returns how to apply it, or null with the errors in ModelState.</summary>
     private Action<PositionDb>? Validate(SavePositionRequest request)
     {
-        if (!Symbol.TryCreate(request.Symbol, out var coin))
-            ModelState.AddModelError(nameof(request.Symbol), $"Invalid symbol '{request.Symbol}'. Expected a pair such as BTC-USDT.");
+        var coin = ParseSymbol(request.Symbol, nameof(request.Symbol));
         if (!ExchangeId.TryParse(request.ShortExchange, out var shortExchange))
             ModelState.AddModelError(nameof(request.ShortExchange), $"Unknown exchange '{request.ShortExchange}'.");
         if (!ExchangeId.TryParse(request.LongExchange, out var longExchange))
             ModelState.AddModelError(nameof(request.LongExchange), $"Unknown exchange '{request.LongExchange}'.");
         else if (shortExchange == longExchange)
             ModelState.AddModelError(nameof(request.LongExchange), "Short and long legs must be on different exchanges.");
-        if (!Symbol.TryCreate(request.ShortSymbol, out var shortSymbol))
-            ModelState.AddModelError(nameof(request.ShortSymbol), $"Invalid symbol '{request.ShortSymbol}'.");
-        if (!Symbol.TryCreate(request.LongSymbol, out var longSymbol))
-            ModelState.AddModelError(nameof(request.LongSymbol), $"Invalid symbol '{request.LongSymbol}'.");
-        RequirePositive(request.ShortQuantity, nameof(request.ShortQuantity));
-        RequirePositive(request.LongQuantity, nameof(request.LongQuantity));
-        RequirePositive(request.ShortEntryPrice, nameof(request.ShortEntryPrice));
-        RequirePositive(request.LongEntryPrice, nameof(request.LongEntryPrice));
+        var shortSymbol = ParseSymbol(request.ShortSymbol, nameof(request.ShortSymbol));
+        var longSymbol = ParseSymbol(request.LongSymbol, nameof(request.LongSymbol));
+        RequireAmount(request.ShortQuantity, nameof(request.ShortQuantity));
+        RequireAmount(request.LongQuantity, nameof(request.LongQuantity));
+        RequireAmount(request.ShortEntryPrice, nameof(request.ShortEntryPrice));
+        RequireAmount(request.LongEntryPrice, nameof(request.LongEntryPrice));
+        if (request.OpenedAtUtc > _timeProvider.GetUtcNow() + ClockTolerance)
+            ModelState.AddModelError(nameof(request.OpenedAtUtc), "Opening time must not be in the future.");
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
-        if (note?.Length > MaxNoteLength)
-            ModelState.AddModelError(nameof(request.Note), $"Note must be at most {MaxNoteLength} characters.");
+        if (note?.Length > PositionDb.MaxNoteLength)
+            ModelState.AddModelError(nameof(request.Note), $"Note must be at most {PositionDb.MaxNoteLength} characters.");
         if (!ModelState.IsValid)
             return null;
 
@@ -150,10 +150,17 @@ public sealed class PositionsController : ControllerBase
         };
     }
 
-    private void RequirePositive(decimal value, string name)
+    private Symbol ParseSymbol(string value, string name)
     {
-        if (value <= 0m)
-            ModelState.AddModelError(name, "Must be positive.");
+        if (!Symbol.TryCreate(value, out var symbol) || symbol.Value.Length > PositionDb.MaxSymbolLength)
+            ModelState.AddModelError(name, $"Invalid symbol '{value}'. Expected a pair such as BTC-USDT.");
+        return symbol;
+    }
+
+    private void RequireAmount(decimal value, string name)
+    {
+        if (value is < PositionDb.MinAmount or > PositionDb.MaxAmount)
+            ModelState.AddModelError(name, "Must be positive and below 10^16, with at most 12 decimal places.");
     }
 
     private static PositionDto ToDto(PositionDb position) => new(

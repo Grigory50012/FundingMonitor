@@ -49,6 +49,8 @@ Backend рассчитывает текущий APR и спред, провер�
 
 ## Локальный runtime
 
+Браузер обращается к API только через адрес фронтенда (прокси Vite), CORS выключен: у API нет входа, а в нём есть личные данные.
+
 ```mermaid
 flowchart LR
     Migrator[DatabaseMigrator] --> PG[(PostgreSQL :5432)]

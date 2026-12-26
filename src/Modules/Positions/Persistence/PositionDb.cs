@@ -6,6 +6,12 @@ namespace FundingMonitor.Positions.Persistence;
 /// </summary>
 internal sealed class PositionDb
 {
+    public const int MaxSymbolLength = 64;
+    public const int MaxNoteLength = 500;
+    /// <summary>Bounds of numeric(28,12): a larger number does not fit, a smaller one is stored as zero.</summary>
+    public const decimal MinAmount = 0.000000000001m;
+    public const decimal MaxAmount = 9_999_999_999_999_999m;
+
     public Guid Id { get; set; }
     public string Symbol { get; set; } = null!;
     public string ShortExchange { get; set; } = null!;

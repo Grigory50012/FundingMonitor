@@ -75,6 +75,23 @@ public sealed class PositionsTests(PostgreSqlFixture database) : IntegrationTest
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("OPTIONS")]
+    public async Task OtherSitesAreNotAllowedToUsePositions(string method)
+    {
+        using var client = Fixture.Factory.CreateClient();
+        using var request = new HttpRequestMessage(new HttpMethod(method), Endpoint);
+        request.Headers.Add("Origin", "https://other.example");
+        if (method == "OPTIONS")
+            request.Headers.Add("Access-Control-Request-Method", "DELETE");
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(response.Headers, header =>
+            header.Key.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public async Task InvalidPositionIsRejected()
     {
@@ -88,7 +105,12 @@ public sealed class PositionsTests(PostgreSqlFixture database) : IntegrationTest
                      Pepe with { LongSymbol = "" },
                      Pepe with { ShortQuantity = 0m },
                      Pepe with { LongEntryPrice = -1m },
-                     Pepe with { Note = new string('x', 501) }
+                     Pepe with { Note = new string('x', 501) },
+                     // Does not fit the columns, or would be stored as zero.
+                     Pepe with { ShortQuantity = 10_000_000_000_000_000m },
+                     Pepe with { LongEntryPrice = 0.0000000000001m },
+                     Pepe with { Symbol = new string('A', 60) + "-USDT" },
+                     Pepe with { OpenedAtUtc = DateTimeOffset.UtcNow.AddDays(1) }
                  })
         {
             using var response = await client.PostAsJsonAsync(Endpoint, request, token);

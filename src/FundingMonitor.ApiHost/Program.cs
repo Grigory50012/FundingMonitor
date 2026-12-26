@@ -32,8 +32,8 @@ try
     builder.Services.AddArbitrageModule(builder.Configuration);
     builder.Services.AddPositionsModule(builder.Configuration);
     builder.Services.AddCoinIconsModule(builder.Configuration);
-    builder.Services.AddCors(options => options.AddPolicy("AllowAll", policy =>
-        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
+    // No CORS: the frontend reaches the API through its own origin (the Vite proxy). The API has no login, so an
+    // allowed origin could read and delete the positions from any page open in the user's browser.
     // The arbitrage table polls about 1 MB of JSON every 5 seconds; Brotli or gzip cut it about 8 times.
     // Responses carry no secrets or cookies, so compressing over HTTPS does not expose anything (BREACH).
     builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
@@ -52,7 +52,6 @@ try
     }
 
     app.UseHttpsRedirection();
-    app.UseCors("AllowAll");
     app.MapControllers();
     app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync });
 
