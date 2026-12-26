@@ -1,15 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
-        <ImplicitUsings>enable</ImplicitUsings>
-        <Nullable>enable</Nullable>
-        <DefaultItemExcludes>$(DefaultItemExcludes);FundingMonitor.HistoricalRates.Contracts/**;**/bin/**;**/obj/**</DefaultItemExcludes>
+        <DefaultItemExcludes>$(DefaultItemExcludes);FundingMonitor.HistoricalRates.Contracts/**</DefaultItemExcludes>
     </PropertyGroup>
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App"/>
-        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15"/>
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15"/>
-        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational"/>
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL"/>
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="FundingMonitor.HistoricalRates.Contracts\FundingMonitor.HistoricalRates.Contracts.csproj"/>

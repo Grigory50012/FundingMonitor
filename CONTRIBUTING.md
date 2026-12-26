@@ -87,6 +87,9 @@ refactor(core): extract exchange parser to separate class
 
 ### Backend (C#)
 
+- **Настройки сборки** — общие для всех проектов, в `Directory.Build.props`; в `.csproj` только то, что нужно одному проекту
+- **Версии пакетов** — только в `Directory.Packages.props`; в `.csproj` — `<PackageReference Include="…" />` без версии
+- **Предупреждения** — ошибки сборки; исключение — сообщения NuGet об уязвимых пакетах: новая уязвимость не должна останавливать сборку неизменённого кода
 - **Nullable** — `enable` везде, избегайте `!` и `?` без нужды
 - **Implicit usings** — включены
 - **Records** — предпочтительнее классов для DTO/Entities
@@ -156,7 +159,7 @@ Backend использует отдельные модульные unit/integrat
 - `FundingMonitor.<Модуль>.UnitTests` и `.IntegrationTests` ссылаются только на свой модуль; папки внутри повторяют его срезы (`GetFundingArbitrage`, `CollectHistoricalRates`). Общие примитивы проверяет `FundingMonitor.SharedKernel.UnitTests`.
 - `FundingMonitor.ApiHost.IntegrationTests` — то, что видно только на собранном приложении: эндпоинты, OpenAPI, журнал, миграции. Эндпоинту без базы достаточно `OfflineApiFactory`, с базой — `PostgreSqlFixture`.
 - `FundingMonitor.ArchitectureTests` — границы проектов. Разрешённые зависимости записаны в одном месте, `ModuleRules.cs`; новый проект в `src` нужно добавить туда, иначе тест упадёт.
-- Общие настройки тестовых проектов — в `tests/Directory.Build.props`.
+- Общие настройки тестовых проектов — в `tests/Directory.Build.props`; он подключает общий `Directory.Build.props`.
 
 Во frontend обязательны `npm run lint`, `npm test`, `npm run test:e2e` и `npm run build`. Добавляйте релевантные тесты вместе с изменением поведения.
 
