@@ -1,14 +1,18 @@
 using System.Diagnostics;
 using FundingMonitor.SharedKernel;
+using Microsoft.AspNetCore.Diagnostics;
 
 namespace FundingMonitor.ApiHost.Shared.Middleware;
 
-public sealed class RequestLoggingMiddleware(RequestDelegate next, ILogger<RequestLoggingMiddleware> logger)
+/// <summary>
+/// Writes one record per request, with the exception if there was one: either the exception handler has turned it
+/// into a response, or it comes through because the response had already started.
+/// </summary>
+public sealed class RequestLoggingMiddleware(
+    RequestDelegate next,
+    ILogger<RequestLoggingMiddleware> logger,
+    IHostApplicationLifetime? lifetime = null)
 {
-    internal static readonly object ActiveKey = new();
-    internal static readonly object ExceptionKey = new();
-    internal static readonly object CancelledKey = new();
-
     public async Task InvokeAsync(HttpContext context)
     {
         using var scope = logger.BeginScope(new Dictionary<string, object?>
@@ -16,8 +20,8 @@ public sealed class RequestLoggingMiddleware(RequestDelegate next, ILogger<Reque
             ["RequestId"] = Activity.Current?.Id ?? context.TraceIdentifier
         });
         var started = Stopwatch.GetTimestamp();
-        context.Items[ActiveKey] = true;
         var completed = false;
+        Exception? failure = null;
         try
         {
             await next(context);
@@ -25,18 +29,20 @@ public sealed class RequestLoggingMiddleware(RequestDelegate next, ILogger<Reque
         }
         catch (Exception exception)
         {
-            context.Items[ExceptionKey] = exception;
+            failure = exception;
             throw;
         }
         finally
         {
-            var cancelled = context.RequestAborted.IsCancellationRequested || context.Items.ContainsKey(CancelledKey);
+            failure ??= context.Features.Get<IExceptionHandlerFeature>()?.Error;
+            var cancelled = context.RequestAborted.IsCancellationRequested ||
+                failure is OperationCanceledException && lifetime?.ApplicationStopping.IsCancellationRequested == true;
             var level = cancelled ? LogLevel.Information
                 : !completed || context.Response.StatusCode >= 500 ? LogLevel.Error
                 : context.Response.StatusCode >= 400 && !context.Items.ContainsKey(RequestLogging.ExpectedClientErrorItem)
                     ? LogLevel.Warning
                     : LogLevel.Information;
-            logger.Log(level, cancelled ? null : context.Items[ExceptionKey] as Exception,
+            logger.Log(level, cancelled ? null : failure,
                 "HTTP {Method} {Path} returned {StatusCode} in {DurationMs} ms; outcome {Outcome}",
                 context.Request.Method, context.Request.Path.Value, context.Response.StatusCode,
                 Stopwatch.GetElapsedTime(started).TotalMilliseconds,

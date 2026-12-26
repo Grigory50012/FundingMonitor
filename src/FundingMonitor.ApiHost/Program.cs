@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.ResponseCompression;
+using FundingMonitor.ApiHost.Shared.Errors;
 using FundingMonitor.ApiHost.Shared.Health;
 using FundingMonitor.ApiHost.Shared.Middleware;
 using FundingMonitor.Arbitrage;
@@ -26,6 +27,7 @@ try
         options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
     builder.Services.AddOpenApi();
     builder.Services.AddProblemDetails();
+    builder.Services.AddExceptionHandler<UnhandledExceptionHandler>();
     builder.Services.AddExchangeIntegrationModule();
     builder.Services.AddCurrentMarketDataModule(builder.Configuration);
     builder.Services.AddHistoricalRatesModule(builder.Configuration);
@@ -45,7 +47,7 @@ try
     var app = builder.Build();
     app.UseResponseCompression();
     app.UseMiddleware<RequestLoggingMiddleware>();
-    app.UseMiddleware<ExceptionHandlingMiddleware>();
+    app.UseExceptionHandler();
     if (app.Environment.IsDevelopment())
     {
         app.MapOpenApi();

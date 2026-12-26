@@ -1,7 +1,9 @@
 using FundingMonitor.ApiHost.IntegrationTests.Infrastructure;
 using FundingMonitor.ApiHost.Shared.Middleware;
 using FundingMonitor.SharedKernel;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -20,16 +22,14 @@ public sealed class RequestLoggingMiddlewareTests
         context.Request.QueryString = new QueryString("?secret=hidden");
         context.Response.Body = new MemoryStream();
         var logger = new RecordingLogger<RequestLoggingMiddleware>();
-        var exceptionLogger = new RecordingLogger<ExceptionHandlingMiddleware>();
-        var handler = new ExceptionHandlingMiddleware(httpContext =>
+        await new RequestLoggingMiddleware(httpContext =>
         {
+            // The exception handler leaves the exception it has answered here.
             if (status == 500)
-                throw new InvalidOperationException();
+                httpContext.Features.Set<IExceptionHandlerFeature>(new ExceptionHandlerFeature { Error = new InvalidOperationException() });
             httpContext.Response.StatusCode = status;
             return Task.CompletedTask;
-        }, exceptionLogger);
-        await new RequestLoggingMiddleware(handler.InvokeAsync, logger).InvokeAsync(context);
-        Assert.Empty(exceptionLogger.Events);
+        }, logger).InvokeAsync(context);
         Assert.Equal(status == 500, Assert.Single(logger.Exceptions) is not null);
         var entry = Assert.Single(logger.Events).ToDictionary(p => p.Key, p => p.Value);
         Assert.Equal(status, entry["StatusCode"]);
@@ -38,6 +38,41 @@ public sealed class RequestLoggingMiddlewareTests
         // The query string stays out of the log.
         Assert.DoesNotContain(entry.Values, value => value?.ToString()?.Contains("hidden", StringComparison.Ordinal) == true);
         Assert.True((double)entry["DurationMs"]! >= 0);
+    }
+
+    [Fact]
+    public async Task ExceptionAfterTheResponseStarted_IsLoggedAndPassedOn()
+    {
+        var logger = new RecordingLogger<RequestLoggingMiddleware>();
+        var middleware = new RequestLoggingMiddleware(_ => throw new InvalidOperationException("Failed mid-stream"), logger);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => middleware.InvokeAsync(new DefaultHttpContext()));
+
+        Assert.Equal(LogLevel.Error, Assert.Single(logger.Levels));
+        Assert.Equal("Failed mid-stream", Assert.Single(logger.Exceptions)?.Message);
+    }
+
+    [Theory]
+    [InlineData(true, LogLevel.Information)]
+    [InlineData(false, LogLevel.Error)]
+    public async Task Cancellation_IsNotAnErrorOnlyWhileTheHostStops(bool stopping, LogLevel level)
+    {
+        var logger = new RecordingLogger<RequestLoggingMiddleware>();
+        await new RequestLoggingMiddleware(httpContext =>
+        {
+            httpContext.Features.Set<IExceptionHandlerFeature>(new ExceptionHandlerFeature { Error = new OperationCanceledException() });
+            httpContext.Response.StatusCode = 503;
+            return Task.CompletedTask;
+        }, logger, new Lifetime(stopping)).InvokeAsync(new DefaultHttpContext());
+        Assert.Equal(level, Assert.Single(logger.Levels));
+    }
+
+    private sealed class Lifetime(bool stopping) : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping { get; } = new(stopping);
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
     }
 
     [Theory]

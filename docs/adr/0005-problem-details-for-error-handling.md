@@ -3,6 +3,8 @@
 **Статус**: Принято  
 **Дата**: 2026-06-14
 
+> Обновление 2026-12-26: вместо собственного `ExceptionHandlingMiddleware` используется стандартный механизм ASP.NET Core — `UseExceptionHandler` и `UnhandledExceptionHandler : IExceptionHandler`. Ответы те же: 500 или 503 с `type`, `title`, `status`, `traceId`. Перехват, проверка начатого ответа и ответ 499 на запрос, от которого клиент отказался (раньше 503), — забота фреймворка. Ошибку по-прежнему один раз записывает `RequestLoggingMiddleware`: он берёт её из `IExceptionHandlerFeature`, а фреймворк не пишет исключения, которые обработчик обработал (поведение .NET 10).
+>
 > Обновление 2026-12-08: собственная иерархия `ApiProblemDetails` удалена, все ошибки отдаются встроенным `ProblemDetails` ASP.NET Core в одном виде (`type`, `title`, `status`, `traceId`, для 400 — `errors`). Неверные параметры запроса проверяют контроллеры и возвращают `ValidationProblem` с ошибкой под именем параметра (`symbol`, `exchanges`, `minAprPercent`); для этого в SharedKernel есть `Symbol.TryCreate` и `ExchangeId.TryParseList`. Раньше `ArgumentException` из SharedKernel превращался в 400 в middleware, и ошибка приходила под именем аргумента метода (`value`) или под `unknown`. `ExceptionHandlingMiddleware` теперь обрабатывает только непредвиденные исключения (500, без подробностей наружу) и отмену запроса (503); ветки 404, 502 и 504 удалены — HTTP-эндпоинты читают только базу или память процесса, и такие исключения до них не доходят. Фронтенд берёт текст ошибки из `errors`, затем `detail` и `title` (`shared/api/apiErrorModel.ts`); с 2026-12-26 при 5xx и обрыве связи — свой русский текст. Ниже сохранено исходное решение.
 
 ## Контекст
