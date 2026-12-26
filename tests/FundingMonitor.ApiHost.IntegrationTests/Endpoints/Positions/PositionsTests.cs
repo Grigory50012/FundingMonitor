@@ -92,6 +92,22 @@ public sealed class PositionsTests(PostgreSqlFixture database) : IntegrationTest
             header.Key.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData("localhost:5001", HttpStatusCode.OK)]
+    [InlineData("127.0.0.1:5000", HttpStatusCode.OK)]
+    [InlineData("other.example:5000", HttpStatusCode.BadRequest)]
+    public async Task ApiAnswersOnlyUnderLocalNames(string host, HttpStatusCode expected)
+    {
+        // A foreign domain pointed at this computer would make its page the same origin as the API.
+        using var client = Fixture.Factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, Endpoint);
+        request.Headers.Host = host;
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task InvalidPositionIsRejected()
     {

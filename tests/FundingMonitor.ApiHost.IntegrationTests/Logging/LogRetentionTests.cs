@@ -14,7 +14,7 @@ public sealed class LogRetentionTests
     {
         using var directory = new TemporaryDirectory();
         using var factory = new LogFactory();
-        var config = new XmlLoggingConfiguration(RepositoryFiles.Source("FundingMonitor.ApiHost/nlog.config"), factory);
+        var config = new XmlLoggingConfiguration(RepositoryFiles.Source("Logging/nlog.config"), factory);
         // An existing directory cannot be opened as a log file.
         config.AllTargets.OfType<FileTarget>().Single().FileName = directory.Path;
         factory.Configuration = config;
@@ -33,7 +33,7 @@ public sealed class LogRetentionTests
         void Write(string message)
         {
             using var factory = new LogFactory();
-            var config = new XmlLoggingConfiguration(RepositoryFiles.Source("FundingMonitor.ApiHost/nlog.config"), factory);
+            var config = new XmlLoggingConfiguration(RepositoryFiles.Source("Logging/nlog.config"), factory);
             config.AllTargets.OfType<FileTarget>().Single().FileName = directory.File("app.jsonl");
             factory.Configuration = config;
             factory.GetLogger("FundingMonitor.Test").Info(message);
@@ -59,7 +59,7 @@ public sealed class LogRetentionTests
     {
         using var directory = new TemporaryDirectory();
         using var factory = new LogFactory();
-        var config = new XmlLoggingConfiguration(RepositoryFiles.Source("FundingMonitor.ApiHost/nlog.config"), factory);
+        var config = new XmlLoggingConfiguration(RepositoryFiles.Source("Logging/nlog.config"), factory);
         var file = config.AllTargets.OfType<FileTarget>().Single();
         Assert.Equal(20, file.MaxArchiveFiles);
         Assert.Equal(7, file.MaxArchiveDays);

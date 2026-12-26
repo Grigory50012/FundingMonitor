@@ -11,14 +11,12 @@ namespace FundingMonitor.ApiHost.IntegrationTests.Logging;
 
 public sealed class NLogConfigurationTests
 {
-    [Theory]
-    [InlineData("FundingMonitor.ApiHost/nlog.config")]
-    [InlineData("FundingMonitor.DatabaseMigrator/nlog.migrator.config")]
-    public void File_KeepsStructuredFieldsAndMultilineException(string configuration)
+    [Fact]
+    public void File_KeepsStructuredFieldsAndMultilineException()
     {
         using var directory = new TemporaryDirectory();
         using var factory = new LogFactory();
-        var config = new XmlLoggingConfiguration(RepositoryFiles.Source(configuration), factory);
+        var config = new XmlLoggingConfiguration(RepositoryFiles.Source("Logging/nlog.config"), factory);
         foreach (var target in config.AllTargets.OfType<FileTarget>())
             target.FileName = directory.File("app.jsonl");
         factory.Configuration = config;

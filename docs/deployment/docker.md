@@ -63,12 +63,14 @@ curl --noproxy "*" http://127.0.0.1:5000/health
 - `history-database` — отвечает ли база истории (`Unhealthy`, если нет);
 - `current-quotes` — есть ли свежие котировки по каждой бирже: `Degraded` в первые секунды после старта и когда одна из бирж не отвечает дольше `DeactivateMissingAfterMinutes`, `Unhealthy`, когда свежих котировок нет ни по одной бирже.
 
-`Healthy` и `Degraded` отвечают HTTP 200, `Unhealthy` — 503. Пример: `{"status":"Degraded","checks":{"current-quotes":{"status":"Degraded","description":"No fresh quotes from OKX for over 5 min."},"history-database":{"status":"Healthy","description":"The history database answers."}}}`. Работу сборщиков показывают логи: итог цикла текущих ставок каждые 3 секунды и итог прохода истории по бирже, когда было что собирать. Frontend запускается командой `npm run dev` из `frontend/FundingMonitor.Web`.
+`Healthy` и `Degraded` отвечают HTTP 200, `Unhealthy` — 503. Пример: `{"status":"Degraded","checks":{"current-quotes":{"status":"Degraded","description":"No fresh quotes from OKX for over 5 min."},"history-database":{"status":"Healthy","description":"The history database answers."}}}`. Работу сборщиков показывают логи: первые котировки каждой биржи, сбой и восстановление, итог прохода истории по бирже, когда было что собирать. Frontend запускается командой `npm run dev` из `frontend/FundingMonitor.Web`.
 
 ## Production
 
 Перед production deployment:
 
+- задать `AllowedHosts` в `appsettings.json` ApiHost: по умолчанию API отвечает только под именами `localhost`, `127.0.0.1` и `[::1]`, на остальные — `400`;
+- не открывать API по сети без входа: в нём есть личные данные ([Positions](../architecture/modules/positions.md));
 - заменить credentials PostgreSQL;
 - хранить secrets вне tracked configuration;
 - ограничить доступ к `5432`;

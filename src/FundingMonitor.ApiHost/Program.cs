@@ -15,7 +15,7 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-using var logFactory = LocalLogging.Create(builder.Configuration, "api-host", "nlog.config");
+using var logFactory = LocalLogging.Create(builder.Configuration, "api-host");
 LocalLogging.Add(builder.Logging, logFactory);
 try
 {
@@ -33,7 +33,8 @@ try
     builder.Services.AddPositionsModule(builder.Configuration);
     builder.Services.AddCoinIconsModule(builder.Configuration);
     // No CORS: the frontend reaches the API through its own origin (the Vite proxy). The API has no login, so an
-    // allowed origin could read and delete the positions from any page open in the user's browser.
+    // allowed origin could read and delete the positions from any page open in the user's browser. AllowedHosts in
+    // appsettings.json closes the way around it: a foreign domain pointed at this computer (DNS rebinding).
     // The arbitrage table polls about 1 MB of JSON every 5 seconds; Brotli or gzip cut it about 8 times.
     // Responses carry no secrets or cookies, so compressing over HTTPS does not expose anything (BREACH).
     builder.Services.AddResponseCompression(options => options.EnableForHttps = true);

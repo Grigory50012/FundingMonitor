@@ -16,7 +16,7 @@ public static class DatabaseMigratorHost
         });
 
         builder.Logging.ClearProviders();
-        var factory = LocalLogging.Create(builder.Configuration, "database-migrator", "nlog.migrator.config");
+        var factory = LocalLogging.Create(builder.Configuration, "database-migrator");
         LocalLogging.Add(builder.Logging, factory);
         builder.Services.AddSingleton(factory);
 

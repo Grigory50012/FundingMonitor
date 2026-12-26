@@ -1,5 +1,6 @@
 namespace FundingMonitor.SharedKernel;
 
+/// <summary>A normalized contract symbol: the base asset and the quote around a dash, upper case (BTC-USDT).</summary>
 public readonly record struct Symbol
 {
     private Symbol(string value)
@@ -17,7 +18,8 @@ public readonly record struct Symbol
     public static bool TryCreate(string? value, out Symbol symbol)
     {
         var normalized = value?.Trim().ToUpperInvariant() ?? string.Empty;
-        symbol = normalized.Length >= 3 && normalized.Contains('-', StringComparison.Ordinal)
+        var separator = normalized.IndexOf('-', StringComparison.Ordinal);
+        symbol = separator > 0 && separator < normalized.Length - 1
             ? new Symbol(normalized)
             : default;
         return symbol.Value is not null;

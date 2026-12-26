@@ -9,11 +9,11 @@ namespace FundingMonitor.Hosting;
 // Host configuration only; modules continue to depend on ILogger<T>.
 internal static class LocalLogging
 {
-    public static LogFactory Create(IConfiguration configuration, string application, string configFile)
+    public static LogFactory Create(IConfiguration configuration, string application)
     {
         var directory = Path.GetFullPath(configuration["Logging:Directory"] ?? $"logs/{application}", AppContext.BaseDirectory);
         var factory = new LogFactory();
-        var config = new XmlLoggingConfiguration(Path.Combine(AppContext.BaseDirectory, configFile), factory);
+        var config = new XmlLoggingConfiguration(Path.Combine(AppContext.BaseDirectory, "nlog.config"), factory);
         config.Variables["logDirectory"] = directory;
         factory.Configuration = config;
         factory.GetLogger("FundingMonitor.Hosting").Info("Logging initialized at {LogDirectory}", directory);

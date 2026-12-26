@@ -26,6 +26,6 @@
     </ItemGroup>
     <ItemGroup>
         <Compile Include="../Logging/LocalLogging.cs" Link="Logging/LocalLogging.cs" />
-        <None Update="nlog.config" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <None Include="../Logging/nlog.config" Link="nlog.config" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>

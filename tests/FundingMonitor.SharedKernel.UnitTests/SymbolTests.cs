@@ -15,6 +15,9 @@ public sealed class SymbolTests
     [InlineData("")]
     [InlineData("BTCUSDT")]
     [InlineData("-B")]
+    [InlineData("-USDT")]
+    [InlineData("BTC-")]
+    [InlineData("---")]
     public void ValueThatIsNotAPair_IsRejected(string? value)
     {
         Assert.False(Symbol.TryCreate(value, out _));
