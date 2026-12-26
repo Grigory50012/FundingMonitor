@@ -65,6 +65,16 @@ public sealed class OpenApiTests(OfflineApiFactory factory) : IClassFixture<Offl
     }
 
     [Fact]
+    public async Task Document_IsSavedForFrontendTypeCheck()
+    {
+        // CI generates the frontend types from this file, next to the test assembly, and compares them with the
+        // committed ones (.github/workflows/ci.yml): this needs neither a running API nor a database.
+        using var document = await ReadDocumentAsync();
+        await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory, "openapi.json"),
+            document.RootElement.GetRawText(), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task Scalar_IsServedInDevelopment()
     {
         using var client = factory.CreateClient();

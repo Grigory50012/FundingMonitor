@@ -115,7 +115,7 @@ dotnet format                      # Автоисправление
 - **Компоненты**: Functional + Hooks, именуйте `PascalCase`
 - **Структура**: `app`, `widgets`, `features`, `entities`, `shared`; хуки с префиксом `use` лежат рядом с фичей или виджетом, которые их используют
 - **Логика**: выносите из компонентов и хуков в `*Model.ts`: она покрыта тестами подробно, а компоненты — только главными сценариями в браузере
-- **API типы**: `npm run generate:api-types` обновляет `src/types/generated/api.ts` из работающего `https://localhost:5001/openapi/v1.json`; Axios client остаётся ручным
+- **API типы**: `npm run generate:api-types` обновляет `src/types/generated/api.ts` из работающего `https://localhost:5001/openapi/v1.json`; Axios client остаётся ручным. Если забыть обновить файл после изменения DTO, упадёт CI: он сверяет типы с API
 
 ---
 
