@@ -12,6 +12,7 @@ npm run dev
 npm run build
 npm run lint
 npm test
+npm run test:e2e             # главные сценарии в браузере, API не нужен
 npm run preview
 npm run generate:api-types   # типы API, при запущенном backend
 ```

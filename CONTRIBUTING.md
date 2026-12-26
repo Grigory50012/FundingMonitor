@@ -74,6 +74,7 @@ refactor(core): extract exchange parser to separate class
    - `dotnet test` — тесты (если есть)
    - `npm run lint` — frontend линтинг
    - `npm test` — frontend тесты (`node --test`)
+   - `npm run test:e2e` — главные сценарии в браузере (Playwright)
    - `npm run build` — frontend сборка
 4. Минимум 1 approval от maintainer
 5. Squash & merge
@@ -105,12 +106,13 @@ dotnet format                      # Автоисправление
   ```bash
   npm run lint      # Проверка
   npm test          # Тесты логики через node --test
+  npm run test:e2e  # Главные сценарии в браузере
   npm run build     # Сборка + проверка типов
   ```
 - **TypeScript**: `strict: true`, избегайте `any`
 - **Компоненты**: Functional + Hooks, именуйте `PascalCase`
 - **Структура**: `app`, `widgets`, `features`, `entities`, `shared`; хуки с префиксом `use` лежат рядом с фичей или виджетом, которые их используют
-- **Логика**: выносите из компонентов и хуков в `*Model.ts`: тестами покрыта только она
+- **Логика**: выносите из компонентов и хуков в `*Model.ts`: она покрыта тестами подробно, а компоненты — только главными сценариями в браузере
 - **API типы**: `npm run generate:api-types` обновляет `src/types/generated/api.ts` из работающего `https://localhost:5001/openapi/v1.json`; Axios client остаётся ручным
 
 ---
@@ -154,9 +156,16 @@ Backend использует отдельные модульные unit/integrat
 - `FundingMonitor.ArchitectureTests` — границы проектов. Разрешённые зависимости записаны в одном месте, `ModuleRules.cs`; новый проект в `src` нужно добавить туда, иначе тест упадёт.
 - Общие настройки тестовых проектов — в `tests/Directory.Build.props`.
 
-Во frontend обязательны `npm run lint`, `npm test` и `npm run build`. Добавляйте релевантные тесты вместе с изменением поведения.
+Во frontend обязательны `npm run lint`, `npm test`, `npm run test:e2e` и `npm run build`. Добавляйте релевантные тесты вместе с изменением поведения.
 
-Тесты фронтенда (`frontend/FundingMonitor.Web/tests`) лежат так же, как файлы в `src`: `src/features/terminal/terminalModel.ts` проверяет `tests/features/terminal/terminalModel.test.mjs`. Исходники импортируются напрямую (`import … from "../../../src/….ts"`), в том числе файлы, которые импортируют другие: TypeScript для Node подключает `tests/support/typescript.mjs`. Один файл запускается так: `node --import ./tests/support/typescript.mjs --test tests/features/terminal/terminalModel.test.mjs`. Компоненты и хуки React тестами не покрыты.
+Тесты фронтенда (`frontend/FundingMonitor.Web/tests`) лежат так же, как файлы в `src`: `src/features/terminal/terminalModel.ts` проверяет `tests/features/terminal/terminalModel.test.mjs`. Исходники импортируются напрямую (`import … from "../../../src/….ts"`), в том числе файлы, которые импортируют другие: TypeScript для Node подключает `tests/support/typescript.mjs`. Один файл запускается так: `node --import ./tests/support/typescript.mjs --test tests/features/terminal/terminalModel.test.mjs`.
+
+Сценарии в браузере (`frontend/FundingMonitor.Web/e2e`, Playwright) проверяют таблицу, страницу пары, добавление и закрытие позиции. Перед первым запуском один раз скачайте браузер: `npx playwright install chromium`. Команда `npm run test:e2e` сама собирает фронтенд и отдаёт его на порту 4300; запущенные API и `npm run dev` ей не нужны и не мешают.
+
+- Все ответы API подменяет `e2e/fakeApi.ts`, поэтому сценарии не зависят от рынка и не пишут в базу. Запрос, которого он не знает, — ошибка теста: добавьте ответ туда.
+- Котировки в `e2e/marketData.ts` круглые, а время остановлено, чтобы ожидаемые числа можно было посчитать вручную. Типы взяты из `src/types/generated/api.ts`: после изменения DTO расхождение покажет `npm run build`.
+- Расчёты подробно проверяйте в `tests`; в браузере — только то, что пользователь видит и нажимает.
+- Снимки экрана упавших тестов лежат в `node_modules/.tmp/e2e-results`.
 
 ---
 
