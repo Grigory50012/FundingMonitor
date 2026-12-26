@@ -104,8 +104,7 @@ internal sealed class HistoryCollectionBackgroundService(
         CancellationToken stoppingToken)
     {
         var started = Stopwatch.GetTimestamp();
-        int collected = 0, unpublished = 0, failed = 0, exchangeWideErrors = 0;
-        using var exchangePause = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        using var pass = new Pass(stoppingToken);
         try
         {
             await Parallel.ForEachAsync(
@@ -113,53 +112,11 @@ internal sealed class HistoryCollectionBackgroundService(
                 new ParallelOptions
                 {
                     MaxDegreeOfParallelism = options.Value.DefaultConcurrencyPerExchange,
-                    CancellationToken = exchangePause.Token
+                    CancellationToken = pass.Stop.Token
                 },
-                async (contract, cancellationToken) =>
-                {
-                    try
-                    {
-                        await using var scope = scopeFactory.CreateAsyncScope();
-                        var latest = await scope.ServiceProvider.GetRequiredService<HistoricalRatesCollector>()
-                            .CollectAsync(contract.Exchange, contract.Symbol, cancellationToken);
-                        Interlocked.Increment(ref schedule.RecordSuccess(contract, latest) ? ref collected : ref unpublished);
-                    }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (HistoricalRatesCollector.ExchangeRequestException exception)
-                        when (ExchangeWideErrors.Contains(exception.Error.Code))
-                    {
-                        Interlocked.Increment(ref failed);
-                        var delay = schedule.RecordFailure(contract);
-                        if (Interlocked.Increment(ref exchangeWideErrors) == 1)
-                        {
-                            LogContractFailure(exception, contract, delay);
-                            return;
-                        }
-                        // Only the confirming error pauses the exchange; the rest arrive while the pass stops.
-                        if (exchangePause.IsCancellationRequested)
-                            return;
-                        var until = schedule.PauseExchange(exchange);
-                        logger.LogWarning(
-                            "History collection for {Exchange} paused until {PausedUntil:HH:mm} UTC: {ErrorCode}",
-                            exchange.Value, until, exception.Error.Code);
-                        await exchangePause.CancelAsync();
-                    }
-                    catch (Exception) when (cancellationToken.IsCancellationRequested)
-                    {
-                        // A request cut short by the pause may surface as an exchange error.
-                    }
-                    catch (Exception exception)
-                    {
-                        Interlocked.Increment(ref failed);
-                        var delay = schedule.RecordFailure(contract);
-                        LogContractFailure(exception, contract, delay);
-                    }
-                });
+                async (contract, cancellationToken) => await CollectContractAsync(pass, contract, cancellationToken));
         }
-        catch (OperationCanceledException) when (exchangePause.IsCancellationRequested)
+        catch (OperationCanceledException) when (pass.Stop.IsCancellationRequested)
         {
             if (stoppingToken.IsCancellationRequested)
                 return;
@@ -167,8 +124,57 @@ internal sealed class HistoryCollectionBackgroundService(
 
         logger.LogInformation(
             "History pass for {Exchange}: {Due} due, {Collected} collected, {Unpublished} not yet published, {Failed} failed in {DurationMs} ms",
-            exchange.Value, due.Count, collected, unpublished, failed,
+            exchange.Value, due.Count, pass.Collected, pass.Unpublished, pass.Failed,
             (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+
+    private async Task CollectContractAsync(Pass pass, CurrentMarketDataView contract, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var latest = await scope.ServiceProvider.GetRequiredService<HistoricalRatesCollector>()
+                .CollectAsync(contract.Exchange, contract.Symbol, cancellationToken);
+            Interlocked.Increment(ref schedule.RecordSuccess(contract, latest) ? ref pass.Collected : ref pass.Unpublished);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExchangeWide(exception, out var errorCode))
+        {
+            Interlocked.Increment(ref pass.Failed);
+            var delay = schedule.RecordFailure(contract);
+            if (Interlocked.Increment(ref pass.ExchangeWideErrors) == 1)
+                LogContractFailure(exception, contract, delay);
+            // Only the confirming error pauses the exchange; the rest arrive while the pass stops.
+            else if (!pass.Stop.IsCancellationRequested)
+                await PauseExchangeAsync(pass, contract.Exchange, errorCode);
+        }
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            // A request cut short by the pause may surface as an exchange error.
+        }
+        catch (Exception exception)
+        {
+            Interlocked.Increment(ref pass.Failed);
+            LogContractFailure(exception, contract, schedule.RecordFailure(contract));
+        }
+    }
+
+    private async Task PauseExchangeAsync(Pass pass, ExchangeId exchange, string errorCode)
+    {
+        var until = schedule.PauseExchange(exchange);
+        logger.LogWarning(
+            "History collection for {Exchange} paused until {PausedUntil:HH:mm} UTC: {ErrorCode}",
+            exchange.Value, until, errorCode);
+        await pass.Stop.CancelAsync();
+    }
+
+    private static bool IsExchangeWide(Exception exception, out string errorCode)
+    {
+        errorCode = (exception as HistoricalRatesCollector.ExchangeRequestException)?.Error.Code ?? string.Empty;
+        return ExchangeWideErrors.Contains(errorCode);
     }
 
     /// <summary>One failure is retried quietly; a contract whose delay has grown to the longest one needs attention.</summary>
@@ -182,5 +188,19 @@ internal sealed class HistoryCollectionBackgroundService(
             logger.LogDebug(exception,
                 "History for {Exchange} {Symbol} failed; retrying in {RetryMinutes} min",
                 contract.Exchange.Value, contract.Symbol.Value, delay.TotalMinutes);
+    }
+
+    /// <summary>One run over the due contracts of an exchange; the counters are changed by parallel requests.</summary>
+    private sealed class Pass(CancellationToken stoppingToken) : IDisposable
+    {
+        public int Collected;
+        public int Unpublished;
+        public int Failed;
+        public int ExchangeWideErrors;
+
+        /// <summary>Cancelled when the application stops or the exchange is paused.</summary>
+        public CancellationTokenSource Stop { get; } = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+
+        public void Dispose() => Stop.Dispose();
     }
 }

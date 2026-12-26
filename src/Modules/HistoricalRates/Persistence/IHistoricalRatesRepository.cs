@@ -1,4 +1,3 @@
-
 namespace FundingMonitor.HistoricalRates.Persistence;
 
 public interface IHistoricalRatesRepository
