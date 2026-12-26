@@ -76,6 +76,8 @@ refactor(core): extract exchange parser to separate class
    - `npm test` — frontend тесты (`node --test`)
    - `npm run test:e2e` — главные сценарии в браузере (Playwright)
    - `npm run build` — frontend сборка
+
+   GitHub запускает те же проверки сам на каждый PR и push в `develop` и `master` ([ci.yml](.github/workflows/ci.yml)); результат — на вкладке Actions. Снимки экрана упавших сценариев браузера приложены к запуску (`e2e-results`).
 4. Минимум 1 approval от maintainer
 5. Squash & merge
 
