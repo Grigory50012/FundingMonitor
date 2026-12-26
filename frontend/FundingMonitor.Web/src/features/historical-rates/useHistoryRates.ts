@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { getApiErrorMessage } from "../../shared/api/apiErrorModel";
 import type { ExchangeType, HistoricalFundingRateDto } from "../../types";
 import { getHistory } from "./api/getHistory";
@@ -17,7 +17,6 @@ type HistoryParams = {
 const EMPTY_HISTORY: HistoricalFundingRateDto[] = [];
 
 export function useHistoryRates(params?: HistoryParams) {
-  const queryClient = useQueryClient();
   const { symbol = "", days = 0 } = params ?? {};
   const exchanges = [...(params?.exchanges ?? [])].sort();
   const symbols = Object.fromEntries(exchanges.flatMap((exchange) => {
@@ -43,6 +42,5 @@ export function useHistoryRates(params?: HistoryParams) {
     error: query.error
       ? getApiErrorMessage(query.error, "Не удалось загрузить исторические данные")
       : null,
-    refresh: () => queryClient.invalidateQueries({ queryKey: ["historical-rates", symbol] }),
   };
 }

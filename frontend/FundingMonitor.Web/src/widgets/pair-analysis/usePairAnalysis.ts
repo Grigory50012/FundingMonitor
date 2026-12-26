@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { coinOf } from "../../entities/coin/model";
 import type { ArbitrageRow } from "../../features/arbitrage/arbitrageRowModel";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
 import { useFuturesArbitrage } from "../../features/arbitrage/useFuturesArbitrage";
@@ -18,7 +19,7 @@ export function usePairAnalysis() {
   const navigate = useNavigate();
   const tab = parseTab(searchParams.get("tab"));
   const { pair, valid: validPair } = parsePairParams(params);
-  const coin = pair.symbol.replace(/-USDT$/, "");
+  const coin = coinOf(pair.symbol);
   const exchanges = useMemo(() => [pair.exchangeA, pair.exchangeB] as ExchangeType[], [pair.exchangeA, pair.exchangeB]);
   const routeState = readPairRouteState(location.state);
 

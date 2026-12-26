@@ -1,4 +1,5 @@
 import { ExchangeLink } from "../../entities/exchange/ExchangeLink";
+import { roleColor } from "../../shared/lib/roleColor";
 import { formatNumber } from "../../shared/lib/format";
 import { formatIntervalChanges } from "./pairAnalysisFormat";
 import type { HistoryLeg } from "./pairAnalysisModel";
@@ -17,7 +18,7 @@ export function HistoryLegs({ legs }: { legs: readonly HistoryLeg[] }) {
         <span key={role} className="inline-flex items-center gap-1.5 whitespace-nowrap">
           {index > 0 && <span aria-hidden="true" className="mr-1.5 text-[var(--tg-text-tertiary)]">/</span>}
           {/* Same role colours as the table; line colours are in the legend under the chart. */}
-          <span className="font-semibold" style={{ color: role === "Short" ? "var(--tg-negative)" : "var(--tg-positive)" }}>{role}</span>
+          <span className="font-semibold" style={{ color: roleColor(role) }}>{role}</span>
           <ExchangeLink exchange={exchange} url={url} />
           {intervalHours != null && (
             <> · <span

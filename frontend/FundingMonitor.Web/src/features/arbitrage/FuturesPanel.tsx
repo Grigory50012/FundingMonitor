@@ -57,7 +57,7 @@ export function FuturesPanel({ availableSymbols, autoRefresh, onSelect, selected
         <FavoritesToggle value={filters.favoritesOnly} onChange={(value) => update("favoritesOnly", value)} />
         <HiddenCoinsMenu />
       </>} />
-    {valid && show.error && <div role="alert"><ErrorBanner message={getApiErrorMessage(query.error, "Не удалось загрузить арбитраж фьючерсов")} /></div>}
+    {valid && show.error && <ErrorBanner message={getApiErrorMessage(query.error, "Не удалось загрузить арбитраж фьючерсов")} />}
     {!valid ? <p>Введите число от 0</p> : show.table && <div className="flex-1 min-h-0" onMouseEnter={() => onHoverChange(true)} onMouseLeave={() => onHoverChange(false)}><ArbitrageTable futures data={rows}
           filtersKey={JSON.stringify({ ...params, favoritesOnly: filters.favoritesOnly })}
           emptyMessage={filters.favoritesOnly ? "Нет возможностей по избранным монетам" : undefined} isLoading={query.isPending}

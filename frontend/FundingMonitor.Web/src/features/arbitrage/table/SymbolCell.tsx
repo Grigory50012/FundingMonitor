@@ -1,7 +1,7 @@
 import { CoinIcon } from "../../../entities/coin/CoinIcon";
+import { coinOf } from "../../../entities/coin/model";
 import { CopyText } from "../../../shared/ui/CopyText";
 import { morePairsLabel } from "../arbitrageTableModel";
-import { coinOf } from "../coinListsModel";
 import { toggleFavoriteCoin, toggleHiddenCoin, useFavorites } from "../useCoinLists";
 
 /** Star that marks the coin as a favorite: always shown when starred, otherwise on row hover or focus. */

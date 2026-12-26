@@ -1,10 +1,7 @@
+import { coinOf } from "../../entities/coin/model";
+
 // Lists of coins the user keeps in the browser: favorites and hidden (blacklisted) coins.
 // Both are kept by coin, so they cover every exchange pair of the coin on both tabs.
-
-/** Coin of a table row: `BTC-USDT` → `BTC`. */
-export function coinOf(symbol: string) {
-  return symbol.replace(/-USDT$/, "");
-}
 
 /** A saved list: distinct coin names; anything else reads as an empty list. */
 export function parseCoinList(raw: string | null): readonly string[] {

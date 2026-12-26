@@ -1,3 +1,4 @@
+import { coinOf } from "../../../entities/coin/model";
 import { formatPercent } from "../../../shared/lib/format";
 import type { PriceFormat } from "../../../shared/lib/priceFormat";
 import { PriceValue } from "../../../shared/ui/PriceValue";
@@ -83,7 +84,7 @@ export function PriceSpread({ item, format }: { item: ArbitrageRow; format: Pric
       </p>
       <p className="panel-caption" style={QUIET_TEXT}
         title={item.multiplierA > 1 || item.multiplierB > 1
-          ? `Разница цен за одну монету ${item.symbol.replace(/-USDT$/, "")}` : undefined}>
+          ? `Разница цен за одну монету ${coinOf(item.symbol)}` : undefined}>
         <PriceValue value={item.priceSpread} format={format} showPlus />
       </p>
     </>

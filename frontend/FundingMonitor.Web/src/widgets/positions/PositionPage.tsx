@@ -4,7 +4,9 @@ import { ExitTerminal } from "../../features/positions/ExitTerminal";
 import { PositionsTable } from "../../features/positions/PositionsTable";
 import { withBookPrices } from "../../features/terminal/terminalModel";
 import { useOrderBooks } from "../../features/terminal/useOrderBooks";
-import { useCoins, usePosition, usePositionMutations, usePositionRows } from "../../features/positions/usePositions";
+import { useCoins } from "../../features/arbitrage/useCoins";
+import { coinOf } from "../../entities/coin/model";
+import { usePosition, usePositionMutations, usePositionRows } from "../../features/positions/usePositions";
 import { getApiErrorMessage } from "../../shared/api/apiErrorModel";
 import { ErrorBanner } from "../../shared/ui/ErrorBanner";
 import { Panel } from "../../shared/ui/Panel";
@@ -73,7 +75,7 @@ export function PositionPage() {
     </button>
   );
   const toList = () => navigate("/positions", { replace: true });
-  const coin = position?.symbol.replace(/-USDT$/, "") ?? "";
+  const coin = position ? coinOf(position.symbol) : "";
   const errorMessage = error ?? pairHistory.history.error
     ?? (pairRows.error ? getApiErrorMessage(pairRows.error, "Не удалось обновить цены позиции") : null);
 
@@ -115,6 +117,7 @@ export function PositionPage() {
               busy={mutations.close.isPending || mutations.remove.isPending}
               error={mutations.error}
               onSave={(request, done) => mutations.save.mutate({ id: position.id, request }, { onSuccess: done })}
+              onEditCancel={() => mutations.save.reset()}
               onClose={() => mutations.close.mutate(position.id, { onSuccess: toList })}
               onDelete={() => mutations.remove.mutate(position.id, { onSuccess: toList })}
             />

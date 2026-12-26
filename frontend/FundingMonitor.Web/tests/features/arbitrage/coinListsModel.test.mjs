@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { coinOf } from "../../../src/entities/coin/model.ts";
 import * as model from "../../../src/features/arbitrage/coinListsModel.ts";
 
 const rows = [
@@ -22,7 +23,7 @@ test("toggling adds a coin in order and removes it again", () => {
   const added = model.toggleCoin(["ETH", "SOL"], "BTC");
   assert.deepEqual(added, ["BTC", "ETH", "SOL"]);
   assert.deepEqual(model.toggleCoin(added, "ETH"), ["BTC", "SOL"]);
-  assert.equal(model.coinOf("1000PEPE-USDT"), "1000PEPE");
+  assert.equal(coinOf("1000PEPE-USDT"), "1000PEPE");
 });
 
 test("without favorites-only and hidden coins the rows are returned as they are", () => {

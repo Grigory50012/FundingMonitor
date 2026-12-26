@@ -3,7 +3,6 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { getApiErrorMessage } from "../../shared/api/apiErrorModel";
 import { arbitrageRefreshOptions } from "../arbitrage/arbitrageRefreshOptions";
 import { useRefreshInterval } from "../refresh/useRefreshInterval";
-import { getArbitrageCoins } from "../arbitrage/api/getArbitrageCoins";
 import {
   closePosition, createPosition, deletePosition, getFundingPair, getPosition, getPositions, updatePosition, type PairSides,
 } from "./api/positionsApi";
@@ -87,31 +86,28 @@ export function usePairSides(sides: PairSides | null) {
   return { row: query.data ?? undefined, notQuoted: query.data === null, isLoading: sides != null && query.isLoading };
 }
 
-/** Saving, closing and deleting refresh the lists and the position. */
+/** Saving, closing and deleting refresh the lists and the position; `error` is that of the last action. */
 export function usePositionMutations() {
   const client = useQueryClient();
   const invalidate = () => client.invalidateQueries({ queryKey: POSITIONS_KEY });
   const save = useMutation({
     mutationFn: ({ id, request }: { id?: string; request: SavePositionRequest }) =>
       id ? updatePosition(id, request) : createPosition(request),
+    onMutate: () => { close.reset(); remove.reset(); },
     onSuccess: invalidate,
   });
-  const close = useMutation({ mutationFn: closePosition, onSuccess: invalidate });
-  const remove = useMutation({ mutationFn: deletePosition, onSuccess: invalidate });
-  const failed = save.error ?? close.error ?? remove.error;
-  return {
-    save, close, remove,
-    error: failed ? getApiErrorMessage(failed, "Не удалось сохранить позицию") : null,
-  };
-}
-
-/** Coins that form a pair now, for the coin field of the form. */
-export function useCoins(enabled: boolean) {
-  const query = useQuery({
-    queryKey: ["arbitrage", "coins"],
-    queryFn: ({ signal }) => getArbitrageCoins(signal),
-    enabled,
-    staleTime: 5 * 60_000,
+  const close = useMutation({
+    mutationFn: closePosition,
+    onMutate: () => { save.reset(); remove.reset(); },
+    onSuccess: invalidate,
   });
-  return query.data ?? [];
+  const remove = useMutation({
+    mutationFn: deletePosition,
+    onMutate: () => { save.reset(); close.reset(); },
+    onSuccess: invalidate,
+  });
+  const error = save.error ? getApiErrorMessage(save.error, "Не удалось сохранить позицию")
+    : close.error ? getApiErrorMessage(close.error, "Не удалось закрыть позицию")
+    : remove.error ? getApiErrorMessage(remove.error, "Не удалось удалить позицию") : null;
+  return { save, close, remove, error };
 }

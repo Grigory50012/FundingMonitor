@@ -2,6 +2,7 @@
 export function ErrorBanner({ message }: { message: string }) {
   return (
     <div
+      role="alert"
       className="mb-1.5 p-3 rounded-lg"
       style={{
         backgroundColor: "rgba(229, 57, 53, 0.15)",

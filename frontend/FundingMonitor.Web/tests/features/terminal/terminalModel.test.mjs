@@ -311,3 +311,16 @@ test("payment counts use Russian plural forms", () => {
   assert.deepEqual([2, 4, 5, 11, 14, 15, 21, 111].map(model.formatPayments),
     ["2 выплаты", "4 выплаты", "5 выплат", "11 выплат", "14 выплат", "15 выплат", "21 выплата", "111 выплат"]);
 });
+
+test("the draft for the positions page takes sizes and book prices of the calculated legs, without noise digits", async () => {
+  const { positionDraft, signedShare, paybackText } = await import("../../../src/features/terminal/terminalModel.ts");
+  const row = { symbol: "PEPE-USDT", shortExchange: "Binance", longExchange: "Bybit" };
+  const legs = [
+    { role: "Long", quantity: 1234.56789, entryPrice: 2, entryFill: null },
+    { role: "Short", quantity: 10, entryPrice: 1, entryFill: { averagePrice: 3449.52482795 } },
+  ];
+  assert.deepEqual(positionDraft(row, legs), { ...row, shortQuantity: 10, longQuantity: 1234.57, shortEntryPrice: 3449.52, longEntryPrice: 2 });
+  assert.equal(positionDraft(row, []).shortQuantity, undefined);
+  assert.deepEqual([0.334, -0.3].map(signedShare), ["+33%", "−30%"]);
+  assert.equal(paybackText(null), "—");
+});

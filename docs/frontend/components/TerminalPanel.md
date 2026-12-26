@@ -4,7 +4,7 @@
 
 ## Расположение
 
-- `src/features/terminal/TerminalPanel.tsx` — панель; `terminalModel.ts` — расчёт (тест `tests/features/terminal/terminalModel.test.mjs`); `useOrderBooks.ts` и `api/getOrderBook.ts` — стаканы обеих бирж (`GET /api/v1/OrderBook`).
+- `src/features/terminal/TerminalPanel.tsx` — панель; `TerminalLines.tsx` — её поля и строки; `TerminalLayout.tsx` — рамка, разделы и строки, общие с терминалом выхода; `terminalModel.ts` — расчёт (тест `tests/features/terminal/terminalModel.test.mjs`); `useOrderBooks.ts` и `api/getOrderBook.ts` — стаканы обеих бирж (`GET /api/v1/OrderBook`).
 - `PairPage` показывает панель только на вкладке «Фандинг» и только пока у пары есть живая строка: расчёт берёт из неё цены, ставки и APR по истории.
 
 ## Поведение

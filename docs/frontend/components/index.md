@@ -8,21 +8,21 @@
 
 | Слой | Путь | Назначение |
 | --- | --- | --- |
-| App | `src/app/providers` | Application-level provider boundary |
+| App | `src/app` | `providers` — подключение TanStack Query; `ErrorBoundary` — сообщение вместо пустой страницы, если отрисовка упала |
 | Widgets | `src/widgets/dashboard` | Dashboard page, orchestration hook и переключатель «Найти арбитраж / Мои позиции» (`MainSwitch`) |
 | Widgets | `src/widgets/pair-analysis` | Страница анализа пары; общая с позицией история пары (`usePairHistory`, `PairHistorySection`) |
 | Widgets | `src/widgets/positions` | «Мои позиции» и страница позиции |
 | Features | `src/features/historical-rates` | History API, график и таблица APR |
-| Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для фильтра (`getArbitrageCoins`) |
+| Features | `src/features/arbitrage` | Таблица арбитража, вкладка «Фьючерсы», общие контролы фильтров, список монет для полей выбора (`useCoins`), легенда таблицы (`ArbitrageLegend`) |
 | Features | `src/features/positions` | Позиции: список, форма, терминал выхода, расчёт P&L |
-| Features | `src/features/terminal` | Терминал входа, стаканы (`useOrderBooks`), расчёты `terminalModel.ts` |
+| Features | `src/features/terminal` | Терминал входа, общая рамка обоих терминалов (`TerminalLayout`), стаканы (`useOrderBooks`), расчёты `terminalModel.ts` |
 | Features | `src/features/refresh` | Общая частота автообновления (`useRefreshInterval`) |
 | Features | `src/features/filters` | Фильтры вкладок арбитража: `CompactFilter` (монета и биржи), `FilterBar` (со списком типа актива), `usePersistedFilters`, `NumericFilter`, `ResetButton` |
 | Entities | `src/entities/exchange` | Exchange constants и `ExchangeLink` (бейдж биржи со ссылкой на пару) |
-| Entities | `src/entities/coin` | `CoinIcon` — иконка монеты с кругом-заглушкой, адрес и состояние иконок в `coinIconModel.ts` |
+| Entities | `src/entities/coin` | `coinOf` — монета символа (`BTC-USDT` → `BTC`); `CoinIcon` — иконка монеты с кругом-заглушкой, адрес и состояние иконок в `coinIconModel.ts` |
 | Shared UI | `src/shared/ui` | `Panel`, `SegmentedControl`, `SelectMenu` (выпадающий выбор одного значения), `PriceValue` (полная запись числа в подсказке), `CopyText` (копирование по клику), `AnchoredTooltip` с хуком `useAnchoredTooltip`, `Spinner`, `ErrorBanner` (ошибка страницы над панелями) |
 | Shared API | `src/shared/api` | Axios client и текст ошибки (`getApiErrorMessage`): при отказе запроса (4xx) — пояснение сервера, при сбое сервера (5xx) или связи — русский текст страницы |
-| Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Форматирование, разбор ввода (`parsePercent`, `parseUsdAmount`), `sessionStore` (sessionStorage без ошибок при отключённом хранилище), `useLocalStorage`, `useNow` (текущее время с заданным шагом для отсчётов) |
+| Shared lib/hooks | `src/shared/lib`, `src/shared/hooks` | Форматирование, суммы и цвет P&L (`money.ts`), цвет роли (`roleColor`), разбор ввода (`parsePercent`, `parseUsdAmount`), `sessionStore` (sessionStorage без ошибок при отключённом хранилище), `useLocalStorage`, `useNow` (текущее время с заданным шагом для отсчётов) |
 
 ## Активные UI части
 
@@ -65,7 +65,7 @@
 ## Data Flow
 
 ```text
-DashboardPage -> useDashboardData -> useArbitrageRates / getArbitrageCoins (список монет)
+DashboardPage -> useDashboardData -> useArbitrageRates / useCoins (список монет)
               -> FuturesPanel -> useFuturesArbitrage
 PairPage      -> usePairAnalysis -> useArbitrageRates (все пары монеты) / useFuturesArbitrage (вкладка «Фьючерсы») / usePairHistory -> useHistoryRates
 PositionsPage -> useOpenPositions / usePositionRows (строка пары в направлении позиции) / usePositionMutations
@@ -75,7 +75,7 @@ PositionPage  -> usePosition / usePositionRows / usePairHistory -> useHistoryRat
 -> /api/v1/*
 ```
 
-`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. Частоту автообновления (3/5/10/30 с, по умолчанию 5) пользователь выбирает в `RefreshControl`; она общая для всех страниц (`useRefreshInterval`). На главной таймер `useDashboardData` с этой частотой обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) с той же частотой обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключения: `arbitrage` берёт фильтры из `filters` (`FuturesPanel.tsx`) и частоту из `refresh`; `positions` — общие части `arbitrage`, `refresh` и `terminal` (стаканы, расчёт исполнения); `terminal` — только тип `PositionDraft` из `positions`. ESLint запрещает импорты лишь между `historical-rates` и `arbitrage` (правила для `current-rates` и `exchange-health` остались от удалённых папок), остальное держится на договорённости.
+`useFuturesArbitrage` загружает `/Arbitrage/futures` и обновляется своим `refetchInterval`. Частоту автообновления (3/5/10/30 с, по умолчанию 5) пользователь выбирает в `RefreshControl`; она общая для всех страниц (`useRefreshInterval`). На главной таймер `useDashboardData` с этой частотой обновляет арбитраж фандинга; при остановленном автообновлении таймер ничего не запускает. На странице пары свой таймер (`startDashboardRefresh`) с той же частотой обновляет строки монеты без фильтров главной — из них панель пары и живые ставки графика. Кэш TanStack Query общий, поэтому при возврате на главную таблица показывается сразу. APR истории по периодам рассчитывается на frontend (`aprStats.ts`) из данных `useHistoryRates`. API-функции каждого feature используют общий Axios client и generated DTO types; composition features задумана только в `widgets` и `app`. Исключения: `arbitrage` берёт фильтры из `filters` (`FuturesPanel.tsx`) и частоту из `refresh`; `positions` — общие части `arbitrage`, `refresh` и `terminal` (стаканы, расчёт исполнения); `terminal` — только тип `PositionDraft` из `positions`. ESLint запрещает импорты лишь между `historical-rates` и `arbitrage`, остальное держится на договорённости.
 
 Backend состоит из модулей `CurrentMarketData`, `HistoricalRates`, `Arbitrage`, `Positions`, `CoinIcons` и `ExchangeIntegration`, зарегистрированных в `FundingMonitor.ApiHost`. HTTP-маршруты и OpenAPI-контракт сохранены. APR текущих ставок, spread и freshness рассчитываются на backend, исторический APR по периодам — на frontend; frontend отвечает за отображение, фильтры, сортировку и состояние UI. Типы обновляются через `npm run generate:api-types` из единого `/openapi/v1.json`.
 

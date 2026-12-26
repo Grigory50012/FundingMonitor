@@ -1,4 +1,5 @@
 import { ExchangeLink } from "../../../entities/exchange/ExchangeLink";
+import { NUMBER_LOCALE } from "../../../shared/lib/format";
 import type { PriceFormat } from "../../../shared/lib/priceFormat";
 import { PriceValue } from "../../../shared/ui/PriceValue";
 import type { Leg } from "../arbitrageRowModel";
@@ -115,7 +116,7 @@ export function FundingCells({ leg, now, border = cellBorder }: { leg: Leg; now:
         </p>
       </td>
       <td className="px-4 py-2 text-center" style={border}>
-        <p>{new Date(leg.funding.nextFundingTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+        <p>{new Date(leg.funding.nextFundingTime).toLocaleTimeString(NUMBER_LOCALE, { hour: "2-digit", minute: "2-digit" })}</p>
         <p className="panel-caption" style={QUIET_TEXT}>
           {Number.isFinite(nextPayment) &&
             (nextPayment <= now ? "выплата сейчас" : `через ${formatTimeUntil(nextPayment - now)}`)}

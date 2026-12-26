@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { CoinIcon } from "../../entities/coin/CoinIcon";
+import { coinOf } from "../../entities/coin/model";
 import { ExchangeLink } from "../../entities/exchange/ExchangeLink";
 import { formatNumber } from "../../shared/lib/format";
+import { money, moneyTone, signedMoney } from "../../shared/lib/money";
+import { roleColor } from "../../shared/lib/roleColor";
 import { cellBorder, innerBorder, type CellBorder } from "../arbitrage/table/tableStyles";
 import { HEDGE_TOLERANCE, positionState, type PositionDto, type PositionLeg, type PositionRow, type PositionState } from "./positionsModel";
-import { formatClock, formatDateTime, money, moneyTone, price, quantity, roleColor, signedMoney, signedPercent, unitOf } from "./positionFormat";
+import { formatClock, formatDateTime, price, quantity, signedPercent } from "./positionFormat";
 
 /** Column widths in %, fixed so live values never shift the columns. */
 const COLUMN_WIDTHS = [8, 14, 9, 8, 8, 8, 9, 8, 9, 9, 10];
@@ -56,7 +59,7 @@ function LegCells({ leg, border }: { leg: PositionLeg; border: CellBorder }) {
         </div>
       </td>
       <td className={cell} style={border} title={`${quantity(leg.quantity)} ${leg.symbol}${leg.notionalUsd != null ? `; стоимость по маркировке ${money(leg.notionalUsd)}` : ""}`}>
-        {quantity(leg.quantity)} <span className="text-[var(--tg-text-secondary)]">{unitOf(leg.symbol)}</span>
+        {quantity(leg.quantity)} <span className="text-[var(--tg-text-secondary)]">{coinOf(leg.symbol)}</span>
       </td>
       <td className={cell} style={border} title="Средняя цена входа">{price(leg.entryPrice)}</td>
       <td className={cell} style={border} title="Цена маркировки: по ней биржа считает P&L и ликвидацию">
@@ -129,14 +132,14 @@ export function PositionsTable({ positions, rows, onOpen, symbolHeader }: {
         const opened = Date.parse(position.openedAtUtc);
         const open = onOpen && (() => onOpen(position));
         return (
-          <tbody key={position.id} tabIndex={open ? 0 : undefined} aria-label={`Позиция ${unitOf(position.symbol)}`}
+          <tbody key={position.id} tabIndex={open ? 0 : undefined} aria-label={`Позиция ${coinOf(position.symbol)}`}
             className={open ? "cursor-pointer transition-colors hover:bg-[color-mix(in_srgb,var(--tg-bg-tertiary)_50%,transparent)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]" : undefined}
             onClick={open} onKeyDown={open && ((event) => { if (event.key === "Enter") open(); })}>
             <tr>
               <td className="px-2 py-2 text-center align-middle" rowSpan={2} style={cellBorder}>
                 <div className="panel-value inline-flex items-center gap-1">
-                  <CoinIcon coin={unitOf(position.symbol)} assetType={rows[position.id]?.assetType} />
-                  {unitOf(position.symbol)}
+                  <CoinIcon coin={coinOf(position.symbol)} assetType={rows[position.id]?.assetType} />
+                  {coinOf(position.symbol)}
                 </div>
                 <div className={caption} title={position.note ?? "Когда позиция открыта"}>
                   с {Number.isFinite(opened) ? formatDateTime(opened) : "—"}{position.note ? " · ✎" : ""}

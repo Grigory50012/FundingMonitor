@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
+import { coinOf } from "../../entities/coin/model";
+import { EXCHANGES } from "../../entities/exchange/model";
+import { roleColor } from "../../shared/lib/roleColor";
 import { SegmentedControl } from "../../shared/ui/SegmentedControl";
+import type { ExchangeType } from "../../types";
 import { buildSaveRequest, formFromPosition, formSymbol, legSymbols, type FormField, type PositionDraft, type PositionDto, type PositionForm as Form, type SavePositionRequest } from "./positionsModel";
-import { price, roleColor, unitOf } from "./positionFormat";
+import { price } from "./positionFormat";
 import { usePairSides } from "./usePositions";
-
-const EXCHANGES = ["Binance", "Bybit", "OKX"] as const;
 
 function Input({ label, title, value, onChange, invalid, placeholder, width, unit, type = "text", list }: {
   label: ReactNode; title: string; value: string; onChange: (value: string) => void; invalid?: boolean;
@@ -30,7 +32,7 @@ function ExchangePicker({ role, value, other, onChange }: {
   return (
     <div className="flex items-center gap-1.5">
       <span className="font-semibold" style={{ color: roleColor(role) }}>{role}</span>
-      <SegmentedControl ariaLabel={`Биржа ${role}`} value={value as (typeof EXCHANGES)[number]} onChange={onChange}
+      <SegmentedControl ariaLabel={`Биржа ${role}`} value={value as ExchangeType} onChange={onChange}
         options={EXCHANGES.map((exchange) => ({ value: exchange, label: exchange, title: exchange === other ? "Эта биржа уже выбрана для другой ноги" : undefined }))} />
     </div>
   );
@@ -74,7 +76,7 @@ export function PositionForm({ initial, coins, saving, error, onSave, onCancel, 
   const legFields = (role: "Short" | "Long") => {
     const short = role === "Short";
     const legSymbol = short ? symbols.shortSymbol : symbols.longSymbol;
-    const unit = legSymbol ? unitOf(legSymbol) : "";
+    const unit = legSymbol ? coinOf(legSymbol) : "";
     const quote = short ? shortBid : longAsk;
     return (
       <div className={`flex gap-1 ${compact ? "flex-col" : "flex-wrap"}`}>
@@ -96,7 +98,7 @@ export function PositionForm({ initial, coins, saving, error, onSave, onCancel, 
         <Input label="Монета" title="Монета пары, например PEPE" value={form.symbol} onChange={set("symbol")}
           invalid={invalid.includes("symbol")} width="9ch" type="text" list="position-coins" />
         <datalist id="position-coins">
-          {coins.map((coin) => <option key={coin} value={coin.replace(/-USDT$/, "")} />)}
+          {coins.map((coin) => <option key={coin} value={coin} />)}
         </datalist>
         <ExchangePicker role="Short" value={form.shortExchange} other={form.longExchange} onChange={set("shortExchange")} />
         <ExchangePicker role="Long" value={form.longExchange} other={form.shortExchange} onChange={set("longExchange")} />

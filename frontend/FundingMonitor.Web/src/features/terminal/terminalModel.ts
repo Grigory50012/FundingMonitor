@@ -1,3 +1,6 @@
+import { formatNumber } from "../../shared/lib/format";
+import type { FundingArbitrageDto } from "../../types";
+import type { PositionDraft } from "../positions/positionsModel";
 /**
  * Entry calculator of the terminal: what a pair costs to enter and exit and how fast funding pays it back.
  * Pure functions (tested with node --test).
@@ -430,4 +433,28 @@ export function withBookPrices<T extends QuotedPairRow>(row: T, books: Partial<R
     next.priceSpreadPercent = 100 * (shortBid - longAsk) / ((shortBid + longAsk) / 2);
   }
   return next;
+}
+
+/** Price move with a sign, in whole percent: 0.33 → "+33%". */
+export const signedShare = (move: number) => `${move > 0 ? "+" : "−"}${formatNumber(Math.abs(move) * 100, { maximumFractionDigits: 0 })}%`;
+
+/** Payback as a bare duration; "—" when it never pays back. */
+export function paybackText(payback: Payback | null) {
+  return payback?.hours == null ? "—" : formatPayback(payback.hours);
+}
+
+/** The calculated position for the positions page: size per leg and the entry price from the book. */
+export function positionDraft(row: FundingArbitrageDto, legs: readonly CalculatorLeg[]): PositionDraft {
+  const [short, long] = [legs.find((item) => item.role === "Short"), legs.find((item) => item.role === "Long")];
+  // Six significant digits: the user corrects them to the fills anyway, and 3449,52482795 reads as noise.
+  const round = (value: number | undefined) => value === undefined ? undefined : Number(value.toPrecision(6));
+  return {
+    symbol: row.symbol,
+    shortExchange: row.shortExchange,
+    longExchange: row.longExchange,
+    shortQuantity: round(short?.quantity),
+    longQuantity: round(long?.quantity),
+    shortEntryPrice: round(short ? short.entryFill?.averagePrice ?? short.entryPrice : undefined),
+    longEntryPrice: round(long ? long.entryFill?.averagePrice ?? long.entryPrice : undefined),
+  };
 }

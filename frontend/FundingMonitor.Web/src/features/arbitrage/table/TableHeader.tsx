@@ -62,12 +62,12 @@ export function TableHeader({ futures, standalone, symbolHeader, sort, onSort, n
         <th className={headerClass} style={headerStyle}>
           <span title="Short — bid (цена продажи), Long — ask (цена покупки)">Цена в стакане</span>
         </th>
-        <th className={`${headerClass} ${standalone ? "" : "cursor-pointer"} transition-colors`} style={headerStyle}
-          aria-sort={ariaSort("priceSpreadPercent")} onClick={() => onSort("priceSpreadPercent")}>
-          <div className="flex items-center justify-center gap-2">
-            <span title="Bid шорта − Ask лонга. Плюс — вход по выгодной цене">Спред цены</span>
+        <th scope="col" className={headerClass} style={headerStyle} aria-sort={ariaSort("priceSpreadPercent")}>
+          <button type="button" className="mx-auto flex items-center gap-2" onClick={() => onSort("priceSpreadPercent")}
+            title="Bid шорта − Ask лонга. Плюс — вход по выгодной цене">
+            Спред цены
             {sortIcon("priceSpreadPercent")}
-          </div>
+          </button>
         </th>
         {!futures && <>
           <th className={headerClass} style={headerStyle}>

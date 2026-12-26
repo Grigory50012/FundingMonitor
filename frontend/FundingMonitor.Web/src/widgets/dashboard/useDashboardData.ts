@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useArbitrageRates } from "../../features/arbitrage/useArbitrageRates";
-import { getArbitrageCoins } from "../../features/arbitrage/api/getArbitrageCoins";
+import { useCoins } from "../../features/arbitrage/useCoins";
 import { assetTypeParam, toAssetFilter, type NumericFilterSpec } from "../../features/filters/filtersModel";
 import { usePersistedFilters } from "../../features/filters/usePersistedFilters";
 import type { ExchangeType } from "../../types";
 import { startDashboardRefresh } from "./dashboardRefresh";
 import { useRefreshInterval } from "../../features/refresh/useRefreshInterval";
-
-const DEFAULT_COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE"];
 
 export const EMPTY_ARBITRAGE_FILTERS = {
   exchanges: [] as ExchangeType[],
@@ -57,24 +55,7 @@ export function useDashboardData(fundingActive = true, arbitragePaused = false) 
     }
   }, refreshIntervalMs), [fundingActive, refreshArbitrage, arbitrageAutoRefresh, arbitragePaused, arbitrageFiltersValid, refreshIntervalMs]);
 
-  const [allCoins, setAllCoins] = useState<string[]>([]);
-  const loadAllCoins = useCallback(async () => {
-    try {
-      const data = await getArbitrageCoins();
-      setAllCoins(data.map((symbol) => symbol.replace("-USDT", "")));
-    } catch (err) {
-      console.error("Failed to load all coins:", err);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAllCoins();
-  }, [loadAllCoins]);
-
-  const availableCoins = useMemo(
-    () => Array.from(new Set([...DEFAULT_COINS, ...allCoins])).sort(),
-    [allCoins],
-  );
+  const availableCoins = useCoins();
 
   return {
     fundingFilters,

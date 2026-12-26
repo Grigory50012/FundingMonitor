@@ -10,7 +10,7 @@
 | `src/widgets/positions/PositionPage.tsx` | `/positions/:id`: сверху строка позиции, как в «Мои позиции» (`PositionsTable` без `onOpen`, «← Позиции» вместо заголовка «Монета»), история пары (`PairHistorySection`), справа терминал выхода |
 | `src/widgets/dashboard/MainSwitch.tsx` | Переключатель «Найти арбитраж / Мои позиции» (`SegmentedControl`) в шапке главной и списка позиций |
 | `src/features/positions/PositionsTable.tsx` | Таблица открытых позиций в стиле таблицы арбитража: две строки на позицию |
-| `src/features/positions/ExitTerminal.tsx` | Терминал выхода: закрытие сейчас по стакану с комиссиями выхода, заметка, кнопки «Изменить», «Закрыть позицию», «Удалить» внизу |
+| `src/features/positions/ExitTerminal.tsx` | Терминал выхода: закрытие сейчас по стакану с комиссиями выхода, заметка, кнопки «Изменить», «Закрыть позицию» (пока позиция открыта), «Удалить» внизу; ошибка — только последнего действия |
 | `src/features/positions/PositionForm.tsx` | Форма добавления и правки; в терминале — в одну колонку (`compact`) |
 | `src/features/positions/positionsModel.ts` | Расчёты (тест `tests/features/positions/positionsModel.test.mjs`): стоимость ног, P&L, спреды, неровный хедж, выплаты, закрытие по стакану (`exitPlan`); форма ↔ запрос; черновик из терминала входа |
 | `src/features/positions/usePositions.ts`, `api/positionsApi.ts` | Позиции (`/Positions`), строки пар в направлении позиции (`/Arbitrage/funding/pair`), сохранение, закрытие, удаление |

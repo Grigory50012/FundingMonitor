@@ -1,37 +1,18 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { STORAGE_KEYS } from "../../config/storageKeys";
 import { useLocalStorage } from "../../shared/hooks/useLocalStorage";
 import { formatNumber } from "../../shared/lib/format";
-import { Panel } from "../../shared/ui/Panel";
+import { money, moneyTone, signedMoney } from "../../shared/lib/money";
+import { roleColor } from "../../shared/lib/roleColor";
+import { Row, Section, TerminalShell } from "../terminal/TerminalLayout";
 import { DEFAULT_TAKER_FEES, fillPrice, parseAmount, type Fill } from "../terminal/terminalModel";
 import { useOrderBooks } from "../terminal/useOrderBooks";
 import { PositionForm } from "./PositionForm";
 import { exitPlan, positionState, type ExitLeg, type PositionDto, type PositionRow, type SavePositionRequest } from "./positionsModel";
-import { money, moneyTone, price, roleColor, signedMoney, signedPercent } from "./positionFormat";
+import { price, signedPercent } from "./positionFormat";
 
 /** Slippage above this share of the best price is shown in the warning colour, as in the entry terminal. */
 const SLIPPAGE_WARNING = 0.001;
-
-function Section({ title, first, children }: { title: string; first?: boolean; children: ReactNode }) {
-  return (
-    <section className={first ? "" : "mt-2"}>
-      <div className="mb-1 flex items-center gap-2">
-        <h3 className="text-[11px] font-semibold text-[var(--tg-text-secondary)]">{title}</h3>
-        <span className="h-px flex-1 bg-[var(--tg-border)]" />
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Row({ label, title, children }: { label: ReactNode; title?: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-px" title={title}>
-      <span className="text-[var(--tg-text-secondary)]">{label}</span>
-      <span className="text-right tabular-nums">{children}</span>
-    </div>
-  );
-}
 
 const Money = ({ value }: { value: number }) => <span style={{ color: moneyTone(value) }}>{signedMoney(value)}</span>;
 
@@ -84,7 +65,7 @@ function ConfirmButton({ label, confirm, title, onConfirm, busy }: {
  * size, the exit fees and the result — and correcting, closing or deleting the record. The position's
  * own values (P&L at the mark, spreads, payments) are in its row above.
  */
-export function ExitTerminal({ position, row, coins, saving, busy, error, onSave, onClose, onDelete }: {
+export function ExitTerminal({ position, row, coins, saving, busy, error, onSave, onEditCancel, onClose, onDelete }: {
   position: PositionDto;
   row: PositionRow | undefined;
   coins: readonly string[];
@@ -92,6 +73,8 @@ export function ExitTerminal({ position, row, coins, saving, busy, error, onSave
   busy: boolean;
   error: string | null;
   onSave: (request: SavePositionRequest, done: () => void) => void;
+  /** The edit was dropped: its error must not stay on the page. */
+  onEditCancel: () => void;
   onClose: () => void;
   onDelete: () => void;
 }) {
@@ -105,14 +88,7 @@ export function ExitTerminal({ position, row, coins, saving, busy, error, onSave
     { exchange: position.longExchange, symbol: position.longSymbol },
   ], open && Boolean(row));
 
-  if (!open) {
-    return (
-      <Panel className="flex w-9 shrink-0 flex-col items-center py-2">
-        <button type="button" className="icon-button" onClick={() => setOpen(true)} title="Открыть терминал выхода" aria-label="Открыть терминал выхода">‹</button>
-        <span className="mt-3 panel-text text-[var(--tg-text-secondary)] [writing-mode:vertical-rl]">Терминал выхода</span>
-      </Panel>
-    );
-  }
+  if (!open) return <TerminalShell name="выхода" open={false} onOpenChange={setOpen}>{null}</TerminalShell>;
 
   const state = positionState(position, row);
   const fills: Record<string, Fill | null> = {};
@@ -126,15 +102,10 @@ export function ExitTerminal({ position, row, coins, saving, busy, error, onSave
   const plan = exitPlan(state, fills, feePercent);
 
   return (
-    <Panel className="flex w-[320px] shrink-0 flex-col overflow-y-auto! p-3 panel-text">
-      <div className="mb-1.5 flex items-center justify-between">
-        <h2 className="panel-title">Терминал выхода</h2>
-        <button type="button" className="icon-button" onClick={() => setOpen(false)} title="Свернуть терминал выхода" aria-label="Свернуть терминал выхода">›</button>
-      </div>
-
+    <TerminalShell name="выхода" open onOpenChange={setOpen}>
       {editing ? (
         <PositionForm initial={position} coins={coins} saving={saving} error={error} compact
-          onCancel={() => setEditing(false)} onSave={(request) => onSave(request, () => setEditing(false))} />
+          onCancel={() => { setEditing(false); onEditCancel(); }} onSave={(request) => onSave(request, () => setEditing(false))} />
       ) : (
         <>
           <Section title="Закрыть сейчас" first>
@@ -179,13 +150,15 @@ export function ExitTerminal({ position, row, coins, saving, busy, error, onSave
               title="Поправить размер, цены входа, биржи или заметку — например, после докупки или частичного закрытия">
               Изменить
             </button>
-            <ConfirmButton label="Закрыть позицию" confirm="Закрыть" busy={busy} onConfirm={onClose}
-              title="Отметить позицию закрытой: она уйдёт из списка, запись сохранится для журнала. На биржах ничего не закрывается" />
+            {!position.closedAtUtc && (
+              <ConfirmButton label="Закрыть позицию" confirm="Закрыть" busy={busy} onConfirm={onClose}
+                title="Отметить позицию закрытой: она уйдёт из списка, запись сохранится для журнала. На биржах ничего не закрывается" />
+            )}
             <ConfirmButton label="Удалить" confirm="Удалить запись" busy={busy} onConfirm={onDelete}
               title="Удалить запись, внесённую по ошибке. Завершённую сделку лучше закрыть" />
           </div>
         </>
       )}
-    </Panel>
+    </TerminalShell>
   );
 }

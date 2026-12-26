@@ -10,7 +10,6 @@ interface Props {
   exchanges: ExchangeType[];
   data: HistoryAprStat[];
   isLoading: boolean;
-  error?: string | null;
   selectedPeriod: TimeRangeType;
   onPeriodChange: (period: TimeRangeType) => void;
 }
@@ -25,7 +24,7 @@ function partialNote(stat: HistoryAprStat | undefined) {
 const columnHighlight = "color-mix(in srgb, var(--tg-text) 7%, transparent)";
 const columnHover = "color-mix(in srgb, var(--tg-text) 4%, transparent)";
 
-export function HistoryAprSummary({ direction, exchanges, data, isLoading, error, selectedPeriod, onPeriodChange }: Props) {
+export function HistoryAprSummary({ direction, exchanges, data, isLoading, selectedPeriod, onPeriodChange }: Props) {
   const columns = { gridTemplateColumns: `max-content repeat(${PERIODS.length}, minmax(0, 1fr))` };
   const selectedDays = TIME_RANGES.find((range) => range.value === selectedPeriod)?.days;
   // The whole column (header and values) selects the period, and hovering any
@@ -138,7 +137,6 @@ export function HistoryAprSummary({ direction, exchanges, data, isLoading, error
         </div>
       )}
       {isLoading && <p role="status" className="md:col-span-full">Загрузка APR…</p>}
-      {error && <p role="status" className="md:col-span-full">{error}</p>}
     </section>
   );
 }
