@@ -49,6 +49,13 @@ internal abstract partial class BaseExchangeGateway
         return state?.Trading ?? true;
     }
 
+    /// <summary>The contracts the catalog lists as trading; null when the catalog is unknown.</summary>
+    protected IReadOnlySet<Symbol>? TradingSymbols(IReadOnlyDictionary<string, InstrumentStatus>? catalog) =>
+        catalog?
+            .Where(item => item.Value.Trading && ExchangeCatalog.IsValidSymbol(Exchange, item.Key))
+            .Select(item => ExchangeCatalog.NormalizeSymbol(Exchange, item.Key))
+            .ToHashSet();
+
     /// <summary>Converts an amount in coins to USD at the given price; null when either is unknown.</summary>
     protected static decimal? ToUsd(decimal? coins, decimal? price) =>
         coins is { } amount && price is > 0m ? amount * price.Value : null;

@@ -40,7 +40,7 @@ public sealed class ExchangeMarketDataModuleTests
             ExchangeId.Parse("Binance"), TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(snapshot, Assert.Single(result.Value!));
+        Assert.Equal(snapshot, Assert.Single(result.Value!.Rates));
     }
 
     [Fact]
@@ -115,9 +115,9 @@ public sealed class ExchangeMarketDataModuleTests
         public HistoricalRatesRequest? ReceivedHistoricalRequest { get; private set; }
         public CancellationToken? ReceivedHistoricalToken { get; private set; }
 
-        public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+        public Task<Result<CurrentRates>> GetCurrentRatesAsync(
             CancellationToken token) =>
-            Task.FromResult(Result<IReadOnlyList<CurrentRateSnapshot>>.Success(snapshots));
+            Task.FromResult(Result<CurrentRates>.Success(new CurrentRates(snapshots)));
 
         public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
             HistoricalRatesRequest request,

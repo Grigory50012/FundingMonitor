@@ -21,7 +21,7 @@ internal abstract partial class BaseExchangeGateway : IExchangeGateway
 
     protected TimeProvider TimeProvider { get; }
 
-    public abstract Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+    public abstract Task<Result<CurrentRates>> GetCurrentRatesAsync(
         CancellationToken cancellationToken);
 
     public abstract Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(

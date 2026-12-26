@@ -51,10 +51,11 @@ public sealed class BybitExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var rates = result.Value!.ToDictionary(rate => rate.Symbol.Value);
+        var rates = result.Value!.Rates.ToDictionary(rate => rate.Symbol.Value);
         Assert.Equal(["BTC-USDT", "SOL-USDT"], rates.Keys.Order());
         Assert.Equal(delisting, rates["BTC-USDT"].DelistingOnUtc);
         Assert.Null(rates["SOL-USDT"].DelistingOnUtc);
+        Assert.Equal(["BTC-USDT", "SOL-USDT"], result.Value!.TradingSymbols!.Select(symbol => symbol.Value).Order());
         // Two pages of the default list, then the pre-market list (answered with the last page again).
         Assert.Equal(3, server.CountRequests("/v5/market/instruments-info"));
         Assert.Contains(server.Requests, request => request.Contains("cursor=page2", StringComparison.Ordinal));
@@ -82,7 +83,7 @@ public sealed class BybitExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var types = result.Value!.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
+        var types = result.Value!.Rates.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
         Assert.All(cases, item => Assert.Equal(item.Expected, types[item.Symbol[..^4] + "-USDT"]));
     }
 
@@ -99,7 +100,7 @@ public sealed class BybitExchangeGatewayTests
 
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var rate = Assert.Single(result.Value!);
+        var rate = Assert.Single(result.Value!.Rates);
         Assert.Equal(hasFunding ? 0m : (decimal?)null, rate.FundingRate);
     }
 

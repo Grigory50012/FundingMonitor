@@ -8,9 +8,9 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal sealed partial class OkxExchangeGateway
 {
-    public override Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+    public override Task<Result<CurrentRates>> GetCurrentRatesAsync(
         CancellationToken cancellationToken) =>
-        ExecuteAsync<IReadOnlyList<CurrentRateSnapshot>>(
+        ExecuteAsync<CurrentRates>(
             "GetCurrentRates",
             async token =>
             {
@@ -54,7 +54,7 @@ internal sealed partial class OkxExchangeGateway
                         instrument));
                 }
 
-                return rates;
+                return new CurrentRates(rates, TradingSymbols(swapSymbols));
             },
             cancellationToken);
 

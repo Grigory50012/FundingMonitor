@@ -17,13 +17,13 @@ internal readonly record struct InstrumentStatus(
 
 /// <summary>
 /// Instrument lists kept between collection cycles; the gateways themselves are created per cycle.
-/// A list is large (Binance about 1 MB) and changes rarely, so it is read again only after
-/// <see cref="RefreshInterval"/>. When a read fails, the last list is reused for up to
-/// <see cref="MaxAge"/>; after that the catalog is unknown and no symbol is dropped or marked.
+/// A list is large (Binance about 1 MB), so it is read again only after <see cref="RefreshInterval"/>:
+/// that is how long a stopped contract may still show its frozen price. When a read fails, the last
+/// list is reused for up to <see cref="MaxAge"/>; after that the catalog is unknown and no symbol is dropped or marked.
 /// </summary>
 internal sealed class InstrumentCatalogCache(TimeProvider timeProvider, ILogger<InstrumentCatalogCache> logger)
 {
-    internal static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(1);
     internal static readonly TimeSpan MaxAge = TimeSpan.FromHours(1);
 
     /// <summary>

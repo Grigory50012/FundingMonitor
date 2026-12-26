@@ -42,7 +42,7 @@ public sealed class BinanceExchangeGatewayTests
         var gateway = CreateGateway(server, cache: cache);
 
         var first = await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
-        Assert.Null(Assert.Single(first.Value!).OpenInterestUsd);
+        Assert.Null(Assert.Single(first.Value!.Rates).OpenInterestUsd);
 
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (cache.Get("BTCUSDT") is null && DateTime.UtcNow < deadline)
@@ -50,7 +50,7 @@ public sealed class BinanceExchangeGatewayTests
 
         var second = await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
         // 3 BTC at the mark price of 100.
-        Assert.Equal(300m, Assert.Single(second.Value!).OpenInterestUsd);
+        Assert.Equal(300m, Assert.Single(second.Value!.Rates).OpenInterestUsd);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class BinanceExchangeGatewayTests
 
         // ticker/24hr costs weight 40 of Binance's 2400 a minute; the second cycle uses the cached volume.
         Assert.Single(server.Requests, path => path.StartsWith("/fapi/v1/ticker/24hr", StringComparison.Ordinal));
-        Assert.Equal(5000m, Assert.Single(second.Value!).Volume24hUsd);
+        Assert.Equal(5000m, Assert.Single(second.Value!.Rates).Volume24hUsd);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class BinanceExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        Assert.Equal(0m, Assert.Single(result.Value!).FundingRate);
+        Assert.Equal(0m, Assert.Single(result.Value!.Rates).FundingRate);
     }
 
     [Fact]
@@ -179,16 +179,16 @@ public sealed class BinanceExchangeGatewayTests
         var cache = new BinanceMarketDataCache(time, NullLogger<BinanceMarketDataCache>.Instance);
         var gateway = CreateGateway(server, cache: cache);
         var token = TestContext.Current.CancellationToken;
-        Assert.Single((await gateway.GetCurrentRatesAsync(token)).Value!);
+        Assert.Single((await gateway.GetCurrentRatesAsync(token)).Value!.Rates);
 
         server.Respond("/fapi/v1/fundingInfo", "[]", HttpStatusCode.ServiceUnavailable);
         time.Advance(TimeSpan.FromMinutes(30));
-        var rate = Assert.Single((await gateway.GetCurrentRatesAsync(token)).Value!);
+        var rate = Assert.Single((await gateway.GetCurrentRatesAsync(token)).Value!.Rates);
         Assert.Equal(8, rate.FundingIntervalHours);
         Assert.Equal(0.01m, rate.FundingRateCap);
 
         time.Advance(BinanceMarketDataCache.FundingInfoMaxAge);
-        Assert.Empty((await gateway.GetCurrentRatesAsync(token)).Value!);
+        Assert.Empty((await gateway.GetCurrentRatesAsync(token)).Value!.Rates);
     }
 
     [Fact]
@@ -215,9 +215,10 @@ public sealed class BinanceExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var rate = Assert.Single(result.Value!);
+        var rate = Assert.Single(result.Value!.Rates);
         Assert.Equal(Symbol.Create("BTC-USDT"), rate.Symbol);
         Assert.Equal(delisting, rate.DelistingOnUtc);
+        Assert.Equal([Symbol.Create("BTC-USDT")], result.Value!.TradingSymbols!);
     }
 
     [Fact]
@@ -248,7 +249,7 @@ public sealed class BinanceExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var types = result.Value!.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
+        var types = result.Value!.Rates.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
         Assert.All(cases, item => Assert.Equal(item.Expected, types[ExchangeCatalog.NormalizeSymbol(ExchangeId.Parse("Binance"), item.Symbol).Value]));
     }
 
@@ -262,7 +263,8 @@ public sealed class BinanceExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        Assert.Null(Assert.Single(result.Value!).DelistingOnUtc);
+        Assert.Null(Assert.Single(result.Value!.Rates).DelistingOnUtc);
+        Assert.Null(result.Value!.TradingSymbols);
     }
 
     [Fact]

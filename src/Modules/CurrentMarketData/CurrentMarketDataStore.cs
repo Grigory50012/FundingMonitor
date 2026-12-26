@@ -19,16 +19,20 @@ internal sealed class CurrentMarketDataStore(
 
     /// <summary>
     /// Stores a successful snapshot of one exchange. A pair missing from it keeps its last quote
-    /// until that quote goes stale, so one incomplete response does not hide the pair.
+    /// until that quote goes stale, so one incomplete response does not hide the pair. Only a contract the
+    /// exchange no longer lists as trading is removed at once: its price is frozen and gives a false spread.
     /// </summary>
-    public void Store(ExchangeId exchange, IReadOnlyCollection<CurrentRateSnapshot> snapshots)
+    public void Store(
+        ExchangeId exchange,
+        IReadOnlyCollection<CurrentRateSnapshot> snapshots,
+        IReadOnlySet<Symbol>? tradingSymbols = null)
     {
         var cutoff = Cutoff();
         var quotes = new Dictionary<Symbol, CurrentRateSnapshot>();
         if (_exchanges.TryGetValue(exchange, out var previous))
         {
             foreach (var (symbol, quote) in previous)
-                if (quote.ObservedOnUtc >= cutoff)
+                if (quote.ObservedOnUtc >= cutoff && tradingSymbols?.Contains(symbol) != false)
                     quotes[symbol] = quote;
         }
         foreach (var quote in snapshots)

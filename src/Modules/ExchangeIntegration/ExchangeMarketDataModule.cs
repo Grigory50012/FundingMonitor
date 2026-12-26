@@ -13,12 +13,12 @@ internal sealed class ExchangeMarketDataModule : IExchangeMarketDataModule, IExc
         _gateways = gateways.ToDictionary(gateway => gateway.Exchange);
     }
 
-    public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+    public Task<Result<CurrentRates>> GetCurrentRatesAsync(
         ExchangeId exchange,
         CancellationToken cancellationToken) =>
         _gateways.TryGetValue(exchange, out var gateway)
             ? gateway.GetCurrentRatesAsync(cancellationToken)
-            : Task.FromResult(NotSupported<IReadOnlyList<CurrentRateSnapshot>>(exchange));
+            : Task.FromResult(NotSupported<CurrentRates>(exchange));
 
     public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(
         HistoricalRatesRequest request,

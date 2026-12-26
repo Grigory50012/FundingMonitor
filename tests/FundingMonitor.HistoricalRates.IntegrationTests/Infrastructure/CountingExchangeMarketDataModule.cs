@@ -16,7 +16,7 @@ internal sealed class CountingExchangeMarketDataModule(
         return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success(history));
     }
 
-    public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+    public Task<Result<CurrentRates>> GetCurrentRatesAsync(
         ExchangeId exchange,
         CancellationToken cancellationToken) => throw new NotSupportedException();
 }

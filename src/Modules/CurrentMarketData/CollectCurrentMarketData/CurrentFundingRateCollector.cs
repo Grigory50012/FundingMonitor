@@ -18,23 +18,23 @@ internal sealed class CurrentFundingRateCollector(
     {
         var started = Stopwatch.GetTimestamp();
         var response = await exchangeMarketData.GetCurrentRatesAsync(exchange, cancellationToken);
-        if (!response.IsSuccess || response.Value is null)
+        if (!response.IsSuccess || response.Value is not { } current)
         {
             logger.LogDebug("[{Exchange}] Current-rate collection failed: {ErrorCode}",
                 exchange.Value, response.Error?.Code);
             return 0;
         }
-        if (response.Value.Count == 0)
+        if (current.Rates.Count == 0)
         {
             logger.LogWarning("[{Exchange}] The exchange returned no usable rates", exchange.Value);
             return 0;
         }
 
-        store.Store(exchange, response.Value);
+        store.Store(exchange, current.Rates, current.TradingSymbols);
         logger.LogDebug(
             "[{Exchange}] Current-rate cycle completed: {Rates} rates in {DurationMs} ms",
-            exchange.Value, response.Value.Count,
+            exchange.Value, current.Rates.Count,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        return response.Value.Count;
+        return current.Rates.Count;
     }
 }

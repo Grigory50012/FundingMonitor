@@ -71,6 +71,22 @@ public sealed class CurrentFundingRateCollectorTests
     }
 
     [Fact]
+    public async Task CollectAsync_StoppedContract_RemovesItsQuote()
+    {
+        var store = CreateStore();
+        var okx = ExchangeId.Parse("OKX");
+        store.Store(okx, [new(okx, Symbol.Create("EWY-USDT"), 100m, 0.0001m, 8, null, DateTimeOffset.UtcNow)]);
+        var collector = new CurrentFundingRateCollector(
+            new StubMarketDataModule { Trading = new HashSet<Symbol> { Symbol.Create("BTC-USDT") } },
+            store,
+            NullLogger<CurrentFundingRateCollector>.Instance);
+
+        await collector.CollectAsync(okx, TestContext.Current.CancellationToken);
+
+        Assert.Equal("BTC-USDT", Assert.Single(store.GetFresh()).Symbol.Value);
+    }
+
+    [Fact]
     public async Task CollectAsync_NoRates_CountsAsFailureAndStoresNothing()
     {
         var store = CreateStore();
@@ -92,10 +108,11 @@ public sealed class CurrentFundingRateCollectorTests
     {
         private int _binancePolls;
         public bool Empty { get; init; }
+        public IReadOnlySet<Symbol>? Trading { get; init; }
         public TaskCompletionSource OkxWaiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<bool> SecondBinancePoll { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public async Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+        public async Task<Result<CurrentRates>> GetCurrentRatesAsync(
             ExchangeId exchange,
             CancellationToken cancellationToken)
         {
@@ -109,11 +126,11 @@ public sealed class CurrentFundingRateCollectorTests
                 SecondBinancePoll.TrySetResult(binanceStored?.Invoke() == true);
 
             if (exchange == ExchangeId.Parse("Bybit"))
-                return Result<IReadOnlyList<CurrentRateSnapshot>>.Failure(
+                return Result<CurrentRates>.Failure(
                     new Error("Exchange.Timeout", "Exchange request timed out."));
 
             if (Empty)
-                return Result<IReadOnlyList<CurrentRateSnapshot>>.Success([]);
+                return Result<CurrentRates>.Success(new CurrentRates([]));
 
             IReadOnlyList<CurrentRateSnapshot> result =
             [
@@ -126,7 +143,7 @@ public sealed class CurrentFundingRateCollectorTests
                     DateTimeOffset.UtcNow.AddHours(8),
                     DateTimeOffset.UtcNow)
             ];
-            return Result<IReadOnlyList<CurrentRateSnapshot>>.Success(result);
+            return Result<CurrentRates>.Success(new CurrentRates(result, Trading));
         }
 
         public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(

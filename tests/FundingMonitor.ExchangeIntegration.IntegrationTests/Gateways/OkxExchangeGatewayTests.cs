@@ -53,7 +53,7 @@ public sealed class OkxExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var types = result.Value!.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
+        var types = result.Value!.Rates.ToDictionary(rate => rate.Symbol.Value, rate => rate.AssetType);
         Assert.All(cases, item => Assert.Equal(item.Expected, types[item.Coin + "-USDT"]));
     }
 
@@ -78,9 +78,10 @@ public sealed class OkxExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var rate = Assert.Single(result.Value!);
+        var rate = Assert.Single(result.Value!.Rates);
         Assert.Equal(Symbol.Create("BTC-USDT"), rate.Symbol);
         Assert.Equal(delisting, rate.DelistingOnUtc);
+        Assert.Equal([Symbol.Create("BTC-USDT")], result.Value!.TradingSymbols!);
     }
 
     [Fact]
@@ -140,7 +141,7 @@ public sealed class OkxExchangeGatewayTests
         var logger = new TestLogger<OkxExchangeGateway>();
         var result = await CreateGateway(server, logger).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var rate = Assert.Single(result.Value!);
+        var rate = Assert.Single(result.Value!.Rates);
         Assert.Equal(0.001m, rate.FundingRate);
         Assert.Null(rate.BidPrice);
         Assert.Null(rate.AskPrice);
@@ -162,7 +163,7 @@ public sealed class OkxExchangeGatewayTests
         var result = await CreateGateway(server).GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var rate = Assert.Single(result.Value!);
+        var rate = Assert.Single(result.Value!.Rates);
         Assert.Null(rate.MarkPrice);
         Assert.Equal(0.001m, rate.FundingRate);
     }

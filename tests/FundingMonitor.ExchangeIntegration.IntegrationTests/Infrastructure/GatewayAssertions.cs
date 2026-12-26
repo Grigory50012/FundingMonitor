@@ -24,7 +24,7 @@ internal static class GatewayAssertions
         var result = await gateway.GetCurrentRatesAsync(TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.Error?.Code);
-        var rate = Assert.Single(result.Value!);
+        var rate = Assert.Single(result.Value!.Rates);
         Assert.Equal(gateway.Exchange, rate.Exchange);
         Assert.Equal(Symbol.Create("BTC-USDT"), rate.Symbol);
         Assert.Equal(100m, rate.MarkPrice);

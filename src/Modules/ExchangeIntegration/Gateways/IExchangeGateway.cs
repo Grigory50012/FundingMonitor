@@ -7,7 +7,7 @@ internal interface IExchangeGateway
 {
     ExchangeId Exchange { get; }
 
-    Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+    Task<Result<CurrentRates>> GetCurrentRatesAsync(
         CancellationToken cancellationToken);
 
     Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(

@@ -59,7 +59,7 @@ public sealed class CurrentCollectionBackgroundServiceTests
         private int _binancePolls;
         public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+        public Task<Result<CurrentRates>> GetCurrentRatesAsync(
             ExchangeId exchange, CancellationToken cancellationToken)
         {
             if (exchange == ExchangeId.Parse("Binance"))
@@ -68,12 +68,12 @@ public sealed class CurrentCollectionBackgroundServiceTests
                 if (poll == untilBinancePoll)
                     Reached.TrySetResult();
                 if (poll <= failBinancePolls)
-                    return Task.FromResult(Result<IReadOnlyList<CurrentRateSnapshot>>.Failure(new Error("Exchange.Network", "Down")));
+                    return Task.FromResult(Result<CurrentRates>.Failure(new Error("Exchange.Network", "Down")));
             }
-            return Task.FromResult(Result<IReadOnlyList<CurrentRateSnapshot>>.Success(
+            return Task.FromResult(Result<CurrentRates>.Success(new CurrentRates(
             [
                 new CurrentRateSnapshot(exchange, Symbol.Create("BTC-USDT"), 100m, 0.0001m, 8, null, DateTimeOffset.UtcNow)
-            ]));
+            ])));
         }
 
         public Task<Result<IReadOnlyList<HistoricalRatePoint>>> GetHistoricalRatesAsync(

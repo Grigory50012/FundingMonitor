@@ -275,7 +275,7 @@ public sealed class HistoryCollectionBackgroundServiceTests
                 [new HistoricalRatePoint(request.Exchange, request.Symbol, 0.0001m, LastPayment, Now)]));
         }
 
-        public Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+        public Task<Result<CurrentRates>> GetCurrentRatesAsync(
             ExchangeId exchange, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

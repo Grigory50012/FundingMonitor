@@ -4,7 +4,7 @@ namespace FundingMonitor.ExchangeIntegration.Contracts;
 
 public interface IExchangeMarketDataModule
 {
-    Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+    Task<Result<CurrentRates>> GetCurrentRatesAsync(
         ExchangeId exchange,
         CancellationToken cancellationToken);
 

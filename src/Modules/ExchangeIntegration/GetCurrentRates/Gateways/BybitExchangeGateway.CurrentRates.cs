@@ -6,9 +6,9 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal sealed partial class BybitExchangeGateway
 {
-    public override Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+    public override Task<Result<CurrentRates>> GetCurrentRatesAsync(
         CancellationToken cancellationToken) =>
-        ExecuteAsync<IReadOnlyList<CurrentRateSnapshot>>(
+        ExecuteAsync<CurrentRates>(
             "GetCurrentRates",
             async token =>
             {
@@ -49,7 +49,7 @@ internal sealed partial class BybitExchangeGateway
                     rates.Add(held ? rate with { FundingRate = forecast, FundingRateHeld = true } : rate);
                 }
 
-                return rates;
+                return new CurrentRates(rates, TradingSymbols(instruments));
             },
             cancellationToken);
 
@@ -70,7 +70,7 @@ internal sealed partial class BybitExchangeGateway
     };
 
     /// <summary>
-    /// Status, delivery time and type of every linear symbol, read every few minutes, up to 1000 per page.
+    /// Status, delivery time and type of every linear symbol, read once a minute, up to 1000 per page.
     /// A perpetual has delivery time 0 until a delisting is announced. Pre-market contracts (status
     /// PreLaunch: OPENAI, MOONSHOT, OURA) are left out of the list unless asked for by status, so they
     /// are read in a second pass: without them their type is unknown and their pairs fall apart.

@@ -81,6 +81,29 @@ public sealed class CurrentMarketDataReaderTests
     }
 
     [Fact]
+    public async Task MissingPair_NoLongerTrading_IsRemovedAtOnce()
+    {
+        // The price of a stopped contract is frozen and gives a false spread; ETH is only missing from one answer.
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT"), Quote(Binance, "ETH-USDT"), Quote(Binance, "EWY-USDT")]);
+        _store.Store(Okx, [Quote(Okx, "EWY-USDT")]);
+
+        _store.Store(Binance, [Quote(Binance, "BTC-USDT")],
+            new HashSet<Symbol> { Symbol.Create("BTC-USDT"), Symbol.Create("ETH-USDT") });
+
+        Assert.Equal(["BTC-USDT Binance", "ETH-USDT Binance", "EWY-USDT OKX"],
+            (await ReadAsync()).Select(view => $"{view.Symbol.Value} {view.Exchange.Value}"));
+    }
+
+    [Fact]
+    public async Task ReceivedQuote_NotInTheTradingListYet_IsKept()
+    {
+        // A contract listed after the last read of the instrument list.
+        _store.Store(Binance, [Quote(Binance, "NEW-USDT")], new HashSet<Symbol> { Symbol.Create("BTC-USDT") });
+
+        Assert.Equal("NEW-USDT", Assert.Single(await ReadAsync()).Symbol.Value);
+    }
+
+    [Fact]
     public async Task NewSnapshot_ReplacesTheQuoteAndKeepsOtherExchanges()
     {
         _store.Store(Okx, [Quote(Okx, "BTC-USDT")]);

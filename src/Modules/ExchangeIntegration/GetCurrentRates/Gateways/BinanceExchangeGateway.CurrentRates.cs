@@ -7,9 +7,9 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal sealed partial class BinanceExchangeGateway
 {
-    public override Task<Result<IReadOnlyList<CurrentRateSnapshot>>> GetCurrentRatesAsync(
+    public override Task<Result<CurrentRates>> GetCurrentRatesAsync(
         CancellationToken cancellationToken) =>
-        ExecuteAsync<IReadOnlyList<CurrentRateSnapshot>>(
+        ExecuteAsync<CurrentRates>(
             "GetCurrentRates",
             async token =>
             {
@@ -60,7 +60,7 @@ internal sealed partial class BinanceExchangeGateway
                 }
 
                 _cache.StartRefresh(symbols, FetchOpenInterestAsync);
-                return rates;
+                return new CurrentRates(rates, TradingSymbols(instruments));
             },
             cancellationToken);
 
@@ -97,8 +97,8 @@ internal sealed partial class BinanceExchangeGateway
     }
 
     /// <summary>
-    /// Status and delivery date of every USDⓈ-M symbol (exchangeInfo, weight 1, about 1 MB), read every
-    /// few minutes. A delisted symbol stays TRADING in the "close only" period, so only the delivery
+    /// Status and delivery date of every USDⓈ-M symbol (exchangeInfo, weight 1, about 1 MB), read once a
+    /// minute. A delisted symbol stays TRADING in the "close only" period, so only the delivery
     /// date tells about the delisting.
     /// </summary>
     private Task<IReadOnlyDictionary<string, InstrumentStatus>?> GetInstrumentsAsync(CancellationToken cancellationToken) =>
