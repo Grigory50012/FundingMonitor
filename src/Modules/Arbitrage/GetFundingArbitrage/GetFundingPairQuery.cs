@@ -1,3 +1,4 @@
+using FundingMonitor.CurrentMarketData.Contracts;
 using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.Arbitrage.GetFundingArbitrage;
@@ -17,6 +18,6 @@ internal sealed record GetFundingPairQuery(
         (Is(pair.A, ShortExchange, ShortSymbol) && Is(pair.B, LongExchange, LongSymbol)) ||
         (Is(pair.B, ShortExchange, ShortSymbol) && Is(pair.A, LongExchange, LongSymbol));
 
-    private static bool Is(CurrentMarketData.Contracts.CurrentMarketDataView leg, ExchangeId exchange, Symbol? symbol) =>
+    private static bool Is(CurrentMarketDataView leg, ExchangeId exchange, Symbol? symbol) =>
         leg.Exchange == exchange && (symbol is not { } expected || leg.Symbol == expected);
 }

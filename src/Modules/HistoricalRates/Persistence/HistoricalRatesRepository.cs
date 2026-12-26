@@ -6,19 +6,20 @@ using NpgsqlTypes;
 namespace FundingMonitor.HistoricalRates.Persistence;
 
 internal sealed class HistoricalRatesRepository(
-    HistoricalRatesDbContext dbContext) : IHistoricalRatesRepository
+    HistoricalRatesDbContext dbContext,
+    HistoryVersion version) : IHistoricalRatesRepository
 {
     /// <summary>
     /// Inserts new payments and updates a stored one only when the exchange changed its rate or type:
     /// every collection re-reads the whole history window, and rewriting unchanged rows would
     /// turn each of them into a dead tuple for VACUUM.
     /// </summary>
-    public Task StoreHistoryAsync(
+    public async Task StoreHistoryAsync(
         IReadOnlyCollection<HistoricalFundingRate> rates,
         CancellationToken cancellationToken)
     {
         if (rates.Count == 0)
-            return Task.CompletedTask;
+            return;
 
         const string sql = """
             INSERT INTO historical_rates."HistoricalFundingRates"
@@ -67,7 +68,17 @@ internal sealed class HistoricalRatesRepository(
                 NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Boolean
             }
         ];
-        return dbContext.Database.ExecuteSqlRawAsync(sql, parameters, cancellationToken);
+        int? changedRows = null;
+        try
+        {
+            changedRows = await dbContext.Database.ExecuteSqlRawAsync(sql, parameters, cancellationToken);
+        }
+        finally
+        {
+            // After a failure the rows may still have been committed, so it counts as a change.
+            if (changedRows != 0)
+                version.Advance();
+        }
     }
 
     public async Task<IReadOnlyList<LatestPayment>> GetLatestPaymentsAsync(CancellationToken cancellationToken)

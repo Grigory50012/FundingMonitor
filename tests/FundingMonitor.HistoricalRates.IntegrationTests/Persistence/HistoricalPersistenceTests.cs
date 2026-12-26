@@ -144,6 +144,30 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
     }
 
     [Fact]
+    public async Task Version_GrowsOnlyWhenStoredPaymentsChange()
+    {
+        await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
+        var store = scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>();
+        var version = scope.ServiceProvider.GetRequiredService<HistoryVersion>();
+        var token = TestContext.Current.CancellationToken;
+        var point = TestHistory.BtcPoint;
+        var original = new HistoricalFundingRate(point.Exchange, point.Symbol, point.FundingRate, point.FundingTime, point.CollectedOnUtc);
+
+        await store.StoreHistoryAsync([original], token);
+        var inserted = version.Current;
+        await store.StoreHistoryAsync([original with { CollectedOnUtc = point.CollectedOnUtc.AddMinutes(1) }], token);
+        Assert.Equal(inserted, version.Current);
+        await store.StoreHistoryAsync([original with { FundingRate = 0.123m }], token);
+        Assert.True(version.Current > inserted);
+
+        // The answer may be lost after the rows were committed.
+        var changed = version.Current;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            store.StoreHistoryAsync([original], new CancellationToken(canceled: true)));
+        Assert.True(version.Current > changed);
+    }
+
+    [Fact]
     public async Task Payments_AreReadInClosedWindowAcrossContracts()
     {
         var since = new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero);
@@ -161,7 +185,7 @@ public sealed class HistoricalPersistenceTests(HistoricalRatesPostgreSqlFixture 
         }
 
         await using var scope = await fixture.CreateScopeAsync(new CountingExchangeMarketDataModule([]));
-        var reader = new HistoricalRatesReader(scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>());
+        var reader = new HistoricalRatesReader(scope.ServiceProvider.GetRequiredService<IHistoricalRatesRepository>(), new HistoryVersion());
         var payments = await reader.GetPaymentsAsync(since, until, TestContext.Current.CancellationToken);
 
         Assert.Equal(

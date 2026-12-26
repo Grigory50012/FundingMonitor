@@ -54,6 +54,7 @@ public sealed class HistoricalRatesPostgreSqlFixture : IAsyncLifetime
         {
             options.UseNpgsql(_container.GetConnectionString());
         });
+        services.AddSingleton<HistoryVersion>();
         services.AddScoped<IHistoricalRatesRepository, HistoricalRatesRepository>();
         services.AddScoped<HistoricalRatesCollector>();
         return ValueTask.FromResult(services.BuildServiceProvider().CreateAsyncScope());

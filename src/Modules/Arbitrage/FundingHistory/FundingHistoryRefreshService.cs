@@ -2,7 +2,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace FundingMonitor.Arbitrage.FundingHistory;
 
-/// <summary>Loads funding history at start and then once a minute, outside of requests.</summary>
+/// <summary>Loads funding history at start and then checks it for changes once a minute, outside of requests.</summary>
 internal sealed class FundingHistoryRefreshService(FundingHistoryCache cache, TimeProvider timeProvider)
     : BackgroundService
 {

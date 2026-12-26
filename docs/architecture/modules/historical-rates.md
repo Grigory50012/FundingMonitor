@@ -21,7 +21,7 @@ flowchart LR
 | `GetHistory` | HTTP-выдача истории с фильтрами |
 | `CollectHistoricalRates` | Цикл сбора, расписание «что пора собрать», чтение и сохранение окна истории |
 | `CleanupHistoricalRates` | Расписание и удаление старых выплат |
-| `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период `[since, until]` |
+| `GetFundingPayments` | `IHistoricalRatesModule` для других модулей: выплаты всех контрактов за период `[since, until]` и `Version`, которая растёт при каждом изменении сохранённых выплат (хранится в памяти, `HistoryVersion`) |
 | `Persistence` | Общие DbContext, миграции и `IHistoricalRatesRepository`: запись выплат, последняя выплата каждого контракта и один метод чтения `GetPaymentsAsync(PaymentsQuery)` для обоих срезов |
 
 Срезы находятся в одном проекте `FundingMonitor.HistoricalRates`. Другим модулям история доступна только через `FundingMonitor.HistoricalRates.Contracts` (`IHistoricalRatesModule`, `FundingPaymentView`); сейчас его читает `Arbitrage`. `ApiHost` регистрирует модуль целиком, а `DatabaseMigrator` подключает только БД. Сбор обращается к биржам через `ExchangeIntegration.Contracts`, а к текущим ставкам — через `CurrentMarketData.Contracts`. Решение и его альтернативы описаны в [ADR 0014](../../adr/0014-history-collection-loop-without-broker.md).

@@ -20,6 +20,7 @@ public static class HistoricalRatesModule
         {
             services.TryAddSingleton(TimeProvider.System);
             services.AddHistoricalRatesPersistence(configuration);
+            services.AddSingleton<HistoryVersion>();
             services.AddScoped<IHistoricalRatesRepository, HistoricalRatesRepository>();
             services.AddScoped<IHistoricalRatesModule, HistoricalRatesReader>();
             services.AddHealthChecks().AddCheck<HistoryDatabaseHealthCheck>(HistoryDatabaseHealthCheck.Name);

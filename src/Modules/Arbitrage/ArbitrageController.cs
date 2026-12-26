@@ -12,8 +12,6 @@ namespace FundingMonitor.Arbitrage;
 [Produces("application/json")]
 public sealed class ArbitrageController(GetFundingArbitrageHandler fundingHandler, GetFuturesArbitrageHandler futuresHandler) : ControllerBase
 {
-    private const string AssetTypeError = "Asset type must be crypto, stock, commodity or other.";
-
     [HttpGet("funding")]
     [ProducesResponseType(typeof(List<FundingArbitrageDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<FundingArbitrageDto>>> GetFundingArbitrage(
@@ -25,16 +23,9 @@ public sealed class ArbitrageController(GetFundingArbitrageHandler fundingHandle
         [FromQuery] decimal? minVolume24hUsd = null,
         [FromQuery] string? assetType = null)
     {
-        if (!AssetTypes.TryParse(assetType, out var selectedAssetType))
-            ModelState.AddModelError(nameof(assetType), AssetTypeError);
-        if (minAprPercent < 0)
-            ModelState.AddModelError(nameof(minAprPercent), "Minimum APR must be non-negative.");
-        if (maxAdversePriceSpreadPercent < 0)
-            ModelState.AddModelError(nameof(maxAdversePriceSpreadPercent), "Maximum adverse price spread must be non-negative.");
-        if (minVolume24hUsd < 0)
-            ModelState.AddModelError(nameof(minVolume24hUsd), "Minimum 24h volume must be non-negative.");
-        if (!ExchangeId.TryParseList(exchanges, out var selectedExchanges, out var exchangesError))
-            ModelState.AddModelError(nameof(exchanges), exchangesError!);
+        RequireNonNegative(minAprPercent, nameof(minAprPercent), "Minimum APR");
+        RequireNonNegative(maxAdversePriceSpreadPercent, nameof(maxAdversePriceSpreadPercent), "Maximum adverse price spread");
+        var (selectedExchanges, selectedAssetType) = ParseCommonFilters(exchanges, assetType, minVolume24hUsd);
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
 
@@ -105,21 +96,32 @@ public sealed class ArbitrageController(GetFundingArbitrageHandler fundingHandle
         [FromQuery] decimal? minVolume24hUsd = null,
         [FromQuery] string? assetType = null)
     {
-        if (!AssetTypes.TryParse(assetType, out var selectedAssetType))
-            ModelState.AddModelError(nameof(assetType), AssetTypeError);
-        if (minPriceSpreadPercent < 0)
-            ModelState.AddModelError(nameof(minPriceSpreadPercent), "Minimum price spread must be non-negative.");
-        if (maxAdverseAprPercent < 0)
-            ModelState.AddModelError(nameof(maxAdverseAprPercent), "Maximum adverse APR must be non-negative.");
-        if (minVolume24hUsd < 0)
-            ModelState.AddModelError(nameof(minVolume24hUsd), "Minimum 24h volume must be non-negative.");
-        if (!ExchangeId.TryParseList(exchanges, out var selectedExchanges, out var exchangesError))
-            ModelState.AddModelError(nameof(exchanges), exchangesError!);
+        RequireNonNegative(minPriceSpreadPercent, nameof(minPriceSpreadPercent), "Minimum price spread");
+        RequireNonNegative(maxAdverseAprPercent, nameof(maxAdverseAprPercent), "Maximum adverse APR");
+        var (selectedExchanges, selectedAssetType) = ParseCommonFilters(exchanges, assetType, minVolume24hUsd);
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
 
         var query = new GetFuturesArbitrageQuery(symbol, selectedExchanges,
             minPriceSpreadPercent, maxAdverseAprPercent, minVolume24hUsd, selectedAssetType);
         return Ok(await futuresHandler.HandleAsync(query, HttpContext.RequestAborted));
+    }
+
+    /// <summary>Filters both tables share; what is wrong with them goes to ModelState.</summary>
+    private (IReadOnlyCollection<ExchangeId>? Exchanges, AssetType? AssetType) ParseCommonFilters(
+        string? exchanges, string? assetType, decimal? minVolume24hUsd)
+    {
+        if (!AssetTypes.TryParse(assetType, out var selectedAssetType))
+            ModelState.AddModelError(nameof(assetType), "Asset type must be crypto, stock, commodity or other.");
+        if (!ExchangeId.TryParseList(exchanges, out var selectedExchanges, out var exchangesError))
+            ModelState.AddModelError(nameof(exchanges), exchangesError!);
+        RequireNonNegative(minVolume24hUsd, nameof(minVolume24hUsd), "Minimum 24h volume");
+        return (selectedExchanges, selectedAssetType);
+    }
+
+    private void RequireNonNegative(decimal? value, string name, string description)
+    {
+        if (value < 0)
+            ModelState.AddModelError(name, $"{description} must be non-negative.");
     }
 }

@@ -38,7 +38,7 @@ flowchart LR
     UI -->|GET Coins/…/icon| CI[CoinIcons]
     AF -->|ICurrentMarketDataModule| CR
     AR -->|ICurrentMarketDataModule| CR
-    AR -->|IHistoricalRatesModule, фоновая загрузка раз в минуту| HR
+    AR -->|IHistoricalRatesModule, фоновая загрузка при изменении выплат| HR
     CR --> CRM[(котировки в памяти)]
     HR --> HRDB[(historical_rates)]
     PO --> PDB[(positions)]

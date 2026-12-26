@@ -58,6 +58,25 @@ public sealed class FundingHistoryCacheTests
     }
 
     [Fact]
+    public async Task Reload_ReadsPaymentsOnlyWhenTheyHaveChanged()
+    {
+        var module = new StubHistoricalRatesModule([.. Payments.Create("Binance", "BTC-USDT", DateTimeOffset.UtcNow, 0.0002m)]);
+        var history = ArbitrageServices.History(module);
+        var token = TestContext.Current.CancellationToken;
+        await history.ReloadAsync(token);
+        var loaded = history.Current;
+
+        await history.ReloadAsync(token);
+        Assert.Equal(1, module.Reads);
+        Assert.Same(loaded, history.Current);
+
+        module.Version++;
+        await history.ReloadAsync(token);
+        Assert.Equal(2, module.Reads);
+        Assert.NotSame(loaded, history.Current);
+    }
+
+    [Fact]
     public async Task FailedReload_KeepsThePreviousHistory()
     {
         var now = DateTimeOffset.UtcNow;
@@ -69,10 +88,16 @@ public sealed class FundingHistoryCacheTests
         var loaded = history.Current;
 
         module.Fail = true;
+        module.Version++;
         await history.ReloadAsync(token);
 
         // The same instance: the snapshot is not rebuilt and the statistics stay in the table.
         Assert.Same(loaded, history.Current);
         Assert.NotEmpty(loaded.Payments);
+
+        // The missed change is loaded by the next check even if nothing has changed since.
+        module.Fail = false;
+        await history.ReloadAsync(token);
+        Assert.NotSame(loaded, history.Current);
     }
 }
