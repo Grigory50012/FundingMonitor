@@ -10,7 +10,7 @@ using Xunit;
 
 namespace FundingMonitor.CoinIcons.UnitTests;
 
-public sealed class CoinIconStoreTests : IDisposable
+public sealed class CoinIconStoreTests : IAsyncDisposable
 {
     private const string Map = """
         {"data":{"cryptoCurrencyMap":[
@@ -29,9 +29,12 @@ public sealed class CoinIconStoreTests : IDisposable
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"coin-icons-{Guid.NewGuid():N}");
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero));
     private readonly FakeCoinMarketCap _cmc = new();
+    private readonly List<CoinIconStore> _stores = [];
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        // Work left in the background still writes to the folder.
+        await Task.WhenAll(_stores.Select(store => store.BackgroundWork));
         if (Directory.Exists(_directory))
             Directory.Delete(_directory, recursive: true);
     }
@@ -120,7 +123,66 @@ public sealed class CoinIconStoreTests : IDisposable
 
         _time.Advance(TimeSpan.FromHours(2));
         await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None);
+        await store.BackgroundWork;
         Assert.Equal(2, _cmc.MapRequests);
+        await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None);
+        Assert.Equal(2, _cmc.MapRequests);
+    }
+
+    [Fact]
+    public async Task OldMapAndIcon_AreServedWithoutWaitingForCoinMarketCap()
+    {
+        await CreateStore().GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None);
+        _time.Advance(CoinIconStore.IconLifetime + TimeSpan.FromDays(1));
+        _cmc.Answer = new TaskCompletionSource();
+
+        // CoinMarketCap has not answered either request yet.
+        var store = CreateStore();
+        var path = await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(Path.Combine(_directory, "1.png"), path);
+        var background = store.BackgroundWork;
+        Assert.False(background.IsCompleted);
+
+        _cmc.Answer.SetResult();
+        await background;
+        // Both are fresh now: the map was asked for twice, and so was the icon.
+        Assert.Equal((2, 2), (_cmc.MapRequests, _cmc.ImageRequests));
+    }
+
+    [Fact]
+    public async Task FailedDownload_IsRetriedNoSoonerThanInFiveMinutes()
+    {
+        var store = CreateStore();
+        await store.GetIconPathAsync("NOPE", AssetType.Crypto, CancellationToken.None);
+        _cmc.Down = true;
+
+        Assert.Null(await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None));
+        Assert.Null(await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None));
+        Assert.Equal(1, _cmc.ImageRequests);
+
+        _cmc.Down = false;
+        _time.Advance(CoinIconStore.FailedDownloadRetryDelay);
+        Assert.NotNull(await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task CacheFolderThatCannotBeWritten_CostsNoErrorAndKeepsTheMap()
+    {
+        // A file where the folder should be.
+        await File.WriteAllTextAsync(_directory, "", TestContext.Current.CancellationToken);
+        try
+        {
+            var store = CreateStore();
+            Assert.Null(await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None));
+            // The map was loaded, only not saved: the next coin does not ask for it again.
+            Assert.Null(await store.GetIconPathAsync("NOIMG", AssetType.Crypto, CancellationToken.None));
+            Assert.Equal((1, 2), (_cmc.MapRequests, _cmc.ImageRequests));
+        }
+        finally
+        {
+            File.Delete(_directory);
+        }
     }
 
     [Fact]
@@ -131,9 +193,12 @@ public sealed class CoinIconStoreTests : IDisposable
         _cmc.Down = true;
 
         // A restarted API: nothing in memory, the saved map is old and CoinMarketCap does not answer.
-        var path = await CreateStore().GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None);
+        var store = CreateStore();
+        var path = await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None);
+        await store.BackgroundWork;
 
         Assert.Equal(Path.Combine(_directory, "1.png"), path);
+        Assert.Equal(path, await store.GetIconPathAsync("BTC", AssetType.Crypto, CancellationToken.None));
     }
 
     [Fact]
@@ -152,11 +217,16 @@ public sealed class CoinIconStoreTests : IDisposable
         Assert.Equal(2, _cmc.MapRequests);
     }
 
-    private CoinIconStore CreateStore() => new(
-        new SingleClientFactory(_cmc),
-        Options.Create(new CoinIconsOptions { CacheDirectory = _directory }),
-        _time,
-        NullLogger<CoinIconStore>.Instance);
+    private CoinIconStore CreateStore()
+    {
+        var store = new CoinIconStore(
+            new SingleClientFactory(_cmc),
+            Options.Create(new CoinIconsOptions { CacheDirectory = _directory }),
+            _time,
+            NullLogger<CoinIconStore>.Instance);
+        _stores.Add(store);
+        return store;
+    }
 
     private sealed class SingleClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
@@ -166,31 +236,40 @@ public sealed class CoinIconStoreTests : IDisposable
     private sealed class FakeCoinMarketCap : HttpMessageHandler
     {
         public bool Down { get; set; }
+        /// <summary>When set, no request is answered until it completes.</summary>
+        public TaskCompletionSource? Answer { get; set; }
         public int MapRequests { get; private set; }
         public int ImageRequests { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Answer is { } answer)
+                await answer.Task;
+            return Respond(request);
+        }
+
+        private HttpResponseMessage Respond(HttpRequestMessage request)
         {
             var url = request.RequestUri!.ToString();
             if (url.StartsWith(CoinMarketCapClient.MapUrl, StringComparison.Ordinal))
             {
                 if (url.Contains("listing_status=untracked", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    return new HttpResponseMessage(HttpStatusCode.OK)
                     {
                         Content = new StringContent(Down ? "{}" : UntrackedMap)
-                    });
+                    };
                 MapRequests++;
                 if (Down) throw new HttpRequestException("CoinMarketCap is down");
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Map) });
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Map) };
             }
 
             ImageRequests++;
             if (Down) throw new HttpRequestException("CoinMarketCap is down");
             if (url != $"{CoinMarketCapClient.ImageUrl}1.png")
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
             var content = new ByteArrayContent(Png);
             content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
         }
     }
 }

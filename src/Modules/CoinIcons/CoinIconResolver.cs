@@ -46,8 +46,6 @@ internal sealed partial class CoinIconResolver
         _bySymbol = listings.ToLookup(listing => listing.Symbol.Trim(), StringComparer.OrdinalIgnoreCase);
     }
 
-    public int Count => _bySymbol.Count;
-
     /// <summary>The asset id for the coin, or null when CoinMarketCap has no fitting entry.</summary>
     public int? Resolve(string coin, AssetType assetType)
     {
