@@ -128,6 +128,10 @@ public sealed class ExchangeMarketDataModuleTests
             return Task.FromResult(Result<IReadOnlyList<HistoricalRatePoint>>.Success(HistoricalRates));
         }
 
+        public Task<Result<IReadOnlyList<HistoricalRatePoint>>?> GetAllHistoricalRatesAsync(
+            DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
+            Task.FromResult<Result<IReadOnlyList<HistoricalRatePoint>>?>(null);
+
         public Symbol? ReceivedOrderBookSymbol { get; private set; }
 
         public Task<Result<OrderBookSnapshot>> GetOrderBookAsync(Symbol symbol, CancellationToken cancellationToken)

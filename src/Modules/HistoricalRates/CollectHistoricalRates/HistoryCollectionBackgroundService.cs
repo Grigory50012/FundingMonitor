@@ -107,8 +107,9 @@ internal sealed class HistoryCollectionBackgroundService(
         using var pass = new Pass(stoppingToken);
         try
         {
+            var remaining = await CollectInBulkAsync(pass, exchange, due);
             await Parallel.ForEachAsync(
-                due,
+                remaining,
                 new ParallelOptions
                 {
                     MaxDegreeOfParallelism = options.Value.DefaultConcurrencyPerExchange,
@@ -126,6 +127,56 @@ internal sealed class HistoryCollectionBackgroundService(
             "History pass for {Exchange}: {Due} due, {Collected} collected, {Unpublished} not yet published, {Failed} failed in {DurationMs} ms",
             exchange.Value, due.Count, pass.Collected, pass.Unpublished, pass.Failed,
             (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// Stores the awaited payments of all due contracts with one request where the exchange has it, so they are
+    /// seen within seconds even when reading contracts one by one takes minutes (Binance allows 500 history
+    /// requests per 5 minutes). Returns the contracts whose whole window still has to be read.
+    /// </summary>
+    private async Task<IReadOnlyList<CurrentMarketDataView>> CollectInBulkAsync(
+        Pass pass,
+        ExchangeId exchange,
+        IReadOnlyList<CurrentMarketDataView> due)
+    {
+        var awaited = due.Select(HistoryCollectionSchedule.ExpectedPayment).OfType<DateTimeOffset>().ToArray();
+        // One contract is read whole for the price of the same request.
+        if (awaited.Length < 2)
+            return due;
+
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var latest = await scope.ServiceProvider.GetRequiredService<BulkPaymentsCollector>().CollectAsync(
+                exchange,
+                due.Select(contract => contract.Symbol).ToHashSet(),
+                awaited.Min() - HistoryCollectionSchedule.PaymentTimeTolerance,
+                pass.Stop.Token);
+            if (latest is null)
+                return due;
+
+            var remaining = new List<CurrentMarketDataView>();
+            foreach (var contract in due)
+            {
+                DateTimeOffset? payment = latest.TryGetValue(contract.Symbol, out var time) ? time : null;
+                switch (schedule.RecordBulk(contract, payment))
+                {
+                    case BulkOutcome.Collected: pass.Collected++; break;
+                    case BulkOutcome.Unpublished: pass.Unpublished++; break;
+                    default: remaining.Add(contract); break;
+                }
+            }
+            logger.LogInformation(
+                "History of {Exchange}: last payments of {Payments} contracts stored with one request, {Remaining} of {Due} need the whole window",
+                exchange.Value, latest.Count, remaining.Count, due.Count);
+            return remaining;
+        }
+        catch (Exception exception) when (!pass.Stop.IsCancellationRequested)
+        {
+            logger.LogWarning(exception,
+                "Last payments of {Exchange} were not stored together; reading contracts one by one", exchange.Value);
+            return due;
+        }
     }
 
     private async Task CollectContractAsync(Pass pass, CurrentMarketDataView contract, CancellationToken cancellationToken)

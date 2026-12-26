@@ -32,13 +32,7 @@ internal sealed class HistoricalRatesCollector(
         if (!result.IsSuccess || result.Value is null)
             throw new ExchangeRequestException(result.Error!);
 
-        var rates = result.Value.Select(point => new HistoricalFundingRate(
-            point.Exchange,
-            point.Symbol,
-            point.FundingRate,
-            point.FundingTime,
-            point.CollectedOnUtc,
-            point.IsSpecial)).ToArray();
+        var rates = result.Value.Select(HistoricalFundingRate.From).ToArray();
 
         await repository.StoreHistoryAsync(
             rates,

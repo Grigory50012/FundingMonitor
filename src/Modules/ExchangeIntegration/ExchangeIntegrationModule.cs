@@ -42,6 +42,7 @@ public static class ExchangeIntegrationModule
         services.AddScoped<IExchangeGateway, OkxExchangeGateway>();
         services.AddScoped<ExchangeMarketDataModule>();
         services.AddScoped<IExchangeMarketDataModule>(provider => provider.GetRequiredService<ExchangeMarketDataModule>());
+        services.AddScoped<IExchangeBulkHistoryModule>(provider => provider.GetRequiredService<ExchangeMarketDataModule>());
         services.AddScoped<IExchangeOrderBookModule>(provider => provider.GetRequiredService<ExchangeMarketDataModule>());
     }
 

@@ -6,6 +6,12 @@ namespace FundingMonitor.ExchangeIntegration.Gateways;
 
 internal abstract partial class BaseExchangeGateway
 {
+    public virtual Task<Result<IReadOnlyList<HistoricalRatePoint>>?> GetAllHistoricalRatesAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<Result<IReadOnlyList<HistoricalRatePoint>>?>(null);
+
     /// <summary>Guards against an exchange that ignores the end time and returns the same page forever.</summary>
     internal const int MaxHistoryPages = 50;
 

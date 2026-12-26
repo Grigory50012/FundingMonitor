@@ -14,6 +14,12 @@ internal interface IExchangeGateway
         HistoricalRatesRequest request,
         CancellationToken cancellationToken);
 
+    /// <summary>Payments of all contracts at once; null when the exchange has no such request.</summary>
+    Task<Result<IReadOnlyList<HistoricalRatePoint>>?> GetAllHistoricalRatesAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken);
+
     Task<Result<OrderBookSnapshot>> GetOrderBookAsync(
         Symbol symbol,
         CancellationToken cancellationToken);

@@ -7,7 +7,7 @@
 ```mermaid
 flowchart LR
     CR[CurrentMarketData / CollectCurrentMarketData] -->|IExchangeMarketDataModule| C[Contracts]
-    HR[HistoricalRates / CollectHistoricalRates] -->|IExchangeMarketDataModule| C
+    HR[HistoricalRates / CollectHistoricalRates] -->|IExchangeMarketDataModule, IExchangeBulkHistoryModule| C
     OB[CurrentMarketData / GetOrderBook] -->|IExchangeOrderBookModule| C
     C --> R[ExchangeMarketDataModule]
     R --> N[GetCurrentRates]
@@ -21,7 +21,7 @@ flowchart LR
 
 | Проект или папка | Главное содержимое |
 | --- | --- |
-| `Contracts` | `IExchangeMarketDataModule`, `CurrentRateSnapshot`, `HistoricalRatesRequest`, `HistoricalRatePoint`; `IExchangeOrderBookModule`, `OrderBookSnapshot`, `OrderBookLevel` |
+| `Contracts` | `IExchangeMarketDataModule`, `CurrentRateSnapshot`, `HistoricalRatesRequest`, `HistoricalRatePoint`; `IExchangeBulkHistoryModule`; `IExchangeOrderBookModule`, `OrderBookSnapshot`, `OrderBookLevel` |
 | `GetCurrentRates` | Получение текущих ставок и нормализация котировок |
 | `GetHistoricalRates` | Получение истории финансирования |
 | `GetOrderBook` | Стакан заявок одного символа по запросу |
@@ -139,6 +139,8 @@ sequenceDiagram
 - Bybit вызывается через V5 API напрямую (`/v5/market/funding/history`): общий клиент `CryptoExchange.Net` отбрасывает запись на границе диапазона, из-за чего полная страница выглядела бы неполной.
 
 Binance и OKX используют прямые методы SDK с обеими границами. В Shared API закреплённых версий Binance опускает `endTime`, а OKX — `before`. Прямые вызовы сохраняют точки из ответа биржи. Лимит OKX составляет 100 точек на запрос.
+
+**Выплаты всех контрактов.** `IExchangeBulkHistoryModule.GetAllHistoricalRatesAsync(exchange, from, to)` возвращает выплаты всех USDT-контрактов биржи за короткий период. Такой запрос есть только у Binance (`fundingRate` без `symbol`, до 1000 записей на страницу), для Bybit и OKX метод возвращает `null`. Следующая страница начинается со времени последней записи предыдущей, повторы отбрасываются. Неполный ответ — это ошибка, иначе отсутствующие выплаты выглядели бы неопубликованными. Проверено 26.12 на выплатах 24.12 16:00 UTC: все 776 строк базы совпали с ответом; лишние 7 — остановленные контракты (EOS, MATIC и другие), их отбрасывает `HistoricalRates`.
 
 Модуль приводит время выплат к UTC и добавляет время наблюдения. Сохранение, повторы и паузы сбора принадлежат `HistoricalRates`.
 

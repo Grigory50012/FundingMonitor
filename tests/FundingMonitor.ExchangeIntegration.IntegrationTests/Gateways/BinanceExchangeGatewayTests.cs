@@ -146,6 +146,31 @@ public sealed class BinanceExchangeGatewayTests
     }
 
     [Fact]
+    public async Task GetAllHistoricalRatesAsync_FullPage_ContinuesFromItsLastTimeWithoutDuplicates()
+    {
+        const string path = "/fapi/v1/fundingRate";
+        var time = GatewayAssertions.FundingTime;
+        await using var server = CreateServer();
+        // The page ends between payments of one moment: the next one repeats that moment.
+        server.RespondInOrder(path,
+            Page([.. Enumerable.Range(0, 999).Select(index => ($"A{index}USDT", 0)), ("LASTUSDT", 5)]),
+            Page([("LASTUSDT", 5), ("NEXTUSDT", 5), ("BTCUSDC", 5)]));
+
+        var result = await CreateGateway(server).GetAllHistoricalRatesAsync(
+            time.AddMinutes(-1), time.AddMinutes(1), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1001, result!.Value!.Count);
+        Assert.Contains(result.Value, point => point.Symbol == Symbol.Create("NEXT-USDT"));
+        Assert.Equal(2, server.CountRequests(path));
+        Assert.DoesNotContain(server.Requests, request => request.Contains("symbol="));
+        Assert.Contains(server.Requests, request =>
+            request.Contains($"startTime={time.AddMilliseconds(5).ToUnixTimeMilliseconds()}"));
+
+        string Page((string Symbol, int Milliseconds)[] items) => "[" + string.Join(",", items.Select(item =>
+            $"{{\"symbol\":\"{item.Symbol}\",\"fundingTime\":{time.AddMilliseconds(item.Milliseconds).ToUnixTimeMilliseconds()},\"fundingRate\":\"0.001\",\"markPrice\":\"1\",\"rateType\":\"Regular\"}}")) + "]";
+    }
+
+    [Fact]
     public async Task GetCurrentRatesAsync_FundingInfoFails_ReusesLastIntervalsForAnHour()
     {
         await using var server = CreateServer();

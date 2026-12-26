@@ -4,6 +4,17 @@ using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.HistoricalRates.CollectHistoricalRates;
 
+/// <summary>What is left to do with a contract after its last payment was asked for together with the others.</summary>
+internal enum BulkOutcome
+{
+    /// <summary>The awaited payment is stored and nothing else is missing.</summary>
+    Collected,
+    /// <summary>The exchange has not published the payment yet; the contract is retried after a delay.</summary>
+    Unpublished,
+    /// <summary>The history may have gaps, so its whole window has to be read.</summary>
+    NeedsFullRead
+}
+
 /// <summary>
 /// Decides which contracts need their history read again. State lives in memory and is rebuilt
 /// from the stored history on start: a contract is due when the history lacks its latest payment.
@@ -15,6 +26,12 @@ internal sealed class HistoryCollectionSchedule(TimeProvider timeProvider)
 
     /// <summary>Without a known interval there is no payment to wait for, so the history is refreshed on a timer.</summary>
     internal static readonly TimeSpan UnknownIntervalRefresh = TimeSpan.FromHours(8);
+
+    /// <summary>
+    /// How often the whole window of a contract is read even if no payment is missing: it fills a gap nobody
+    /// noticed and picks up rates the exchange has changed. After a start every contract is read once.
+    /// </summary>
+    internal static readonly TimeSpan FullReadInterval = TimeSpan.FromDays(1);
 
     internal static readonly TimeSpan FirstRetryDelay = TimeSpan.FromMinutes(1);
     internal static readonly TimeSpan MaxRetryDelay = TimeSpan.FromHours(1);
@@ -67,6 +84,7 @@ internal sealed class HistoryCollectionSchedule(TimeProvider timeProvider)
             if (latestPayment > state.LastPayment || state.LastPayment is null)
                 state.LastPayment = latestPayment;
             state.LastAttempt = now;
+            state.LastFullRead = now;
             if (IsBehind(contract, state) != true)
             {
                 state.Failures = 0;
@@ -76,6 +94,36 @@ internal sealed class HistoryCollectionSchedule(TimeProvider timeProvider)
 
             Delay(contract, state, now);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Records the answer of a request for the last payments of all contracts; <paramref name="latestPayment"/>
+    /// is null when the contract was not in it. A contract that needs a full read stays due.
+    /// </summary>
+    public BulkOutcome RecordBulk(CurrentMarketDataView contract, DateTimeOffset? latestPayment)
+    {
+        var now = timeProvider.GetUtcNow();
+        lock (_gate)
+        {
+            var state = GetState(contract.Exchange, contract.Symbol);
+            if (ExpectedPayment(contract) is not { } expected ||
+                !(now - state.LastFullRead < FullReadInterval) ||
+                !(state.LastPayment >= expected.AddHours(-contract.FundingIntervalHours!.Value) - PaymentTimeTolerance))
+                return BulkOutcome.NeedsFullRead;
+
+            state.LastAttempt = now;
+            if (latestPayment > state.LastPayment)
+                state.LastPayment = latestPayment;
+            if (IsBehind(contract, state) == true)
+            {
+                Delay(contract, state, now);
+                return BulkOutcome.Unpublished;
+            }
+
+            state.Failures = 0;
+            state.RetryAt = null;
+            return BulkOutcome.Collected;
         }
     }
 
@@ -118,7 +166,7 @@ internal sealed class HistoryCollectionSchedule(TimeProvider timeProvider)
             : null;
 
     /// <summary>The payment that has already happened: one interval before the next one.</summary>
-    private static DateTimeOffset? ExpectedPayment(CurrentMarketDataView contract) =>
+    internal static DateTimeOffset? ExpectedPayment(CurrentMarketDataView contract) =>
         contract is { NextFundingTime: { } next, FundingIntervalHours: { } hours } && hours > 0
             ? next.AddHours(-hours)
             : null;
@@ -149,6 +197,7 @@ internal sealed class HistoryCollectionSchedule(TimeProvider timeProvider)
     {
         public DateTimeOffset? LastPayment { get; set; }
         public DateTimeOffset? LastAttempt { get; set; }
+        public DateTimeOffset? LastFullRead { get; set; }
         public int Failures { get; set; }
         public DateTimeOffset? RetryAt { get; set; }
         public DateTimeOffset? RetryFor { get; set; }

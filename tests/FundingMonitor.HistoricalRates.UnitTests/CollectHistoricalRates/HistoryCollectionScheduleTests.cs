@@ -183,6 +183,65 @@ public sealed class HistoryCollectionScheduleTests
         Assert.Empty(_schedule.SelectDue(Binance, [contract]));
     }
 
+    [Fact]
+    public void Bulk_CompleteContract_IsCollectedWithoutAFullRead()
+    {
+        var contract = ReadWholeThenNextPayment(out var payment);
+
+        Assert.Equal(BulkOutcome.Collected, _schedule.RecordBulk(contract, payment));
+        Assert.Empty(_schedule.SelectDue(Binance, [contract]));
+    }
+
+    [Fact]
+    public void Bulk_PaymentNotInTheAnswer_IsRetriedAfterTheDelay()
+    {
+        var contract = ReadWholeThenNextPayment(out _);
+
+        Assert.Equal(BulkOutcome.Unpublished, _schedule.RecordBulk(contract, null));
+        Assert.Empty(_schedule.SelectDue(Binance, [contract]));
+        _clock.Advance(HistoryCollectionSchedule.FirstRetryDelay);
+        Assert.Single(_schedule.SelectDue(Binance, [contract]));
+    }
+
+    [Fact]
+    public void Bulk_ContractThatMayHaveGaps_StaysDueForAFullRead()
+    {
+        // Known only from the database: its window was not read since the start.
+        var seeded = Contract("ETH-USDT", next: Now.AddHours(8).AddSeconds(-30));
+        Seed(seeded, Now.AddHours(-8).AddSeconds(-30));
+        Assert.Equal(BulkOutcome.NeedsFullRead, _schedule.RecordBulk(seeded, Now.AddSeconds(-30)));
+        Assert.Single(_schedule.SelectDue(Binance, [seeded]));
+
+        // Two payments are missing, not one.
+        var contract = ReadWholeThenNextPayment(out var payment);
+        var later = contract with { NextFundingTime = contract.NextFundingTime!.Value.AddHours(8) };
+        Assert.Equal(BulkOutcome.NeedsFullRead, _schedule.RecordBulk(later, payment.AddHours(8)));
+    }
+
+    [Fact]
+    public void Bulk_WholeWindowIsReadAgainOnceADay()
+    {
+        var contract = ReadWholeThenNextPayment(out var payment);
+        _schedule.RecordBulk(contract, payment);
+        _clock.Advance(TimeSpan.FromHours(8));
+        contract = contract with { NextFundingTime = contract.NextFundingTime!.Value.AddHours(8) };
+        Assert.Equal(BulkOutcome.Collected, _schedule.RecordBulk(contract, payment.AddHours(8)));
+        _clock.Advance(TimeSpan.FromHours(8));
+        contract = contract with { NextFundingTime = contract.NextFundingTime!.Value.AddHours(8) };
+
+        Assert.Equal(BulkOutcome.NeedsFullRead, _schedule.RecordBulk(contract, payment.AddHours(16)));
+    }
+
+    /// <summary>A contract whose window was read at the 16:00 payment, eight hours later: the 00:00 one is awaited.</summary>
+    private CurrentMarketDataView ReadWholeThenNextPayment(out DateTimeOffset payment)
+    {
+        var contract = Contract("BTC-USDT", next: Now.AddHours(8).AddSeconds(-30));
+        Assert.True(_schedule.RecordSuccess(contract, Now.AddSeconds(-30)));
+        payment = contract.NextFundingTime!.Value;
+        _clock.Advance(TimeSpan.FromHours(8));
+        return contract with { NextFundingTime = payment.AddHours(8) };
+    }
+
     private void Seed(CurrentMarketDataView contract, DateTimeOffset latest) =>
         _schedule.Seed([new LatestPayment(contract.Exchange, contract.Symbol, latest)]);
 }

@@ -4,7 +4,7 @@ using FundingMonitor.SharedKernel;
 
 namespace FundingMonitor.ExchangeIntegration;
 
-internal sealed class ExchangeMarketDataModule : IExchangeMarketDataModule, IExchangeOrderBookModule
+internal sealed class ExchangeMarketDataModule : IExchangeMarketDataModule, IExchangeBulkHistoryModule, IExchangeOrderBookModule
 {
     private readonly IReadOnlyDictionary<ExchangeId, IExchangeGateway> _gateways;
 
@@ -26,6 +26,15 @@ internal sealed class ExchangeMarketDataModule : IExchangeMarketDataModule, IExc
         _gateways.TryGetValue(request.Exchange, out var gateway)
             ? gateway.GetHistoricalRatesAsync(request, cancellationToken)
             : Task.FromResult(NotSupported<IReadOnlyList<HistoricalRatePoint>>(request.Exchange));
+
+    public Task<Result<IReadOnlyList<HistoricalRatePoint>>?> GetAllHistoricalRatesAsync(
+        ExchangeId exchange,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken) =>
+        _gateways.TryGetValue(exchange, out var gateway)
+            ? gateway.GetAllHistoricalRatesAsync(from, to, cancellationToken)
+            : Task.FromResult<Result<IReadOnlyList<HistoricalRatePoint>>?>(null);
 
     public Task<Result<OrderBookSnapshot>> GetOrderBookAsync(
         ExchangeId exchange,

@@ -106,6 +106,37 @@ public sealed class HistoryCollectionBackgroundServiceTests
     }
 
     [Fact]
+    public async Task BulkAnswer_ClosesCompleteContracts_AndTheRestIsReadWhole()
+    {
+        var complete = Contract("BTC-USDT", next: LastPayment.AddHours(8));
+        var unknown = Contract("ETH-USDT", next: LastPayment.AddHours(8));
+        var market = new Market { BulkSymbols = [complete.Symbol, unknown.Symbol, Symbol.Create("GONE-USDT")] };
+        var store = new Store([]);
+
+        await RunFirstPassAsync([complete, unknown], market, store, until: () => store.Writes.Count == 2,
+            prepare: (schedule, _) => schedule.RecordSuccess(
+                complete with { NextFundingTime = LastPayment }, LastPayment.AddHours(-8)));
+
+        // Both payments are stored at once, without contracts nobody asked for; only the new contract is read whole.
+        Assert.Equal([complete.Symbol, unknown.Symbol], store.Writes.First().Select(rate => rate.Symbol));
+        Assert.Equal(unknown.Symbol, Assert.Single(market.Requests).Symbol);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BulkFailure_ContractsAreReadOneByOne(bool throws)
+    {
+        var contracts = new[] { Contract("BTC-USDT", next: LastPayment.AddHours(8)), Contract("ETH-USDT", next: LastPayment.AddHours(8)) };
+        var market = new Market { BulkSymbols = [], BulkFails = !throws, BulkThrows = throws };
+        var store = new Store([]);
+
+        await RunFirstPassAsync(contracts, market, store, until: () => store.Writes.Count == 2);
+
+        Assert.Equal(2, market.Requests.Count);
+    }
+
+    [Fact]
     public async Task FailedStart_IsRetriedAtTheNextCheck()
     {
         var contract = Contract("BTC-USDT", next: LastPayment.AddHours(8));
@@ -134,10 +165,12 @@ public sealed class HistoryCollectionBackgroundServiceTests
             services.AddSingleton<ILogger<HistoryCollectionBackgroundService>>(logger);
         services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton<IExchangeMarketDataModule>(market);
+        services.AddSingleton<IExchangeBulkHistoryModule>(market);
         services.AddSingleton<IHistoricalRatesRepository>(store);
         services.AddSingleton<ICurrentMarketDataModule>(new CurrentMarketData(contracts));
         services.AddSingleton(Options.Create(new HistoricalDataCollectionOptions { DefaultConcurrencyPerExchange = 1 }));
         services.AddScoped<HistoricalRatesCollector>();
+        services.AddScoped<BulkPaymentsCollector>();
         services.AddSingleton<HistoryCollectionSchedule>();
         services.AddSingleton<IHostedService, HistoryCollectionBackgroundService>();
         await using var provider = services.BuildServiceProvider();
@@ -207,8 +240,25 @@ public sealed class HistoryCollectionBackgroundServiceTests
             PaymentsQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class Market : IExchangeMarketDataModule
+    private sealed class Market : IExchangeMarketDataModule, IExchangeBulkHistoryModule
     {
+        /// <summary>Contracts in the answer of the request for all of them; null when the exchange has none.</summary>
+        public IReadOnlyList<Symbol>? BulkSymbols { get; init; }
+        public bool BulkFails { get; init; }
+        public bool BulkThrows { get; init; }
+
+        public Task<Result<IReadOnlyList<HistoricalRatePoint>>?> GetAllHistoricalRatesAsync(
+            ExchangeId exchange, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+        {
+            if (BulkThrows)
+                throw new InvalidOperationException("Simulated failure");
+            if (BulkFails)
+                return Task.FromResult<Result<IReadOnlyList<HistoricalRatePoint>>?>(
+                    Result<IReadOnlyList<HistoricalRatePoint>>.Failure(new Error("Exchange.Timeout", "Simulated failure")));
+            return Task.FromResult(BulkSymbols is null ? null : Result<IReadOnlyList<HistoricalRatePoint>>.Success(
+                BulkSymbols.Select(symbol => new HistoricalRatePoint(exchange, symbol, 0.0001m, LastPayment, Now)).ToArray()));
+        }
+
         public string? FailBinanceWith { get; init; }
         public Symbol? FailSymbol { get; init; }
         public ConcurrentQueue<HistoricalRatesRequest> Requests { get; } = new();

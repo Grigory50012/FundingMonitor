@@ -32,6 +32,7 @@ public static class HistoricalRatesModule
                 .Validate(options => options.DefaultConcurrencyPerExchange > 0, "DefaultConcurrencyPerExchange must be positive.")
                 .ValidateOnStart();
             services.AddScoped<HistoricalRatesCollector>();
+            services.AddScoped<BulkPaymentsCollector>();
             services.AddSingleton<HistoryCollectionSchedule>();
             services.AddHostedService<HistoryCollectionBackgroundService>();
 
